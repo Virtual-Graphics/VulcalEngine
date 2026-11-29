@@ -19,10 +19,10 @@ option(BUILD_APPS "Build the Engine Apps" ON)
 option(BUILD_TESTS "Build the Engine Tests" ON)
 
 if (BUILD_CORE)
-    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/vulchovy/CMakeLists.txt")
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/vulcal_engine/vulchovy/CMakeLists.txt")
         message(FATAL_ERROR "Vulchovy source is missing. Run git submodule update --init --recursive, or use the complete release source archive.")
     endif()
-    add_subdirectory(modules/vulchovy)
+    add_subdirectory(vulcal_engine/vulchovy)
     add_subdirectory(vulcal_engine)
 endif()
 

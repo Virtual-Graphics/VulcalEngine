@@ -19,9 +19,9 @@ jobs:
         run: |
           set -euo pipefail
           staging="$(mktemp -d)"
-          mkdir -p "$staging/VulcalEngine/modules/vulchovy"
+          mkdir -p "$staging/VulcalEngine/vulcal_engine/vulchovy"
           git archive HEAD | tar -xf - -C "$staging/VulcalEngine"
-          git -C modules/vulchovy archive HEAD | tar -xf - -C "$staging/VulcalEngine/modules/vulchovy"
+          git -C vulcal_engine/vulchovy archive HEAD | tar -xf - -C "$staging/VulcalEngine/vulcal_engine/vulchovy"
           tar -czf VulcalEngine-source.tar.gz -C "$staging" VulcalEngine
       - name: Attach source archive
         env:
