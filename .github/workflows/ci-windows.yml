@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       # Avoid the hosted runner's DbgHelp failure during GoogleTest discovery.
       - name: Configure

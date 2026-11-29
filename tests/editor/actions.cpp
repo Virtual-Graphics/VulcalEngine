@@ -5,7 +5,7 @@
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/editor_context.h"
 #include "scene/scene_serializer.h"
-#include "gfx/context.h"
+#include "engine/sdl_gl_context.h"
 #include "render/renderer.h"
 #include "scene/components.h"
 
@@ -38,11 +38,11 @@ protected:
     void SetUp() override {
         directory_ = std::filesystem::temp_directory_path() / ("vulcal_actions_" + base::UUID::generate().to_string());
         std::filesystem::create_directories(directory_ / "project");
-        vulcal::gfx::Context::prepare_attributes();
+        engine::SdlGlContext::prepare_attributes();
         window_ = SDL_CreateWindow("Editor actions test", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         ASSERT_NE(window_, nullptr) << SDL_GetError();
-        graphics_      = std::make_unique<vulcal::gfx::Context>(window_);
-        renderer_      = std::make_unique<vulcal::render::Renderer>();
+        graphics_      = std::make_unique<engine::SdlGlContext>(window_);
+        renderer_      = std::make_unique<vulcal::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         actions_       = std::make_unique<editor::EditorActions>(
                 context_, assets_, *gpu_resources_,
@@ -141,7 +141,7 @@ protected:
 
     std::filesystem::path directory_;
     SDL_Window* window_ = nullptr;
-    std::unique_ptr<vulcal::gfx::Context> graphics_;
+    std::unique_ptr<engine::SdlGlContext> graphics_;
     std::unique_ptr<vulcal::render::Renderer> renderer_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;

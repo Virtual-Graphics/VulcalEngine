@@ -22,6 +22,8 @@ jobs:
       - &checkout
         name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - &install-dependencies
         name: Install dependencies

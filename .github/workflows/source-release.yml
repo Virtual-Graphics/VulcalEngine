@@ -1,0 +1,30 @@
+name: Package release sources
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  source-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Package the engine and pinned renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          staging="$(mktemp -d)"
+          mkdir -p "$staging/VulcalEngine/modules/vulchovy"
+          git archive HEAD | tar -xf - -C "$staging/VulcalEngine"
+          git -C modules/vulchovy archive HEAD | tar -xf - -C "$staging/VulcalEngine/modules/vulchovy"
+          tar -czf VulcalEngine-source.tar.gz -C "$staging" VulcalEngine
+      - name: Attach source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" VulcalEngine-source.tar.gz

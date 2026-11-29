@@ -10,7 +10,6 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(VULCAL_ENABLE_PROFILING "Enable Tracy performance profiling" OFF)
-option(VULCAL_ENABLE_GPU_PROFILING "Include OpenGL GPU timings when profiling is enabled" ON)
 option(VULCAL_STATIC_DEPS "Build bundled dependencies from source for distributable binaries" OFF)
 
 include(cmake/dependencies.cmake)
@@ -20,6 +19,10 @@ option(BUILD_APPS "Build the Engine Apps" ON)
 option(BUILD_TESTS "Build the Engine Tests" ON)
 
 if (BUILD_CORE)
+    if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/modules/vulchovy/CMakeLists.txt")
+        message(FATAL_ERROR "Vulchovy source is missing. Run git submodule update --init --recursive, or use the complete release source archive.")
+    endif()
+    add_subdirectory(modules/vulchovy)
     add_subdirectory(vulcal_engine)
 endif()
 

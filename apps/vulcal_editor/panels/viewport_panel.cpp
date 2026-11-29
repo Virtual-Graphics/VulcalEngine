@@ -11,7 +11,8 @@
 
 namespace editor {
 
-void ViewportPanel::draw(bool& open, const vulcal::gfx::Context::Limits& limits) {
+void ViewportPanel::draw(bool& open, vulcal::gfx::Device& device) {
+    const auto& limits = device.limits();
     visible_          = false;
     focused_          = false;
     camera_requested_ = false;
@@ -30,7 +31,7 @@ void ViewportPanel::draw(bool& open, const vulcal::gfx::Context::Limits& limits)
             const auto width  = pixels(size.x * scale.x, limits.max_render_target_width);
             const auto height = pixels(size.y * scale.y, limits.max_render_target_height);
             if (!target_) {
-                target_ = std::make_unique<vulcal::gfx::RenderTarget>(vulcal::gfx::RenderTarget::Spec{ .width = width, .height = height });
+                target_ = device.create_render_target({ .width = width, .height = height });
             } else {
                 target_->resize(width, height);
             }

@@ -1,7 +1,8 @@
 #include "base/input.h"
 #include "base/window.h"
 #include "vulcal_editor/panels/viewport_panel.h"
-#include "gfx/context.h"
+#include "engine/sdl_gl_context.h"
+#include "gfx/opengl/interop.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -14,9 +15,9 @@ namespace {
 class ViewportTest : public testing::Test {
 protected:
     void SetUp() override {
-        vulcal::gfx::Context::prepare_attributes();
+        engine::SdlGlContext::prepare_attributes();
         window_   = std::make_unique<base::Window>(base::WindowProps{ .title = "Viewport test", .width = 640, .height = 480 });
-        graphics_ = std::make_unique<vulcal::gfx::Context>(window_->handle());
+        graphics_ = std::make_unique<engine::SdlGlContext>(window_->handle());
         ImGui::CreateContext();
         auto& io                        = ImGui::GetIO();
         io.IniFilename                  = nullptr;
@@ -51,7 +52,7 @@ protected:
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({ 0.0f, 0.0f });
         ImGui::SetNextWindowSize({ 600.0f, 440.0f });
-        viewport_.draw(open_, graphics_->limits());
+        viewport_.draw(open_, graphics_->device());
         if (popup) {
             ImGui::OpenPopup("Test popup");
             if (ImGui::BeginPopupModal("Test popup")) ImGui::EndPopup();
@@ -88,7 +89,7 @@ protected:
     }
 
     std::unique_ptr<base::Window> window_;
-    std::unique_ptr<vulcal::gfx::Context> graphics_;
+    std::unique_ptr<engine::SdlGlContext> graphics_;
     editor::ViewportPanel viewport_;
     bool open_ = true;
 };
@@ -144,7 +145,7 @@ TEST_F(ViewportTest, LosingWindowFocusReleasesMouse) {
 
 TEST_F(ViewportTest, ReleaseResourcesDropsRenderTargetBeforeGraphicsShutdown) {
     capture();
-    const auto texture = viewport_.target().color()->image().id();
+    const auto texture = vulcal::gfx::opengl::color_texture_name(viewport_.target());
     ASSERT_TRUE(glIsTexture(texture));
     viewport_.release_resources();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));

@@ -1,16 +1,17 @@
 #pragma once
 
 #include "vulcal_editor/editor_camera.h"
-#include "gfx/context.h"
-#include "gfx/render_target.h"
+#include "gfx/device.h"
 
 #include <memory>
+
+struct SDL_Window;
 
 namespace editor {
 
 class ViewportPanel {
 public:
-    void draw(bool& open, const vulcal::gfx::Context::Limits& limits);
+    void draw(bool& open, vulcal::gfx::Device& device);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.

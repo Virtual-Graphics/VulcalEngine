@@ -1,0 +1,3 @@
+[submodule "vulchovy"]
+	path = modules/vulchovy
+	url = https://github.com/Virtual-Graphics/Vulchovy.git

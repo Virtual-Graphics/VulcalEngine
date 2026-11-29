@@ -6,7 +6,7 @@
 
 #include "base/logger.h"
 #include "engine/layer.h"
-#include "gfx/command.h"
+#include "gfx/opengl/interop.h"
 
 namespace engine {
 
@@ -14,9 +14,9 @@ Application::Application(const ApplicationCreateInfo& info) : info_(info) {
     base::initLogger();
     base::log::info("Starting application '{}' ({}x{})", info_.title, info_.width, info_.height);
 
-    vulcal::gfx::Context::prepare_attributes();
+    SdlGlContext::prepare_attributes();
     window_ = std::make_unique<base::Window>(base::WindowProps{ .title = info.title, .width = info.width, .height = info.height });
-    context_ = std::make_unique<vulcal::gfx::Context>(window_->handle());
+    context_ = std::make_unique<SdlGlContext>(window_->handle());
 }
 
 Application::~Application() {
@@ -60,7 +60,7 @@ void Application::run() {
             continue;
         }
 
-        vulcal::gfx::Command::set_viewport(window_->width(), window_->height());
+        vulcal::gfx::opengl::bind_default_framebuffer(window_->width(), window_->height());
 
         {
             VULCAL_PROFILE_SCOPE_NAMED("Layer update");

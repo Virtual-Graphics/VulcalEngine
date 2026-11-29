@@ -2,7 +2,8 @@
 #include "asset/gpu_resource_registry.h"
 #include "base/window.h"
 #include "scene/scene_serializer.h"
-#include "gfx/context.h"
+#include "engine/sdl_gl_context.h"
+#include "gfx/opengl/interop.h"
 #include "gfx/render_target.h"
 #include "render/renderer.h"
 #include "scene/components.h"
@@ -26,12 +27,12 @@ namespace {
 class ArenaGraphics : public testing::Test {
 protected:
     void SetUp() override {
-        vulcal::gfx::Context::prepare_attributes();
+        engine::SdlGlContext::prepare_attributes();
         window_   = std::make_unique<base::Window>(base::WindowProps{ .title = "Arena graphics test", .width = 960, .height = 720 });
-        graphics_      = std::make_unique<vulcal::gfx::Context>(window_->handle());
-        renderer_      = std::make_unique<vulcal::render::Renderer>();
+        graphics_      = std::make_unique<engine::SdlGlContext>(window_->handle());
+        renderer_      = std::make_unique<vulcal::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-        target_        = std::make_unique<vulcal::gfx::RenderTarget>(vulcal::gfx::RenderTarget::Spec{ .width = 960, .height = 720 });
+        target_        = graphics_->device().create_render_target({ .width = 960, .height = 720 });
         const auto project = std::filesystem::path{ VULCAL_TEST_SOURCE_DIR } / "projects" / "arena";
         scene_             = vulcal::scene::SceneSerializer::deserialize(project / "assets" / "scenes" / "arena.vscene");
         ASSERT_TRUE(scene_);
@@ -89,7 +90,7 @@ protected:
     void render(const char* name) {
         vulcal::scene::SceneExtractor extractor{ *gpu_resources_ };
         renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), target_.get());
-        target_->bind();
+        vulcal::gfx::opengl::bind_render_target(*target_);
         std::vector<unsigned char> pixels(960 * 720 * 4);
         glReadPixels(0, 0, 960, 720, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -99,7 +100,7 @@ protected:
         const auto pixel = static_cast<std::size_t>((y * 960 + x) * 4);
         EXPECT_GT(pixels[pixel + 1], pixels[pixel]);
         EXPECT_GT(pixels[pixel + 2], pixels[pixel]);
-        vulcal::gfx::RenderTarget::unbind();
+        vulcal::gfx::opengl::bind_default_framebuffer(window_->width(), window_->height());
         if (const auto* directory = std::getenv("VULCAL_ARENA_CAPTURE_DIR")) {
             std::filesystem::create_directories(directory);
             std::ofstream output(std::filesystem::path{ directory } / (std::string{ name } + ".ppm"), std::ios::binary);
@@ -115,7 +116,7 @@ protected:
 
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<base::Window> window_;
-    std::unique_ptr<vulcal::gfx::Context> graphics_;
+    std::unique_ptr<engine::SdlGlContext> graphics_;
     std::unique_ptr<vulcal::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulcal::gfx::RenderTarget> target_;

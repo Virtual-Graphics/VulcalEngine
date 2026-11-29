@@ -7,7 +7,7 @@
 #include "base/timestep.h"
 #include "base/window.h"
 #include "engine/layer_stack.h"
-#include "gfx/context.h"
+#include "engine/sdl_gl_context.h"
 
 namespace engine {
 
@@ -28,7 +28,7 @@ public:
     void run();
 
     base::Window& get_window() { return *window_; }
-    const vulcal::gfx::Context& get_graphics_context() const { return *context_; }
+    vulcal::gfx::Device& get_graphics_device() { return context_->device(); }
     LayerStack& get_layer_stack() { return layer_stack_; }
 
     void push_layer(std::unique_ptr<Layer> layer);
@@ -37,7 +37,7 @@ public:
 private:
     ApplicationCreateInfo info_;
     std::unique_ptr<base::Window> window_;
-    std::unique_ptr<vulcal::gfx::Context> context_;
+    std::unique_ptr<SdlGlContext> context_;
     LayerStack layer_stack_;
     bool running_ = false;
 };

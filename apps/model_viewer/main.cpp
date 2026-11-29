@@ -40,7 +40,7 @@ public:
         vertex_count_                  = mesh_data.vertices_.size();
         triangle_count_                = mesh_data.indices_.size() / 3;
 
-        renderer_                      = std::make_unique<vulcal::render::Renderer>();
+        renderer_                      = std::make_unique<vulcal::render::Renderer>(application().get_graphics_device());
         gpu_resources_                 = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         extractor_                     = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
         const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));

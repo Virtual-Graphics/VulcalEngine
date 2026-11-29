@@ -33,7 +33,7 @@ if (BUILD_APPS)
 
     if (BUILD_GRAPHICS_TESTS)
         add_executable(arena_graphics_test arena_graphics.cpp)
-        target_link_libraries(arena_graphics_test PRIVATE vulcal_editor_lib GTest::gtest_main)
+        target_link_libraries(arena_graphics_test PRIVATE vulcal_editor_lib vulchovy::glad GTest::gtest_main)
         target_compile_definitions(arena_graphics_test PRIVATE VULCAL_TEST_SOURCE_DIR="${VULCAL_TEST_SOURCE_DIR}")
         gtest_discover_tests(arena_graphics_test PROPERTIES LABELS graphics RUN_SERIAL TRUE)
 
@@ -42,7 +42,7 @@ if (BUILD_APPS)
         gtest_discover_tests(editor_actions_test PROPERTIES LABELS graphics)
 
         add_executable(editor_viewport_test viewport.cpp)
-        target_link_libraries(editor_viewport_test PRIVATE vulcal_editor_lib GTest::gtest_main)
+        target_link_libraries(editor_viewport_test PRIVATE vulcal_editor_lib vulchovy::glad GTest::gtest_main)
         gtest_discover_tests(editor_viewport_test PROPERTIES LABELS graphics RUN_SERIAL TRUE)
 
         add_executable(editor_layer_test layer.cpp)

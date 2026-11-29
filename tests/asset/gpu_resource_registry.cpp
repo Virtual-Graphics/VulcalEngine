@@ -3,7 +3,7 @@
 #include "asset/res/material_asset.h"
 #include "asset/res/texture_asset.h"
 #include "base/binary_io.h"
-#include "gfx/context.h"
+#include "engine/sdl_gl_context.h"
 #include "render/renderer.h"
 #include "scene/scene.h"
 #include "scene/scene_extractor.h"
@@ -33,11 +33,11 @@ protected:
     void SetUp() override {
         directory_ = std::filesystem::temp_directory_path() / ("vulcal_gpu_resources_" + base::UUID::generate().to_string());
         std::filesystem::create_directories(directory_);
-        vulcal::gfx::Context::prepare_attributes();
+        engine::SdlGlContext::prepare_attributes();
         window_ = SDL_CreateWindow("GPU resource registry test", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         ASSERT_NE(window_, nullptr) << SDL_GetError();
-        context_       = std::make_unique<vulcal::gfx::Context>(window_);
-        renderer_      = std::make_unique<vulcal::render::Renderer>();
+        context_       = std::make_unique<engine::SdlGlContext>(window_);
+        renderer_      = std::make_unique<vulcal::render::Renderer>(context_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         mesh_id_       = assets_.add_mesh(triangle());
         material_id_ = assets_.add_material({});
@@ -82,7 +82,7 @@ protected:
 
     std::filesystem::path directory_;
     SDL_Window* window_ = nullptr;
-    std::unique_ptr<vulcal::gfx::Context> context_;
+    std::unique_ptr<engine::SdlGlContext> context_;
     std::unique_ptr<vulcal::render::Renderer> renderer_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
@@ -211,7 +211,7 @@ TEST_F(GPUResourceRegistryTest, ReimportReplacesOnlyChangedHandle) {
 }
 
 TEST_F(GPUResourceRegistryTest, SeparateRenderersUseSeparateHandlesForSharedAssets) {
-    vulcal::render::Renderer other_renderer;
+    vulcal::render::Renderer other_renderer(context_->device());
     vulcal::asset::GPUResourceRegistry other_registry(assets_, other_renderer);
     const auto mesh           = gpu_resources_->resolve(mesh_id_);
     const auto material       = gpu_resources_->resolve(material_id_);

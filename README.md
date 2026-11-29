@@ -34,7 +34,13 @@
 
 准备 Git、CMake 3.28 或更高版本，以及支持 C++23 的编译器。首次配置需要联网下载依赖。运行编辑器和播放器需要支持 OpenGL 4.6 的显卡驱动。
 
-从 [Releases](https://github.com/Virtual-Graphics/VulcalEngine/releases) 下载源码，或克隆仓库，然后在源码根目录执行对应平台的命令。
+渲染库 [Vulchovy](https://github.com/Virtual-Graphics/Vulchovy) 作为 Git 子模块随项目构建。新检出请使用：
+
+```sh
+git clone --recurse-submodules https://github.com/Virtual-Graphics/VulcalEngine.git
+```
+
+已有检出更新后，在源码根目录运行 `git submodule update --init --recursive`。从 [Releases](https://github.com/Virtual-Graphics/VulcalEngine/releases) 下载时，请使用包含 Vulchovy 的完整源码包。
 
 优先使用仓库提供的 CMake 预设。Windows 开发构建使用 `msvc`，Linux 开发构建使用 `linux-debug`，构建分发用播放器使用 `release-static`。运行 `cmake --list-presets=all` 可查看可用预设。
 
@@ -64,7 +70,7 @@ cmake --build --preset linux-debug --parallel
 
 - [构建与打包](https://virtual-graphics.github.io/VulcalEngine-website/docs/building/)涵盖 CMake 预设、测试、发布构建和播放器日志。
 - [引擎架构](https://virtual-graphics.github.io/VulcalEngine-website/docs/architecture/overview/)介绍核心模块和渲染架构。
-- [Tracy 性能分析](https://virtual-graphics.github.io/VulcalEngine-website/docs/profiling/)介绍如何采集 CPU、GPU 和帧统计。
+- [Tracy 性能分析](https://virtual-graphics.github.io/VulcalEngine-website/docs/profiling/)介绍引擎侧的 CPU 和帧时间采集。
 - 文档维护在 [VulcalEngine-website](https://github.com/Virtual-Graphics/VulcalEngine-website) 仓库。
 
 ## 贡献与许可证

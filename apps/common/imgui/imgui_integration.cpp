@@ -1,12 +1,10 @@
 #include "common/imgui/imgui_integration.h"
 
-#include "gfx/profiler.h"
+#include "base/profiler.h"
 
 #include "base/logger.h"
 #include "base/window.h"
-#include "gfx/command.h"
-#include "gfx/pipeline_state.h"
-#include "gfx/render_target.h"
+#include "gfx/opengl/interop.h"
 
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -79,13 +77,10 @@ void ImGuiIntegration::render() {
     VULCAL_PROFILE_SCOPE();
     ImGui::SetCurrentContext(context_);
 
-    VULCAL_PROFILE_GPU_SCOPE("ImGui");
-
     // The overlay draws over the scene without clearing its framebuffer.
-    vulcal::gfx::RenderTarget::unbind();
-    vulcal::gfx::Command::set_viewport(window_.width(), window_.height());
+    vulcal::gfx::opengl::bind_default_framebuffer(window_.width(), window_.height());
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    vulcal::gfx::PipelineState::reset_cache();
+    vulcal::gfx::opengl::invalidate_pipeline_state();
 }
 
 bool ImGuiIntegration::wants_mouse() const {
