@@ -13,7 +13,7 @@
 namespace vulcal::asset {
 class GPUResourceRegistry;
 }
-namespace vulcal::render {
+namespace vulchovy::render {
 class Renderer;
 }
 namespace vulcal::resource {
@@ -38,7 +38,7 @@ private:
     std::unique_ptr<scene::Scene> scene_;
     asset::AssetManager assets_;
     script::ScriptRuntime scripts_;
-    std::unique_ptr<render::Renderer> renderer_;
+    std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<scene::SceneExtractor> extractor_;
 };

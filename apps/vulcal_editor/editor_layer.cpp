@@ -11,7 +11,7 @@
 #include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
-#include "gfx/opengl/interop.h"
+#include "rhi/opengl/interop.h"
 #include "render/renderer.h"
 
 #include <imgui.h>
@@ -59,7 +59,7 @@ void EditorLayer::on_attach() {
     io.IniFilename                       = "vulcal_editor.ini";
     io.ConfigWindowsMoveFromTitleBarOnly = true;
 
-    renderer_                            = std::make_unique<vulcal::render::Renderer>(application().get_graphics_device());
+    renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
     actions_                             = std::make_unique<EditorActions>(context_, assets_, *gpu_resources_);
@@ -229,8 +229,8 @@ void EditorLayer::on_render() {
         renderer_->render(extractor_->extract(context_.scene(), options), &target);
     }
     const auto& window = application().get_window();
-    vulcal::gfx::opengl::bind_default_framebuffer(window.width(), window.height());
-    vulcal::gfx::opengl::clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
+    vulchovy::rhi::opengl::bind_default_framebuffer(window.width(), window.height());
+    vulchovy::rhi::opengl::clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
     imgui_->render();
 }
 

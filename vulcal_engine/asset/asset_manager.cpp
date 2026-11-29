@@ -46,49 +46,49 @@ std::shared_ptr<const T> load_cooked_asset(AssetCache<T, ID>& cache,
 
 AssetManager::AssetManager(std::filesystem::path assets_lib_dir)
         : library_(std::move(assets_lib_dir)),
-          default_material_(std::make_shared<const render::Material>()) {
+          default_material_(std::make_shared<const vulchovy::render::Material>()) {
     if (library_.has_provider()) base::log::info("AssetManager: assets cooked library directory is {}", library_.directory().string());
 }
 
 AssetManager::AssetManager(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib)
         : library_(std::move(provider), std::move(logical_dir_for_lib)),
-          default_material_(std::make_shared<const render::Material>()) {}
+          default_material_(std::make_shared<const vulchovy::render::Material>()) {}
 
-std::shared_ptr<const render::MeshData> AssetManager::load_mesh(MeshAssetID id) {
-    return load_cooked_asset<render::MeshData>(meshes_, library_.directory(), id, "mesh", library_.has_provider(),
+std::shared_ptr<const vulchovy::render::MeshData> AssetManager::load_mesh(MeshAssetID id) {
+    return load_cooked_asset<vulchovy::render::MeshData>(meshes_, library_.directory(), id, "mesh", library_.has_provider(),
                                                 [&] { return library_.load_mesh(id); });
 }
 
-std::shared_ptr<const render::Material> AssetManager::load_material(MaterialAssetID id) {
+std::shared_ptr<const vulchovy::render::Material> AssetManager::load_material(MaterialAssetID id) {
     if (id.is_nil()) return default_material_;
-    return load_cooked_asset<render::Material>(materials_, library_.directory(), id, "material", library_.has_provider(),
+    return load_cooked_asset<vulchovy::render::Material>(materials_, library_.directory(), id, "material", library_.has_provider(),
                                                 [&] { return library_.load_material(id); });
 }
 
-std::shared_ptr<const render::TextureData> AssetManager::load_texture(TextureAssetID id) {
-    return load_cooked_asset<render::TextureData>(textures_, library_.directory(), id, "texture", library_.has_provider(),
+std::shared_ptr<const vulchovy::render::TextureData> AssetManager::load_texture(TextureAssetID id) {
+    return load_cooked_asset<vulchovy::render::TextureData>(textures_, library_.directory(), id, "texture", library_.has_provider(),
                                                    [&] { return library_.load_texture(id); });
 }
 
-MeshAssetID AssetManager::add_mesh(render::MeshData mesh) {
+MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     const auto id = MeshAssetID::generate();
-    auto data = std::make_shared<const render::MeshData>(std::move(mesh));
+    auto data = std::make_shared<const vulchovy::render::MeshData>(std::move(mesh));
     meshes_.store(id, data);
     base::log::debug("AssetManager: registered procedural mesh {} ({} vertices, {} indices)", id.to_string(), data->vertices_.size(),
                      data->indices_.size());
     return id;
 }
 
-MaterialAssetID AssetManager::add_material(render::Material material) {
+MaterialAssetID AssetManager::add_material(vulchovy::render::Material material) {
     const auto id = MaterialAssetID::generate();
-    materials_.store(id, std::make_shared<const render::Material>(std::move(material)));
+    materials_.store(id, std::make_shared<const vulchovy::render::Material>(std::move(material)));
     base::log::debug("AssetManager: registered material {}", id.to_string());
     return id;
 }
 
-TextureAssetID AssetManager::add_texture(render::TextureData texture) {
+TextureAssetID AssetManager::add_texture(vulchovy::render::TextureData texture) {
     const auto id = TextureAssetID::generate();
-    auto data     = std::make_shared<const render::TextureData>(std::move(texture));
+    auto data     = std::make_shared<const vulchovy::render::TextureData>(std::move(texture));
     textures_.store(id, data);
     base::log::debug("AssetManager: registered procedural texture {} ({}x{})", id.to_string(), data->width_, data->height_);
     return id;

@@ -16,7 +16,7 @@ public:
     void update(const Input& input, float seconds);
     // Called by the viewport only while camera control is active.
     void update_from_input(float seconds, bool discard_mouse_delta = false);
-    vulcal::render::CameraData data(float aspect) const;
+    vulchovy::render::CameraData data(float aspect) const;
     float speed() const { return speed_; }
 
 private:

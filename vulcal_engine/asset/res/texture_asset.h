@@ -9,9 +9,9 @@ namespace vulcal::asset {
 
 class TextureAsset {
 public:
-    static render::TextureData read(const std::filesystem::path& path);
-    static render::TextureData read(std::span<const std::byte> data);
-    static void write(const std::filesystem::path& path, const render::TextureData& texture);
+    static vulchovy::render::TextureData read(const std::filesystem::path& path);
+    static vulchovy::render::TextureData read(std::span<const std::byte> data);
+    static void write(const std::filesystem::path& path, const vulchovy::render::TextureData& texture);
 };
 
 } // namespace vulcal::asset

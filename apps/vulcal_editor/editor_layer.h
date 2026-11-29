@@ -15,7 +15,7 @@
 namespace apps {
 class ImGuiIntegration;
 }
-namespace vulcal::render {
+namespace vulchovy::render {
 class Renderer;
 }
 namespace vulcal::asset {
@@ -57,7 +57,7 @@ private:
 
     vulcal::asset::AssetManager assets_;
 
-    std::unique_ptr<vulcal::render::Renderer> renderer_;
+    std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
 

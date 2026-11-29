@@ -33,7 +33,7 @@ std::filesystem::path AssetLibrary::mesh_path(MeshAssetID id) const { return dir
 std::filesystem::path AssetLibrary::material_path(MaterialAssetID id) const { return directory_ / (id.to_string() + ".vmatc"); }
 std::filesystem::path AssetLibrary::texture_path(TextureAssetID id) const { return directory_ / (id.to_string() + ".vtex"); }
 
-render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
+vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     if (id.is_nil()) {
         throw std::invalid_argument("Cannot load a mesh with an empty asset ID");
     }
@@ -46,7 +46,7 @@ render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     return MeshAsset::read(provider_->read_binary(logical_path));
 }
 
-render::Material AssetLibrary::load_material(MaterialAssetID id) const {
+vulchovy::render::Material AssetLibrary::load_material(MaterialAssetID id) const {
     if (id.is_nil()) {
         throw std::invalid_argument("Cannot load a material with an empty asset ID");
     }
@@ -59,7 +59,7 @@ render::Material AssetLibrary::load_material(MaterialAssetID id) const {
     return MaterialAsset::read(provider_->read_binary(logical_path));
 }
 
-render::TextureData AssetLibrary::load_texture(TextureAssetID id) const {
+vulchovy::render::TextureData AssetLibrary::load_texture(TextureAssetID id) const {
     if (id.is_nil()) {
         throw std::invalid_argument("Cannot load a texture with an empty asset ID");
     }

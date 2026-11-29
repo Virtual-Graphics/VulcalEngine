@@ -1,7 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/editor_camera.h"
-#include "gfx/device.h"
+#include "rhi/device.h"
 
 #include <memory>
 
@@ -11,19 +11,19 @@ namespace editor {
 
 class ViewportPanel {
 public:
-    void draw(bool& open, vulcal::gfx::Device& device);
+    void draw(bool& open, vulchovy::rhi::Device& device);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.
     void release_resources();
     float aspect() const;
-    vulcal::render::CameraData camera_data() const;
+    vulchovy::render::CameraData camera_data() const;
     bool visible() const { return visible_; }
     bool controlling_camera() const { return captured_window_ != nullptr; }
-    vulcal::gfx::RenderTarget& target() { return *target_; }
+    vulchovy::rhi::RenderTarget& target() { return *target_; }
 
 private:
-    std::unique_ptr<vulcal::gfx::RenderTarget> target_;
+    std::unique_ptr<vulchovy::rhi::RenderTarget> target_;
     EditorCamera camera_;
     SDL_Window* captured_window_ = nullptr;
     float saved_mouse_x_         = 0.0f;

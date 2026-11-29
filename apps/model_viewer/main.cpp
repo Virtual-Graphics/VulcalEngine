@@ -40,18 +40,18 @@ public:
         vertex_count_                  = mesh_data.vertices_.size();
         triangle_count_                = mesh_data.indices_.size() / 3;
 
-        renderer_                      = std::make_unique<vulcal::render::Renderer>(application().get_graphics_device());
+        renderer_                      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
         gpu_resources_                 = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         extractor_                     = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
         const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));
 
-        vulcal::render::Material material;
+        vulchovy::render::Material material;
         material.diffuse_                  = glm::vec3{ 0.9f };
         material.specular_                 = glm::vec3{ 0.08f };
         material.shininess_                = 8.0f;
         const auto model_material_asset_id = assets_.add_material(material);
 
-        vulcal::render::MeshData ground_data;
+        vulchovy::render::MeshData ground_data;
         const float half      = 20.0f;
         const float y         = -1.05f;
         ground_data.vertices_ = {
@@ -63,7 +63,7 @@ public:
         ground_data.indices_            = { 0, 1, 2, 2, 3, 0 };
         const auto ground_mesh_asset_id = assets_.add_mesh(std::move(ground_data));
 
-        vulcal::render::Material ground_material;
+        vulchovy::render::Material ground_material;
         ground_material.diffuse_            = glm::vec3{ 0.55f, 0.57f, 0.6f };
         ground_material.specular_           = glm::vec3{ 0.02f };
         ground_material.shininess_          = 4.0f;
@@ -210,7 +210,7 @@ private:
 
     std::filesystem::path model_path_;
     vulcal::asset::AssetManager assets_;
-    std::unique_ptr<vulcal::render::Renderer> renderer_;
+    std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulcal::scene::Scene> scene_;
     vulcal::scene::Entity model_entity_;

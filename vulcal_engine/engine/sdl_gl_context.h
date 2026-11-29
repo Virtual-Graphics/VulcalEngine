@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gfx/device.h"
+#include "rhi/device.h"
 
 #include <memory>
 
@@ -17,13 +17,13 @@ public:
     SdlGlContext(const SdlGlContext&) = delete;
     SdlGlContext& operator=(const SdlGlContext&) = delete;
 
-    vulcal::gfx::Device& device() const { return *device_; }
+    vulchovy::rhi::Device& device() const { return *device_; }
     void swap_buffers() const;
 
 private:
     SDL_Window* window_;
     void* context_ = nullptr;
-    std::unique_ptr<vulcal::gfx::Device> device_;
+    std::unique_ptr<vulchovy::rhi::Device> device_;
 };
 
 } // namespace engine

@@ -63,13 +63,13 @@ void release_all(Map& entries, Destroy&& destroy) {
 
 } // namespace
 
-GPUResourceRegistry::GPUResourceRegistry(AssetManager& assets, render::Renderer& renderer)
+GPUResourceRegistry::GPUResourceRegistry(AssetManager& assets, vulchovy::render::Renderer& renderer)
         : assets_(assets),
           renderer_(renderer) {}
 
 GPUResourceRegistry::~GPUResourceRegistry() { clear(); }
 
-render::MeshHandle GPUResourceRegistry::resolve(MeshAssetID id) {
+vulchovy::render::MeshHandle GPUResourceRegistry::resolve(MeshAssetID id) {
     return resolve_entry(
             meshes_, id, "mesh", "Upload mesh",
             [this, id] { return assets_.load_mesh(id); },
@@ -78,7 +78,7 @@ render::MeshHandle GPUResourceRegistry::resolve(MeshAssetID id) {
             [this](auto handle) { renderer_.destroy_mesh(handle); });
 }
 
-render::MaterialHandle GPUResourceRegistry::resolve(MaterialAssetID id) {
+vulchovy::render::MaterialHandle GPUResourceRegistry::resolve(MaterialAssetID id) {
     return resolve_entry(
             materials_, id, "material", "Upload material",
             [this, id] { return assets_.load_material(id); },
@@ -87,7 +87,7 @@ render::MaterialHandle GPUResourceRegistry::resolve(MaterialAssetID id) {
             [this](auto handle) { renderer_.destroy_material(handle); });
 }
 
-render::TextureHandle GPUResourceRegistry::resolve(TextureAssetID id) {
+vulchovy::render::TextureHandle GPUResourceRegistry::resolve(TextureAssetID id) {
     return resolve_entry(
             textures_, id, "texture", "Upload texture",
             [this, id] { return assets_.load_texture(id); },

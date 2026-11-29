@@ -1,14 +1,14 @@
 #include "common/imgui/imgui_render_target.h"
 
-#include "gfx/opengl/interop.h"
+#include "rhi/opengl/interop.h"
 
 #include <imgui.h>
 #include <stdexcept>
 
 namespace apps {
 
-void draw_render_target(const vulcal::gfx::RenderTarget& target, const ImVec2& size) {
-    const auto texture_name = vulcal::gfx::opengl::color_texture_name(target);
+void draw_render_target(const vulchovy::rhi::RenderTarget& target, const ImVec2& size) {
+    const auto texture_name = vulchovy::rhi::opengl::color_texture_name(target);
     if (!texture_name) throw std::invalid_argument("ImGui image requires a render target color attachment");
     // OpenGL3's ImGui backend consumes texture names, with vertically flipped framebuffer UVs.
     const ImTextureRef texture{ static_cast<ImTextureID>(texture_name) };

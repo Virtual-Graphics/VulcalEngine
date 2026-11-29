@@ -6,7 +6,7 @@
 
 #include "base/logger.h"
 #include "engine/layer.h"
-#include "gfx/opengl/interop.h"
+#include "rhi/opengl/interop.h"
 
 namespace engine {
 
@@ -60,7 +60,7 @@ void Application::run() {
             continue;
         }
 
-        vulcal::gfx::opengl::bind_default_framebuffer(window_->width(), window_->height());
+        vulchovy::rhi::opengl::bind_default_framebuffer(window_->width(), window_->height());
 
         {
             VULCAL_PROFILE_SCOPE_NAMED("Layer update");

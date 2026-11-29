@@ -26,7 +26,7 @@ protected:
 
 TEST_F(MaterialAssetTest, WritesReadableMaterialWithoutAssetPipeline) {
     const auto path = directory_ / "generated" / "surface.vmatc";
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.diffuse_   = { 0.2f, 0.3f, 0.4f };
     material.specular_  = { 0.05f, 0.06f, 0.07f };
     material.shininess_ = 32.0f;
@@ -41,7 +41,7 @@ TEST_F(MaterialAssetTest, WritesReadableMaterialWithoutAssetPipeline) {
 
 TEST_F(MaterialAssetTest, ReadsMaterialFromProviderBytes) {
     const auto path = directory_ / "surface.vmatc";
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.diffuse_ = { 0.2f, 0.3f, 0.4f };
     material.shininess_ = 32.0f;
     vulcal::asset::MaterialAsset::write(path, material);
@@ -55,7 +55,7 @@ TEST_F(MaterialAssetTest, ReadsMaterialFromProviderBytes) {
 
 TEST_F(MaterialAssetTest, RejectsUnsupportedVersion) {
     const auto path = directory_ / "surface.vmatc";
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     vulcal::asset::MaterialAsset::write(path, material);
     {
         std::fstream file(path, std::ios::binary | std::ios::in | std::ios::out);
@@ -68,7 +68,7 @@ TEST_F(MaterialAssetTest, RejectsUnsupportedVersion) {
 
 TEST_F(MaterialAssetTest, RejectsInvalidMaterialBeforeOverwritingFile) {
     const auto path = directory_ / "surface.vmatc";
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.shininess_ = 12.0f;
     vulcal::asset::MaterialAsset::write(path, material);
 

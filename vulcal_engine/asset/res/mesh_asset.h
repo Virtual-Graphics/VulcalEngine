@@ -9,9 +9,9 @@ namespace vulcal::asset {
 
 class MeshAsset {
 public:
-    static render::MeshData read(const std::filesystem::path& path);
-    static render::MeshData read(std::span<const std::byte> data);
-    static void write(const std::filesystem::path& path, const render::MeshData& mesh);
+    static vulchovy::render::MeshData read(const std::filesystem::path& path);
+    static vulchovy::render::MeshData read(std::span<const std::byte> data);
+    static void write(const std::filesystem::path& path, const vulchovy::render::MeshData& mesh);
 };
 
 } // namespace vulcal::asset

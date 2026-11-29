@@ -33,8 +33,8 @@ std::uint64_t expected_data_size(std::uint32_t width, std::uint32_t height) {
     return pixels * 4;
 }
 
-void validate(const render::TextureData& texture) {
-    if (texture.format_ != render::TextureFormat::RGBA8) {
+void validate(const vulchovy::render::TextureData& texture) {
+    if (texture.format_ != vulchovy::render::TextureFormat::RGBA8) {
         throw std::invalid_argument("Unsupported texture format");
     }
     const auto expected = expected_data_size(texture.width_, texture.height_);
@@ -45,14 +45,14 @@ void validate(const render::TextureData& texture) {
 
 } // namespace
 
-render::TextureData TextureAsset::read(const std::filesystem::path& path) {
+vulchovy::render::TextureData TextureAsset::read(const std::filesystem::path& path) {
     base::log::debug("TextureAsset: reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
 }
 
-render::TextureData TextureAsset::read(std::span<const std::byte> data) {
+vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data) {
     const std::string bytes(reinterpret_cast<const char*>(data.data()), data.size());
     std::istringstream input(bytes, std::ios::binary);
     if (!input) {
@@ -73,7 +73,7 @@ render::TextureData TextureAsset::read(std::span<const std::byte> data) {
     const auto format    = base::binary::read_u32_le(input);
     const auto data_size = base::binary::read_u64_le(input);
 
-    if (format != static_cast<std::uint32_t>(render::TextureFormat::RGBA8)) {
+    if (format != static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8)) {
         throw std::runtime_error("Unsupported runtime texture format");
     }
 
@@ -91,10 +91,10 @@ render::TextureData TextureAsset::read(std::span<const std::byte> data) {
         throw std::runtime_error("Invalid runtime texture file size");
     }
 
-    render::TextureData texture;
+    vulchovy::render::TextureData texture;
     texture.width_  = width;
     texture.height_ = height;
-    texture.format_ = render::TextureFormat::RGBA8;
+    texture.format_ = vulchovy::render::TextureFormat::RGBA8;
     texture.pixels_.resize(static_cast<std::size_t>(data_size));
     input.read(reinterpret_cast<char*>(texture.pixels_.data()), static_cast<std::streamsize>(data_size));
     if (!input) {
@@ -106,7 +106,7 @@ render::TextureData TextureAsset::read(std::span<const std::byte> data) {
     return texture;
 }
 
-void TextureAsset::write(const std::filesystem::path& path, const render::TextureData& texture) {
+void TextureAsset::write(const std::filesystem::path& path, const vulchovy::render::TextureData& texture) {
     validate(texture);
     base::log::debug("TextureAsset: writing {} (version {}, {}x{})", path.string(), version, texture.width_, texture.height_);
 

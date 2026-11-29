@@ -17,8 +17,8 @@ protected:
 
     void TearDown() override { std::filesystem::remove_all(directory_); }
 
-    vulcal::render::MeshData triangle() const {
-        vulcal::render::MeshData mesh;
+    vulchovy::render::MeshData triangle() const {
+        vulchovy::render::MeshData mesh;
         mesh.vertices_ = {
             { { -1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
             {  { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } },

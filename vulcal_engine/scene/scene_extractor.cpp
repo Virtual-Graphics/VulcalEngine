@@ -43,16 +43,16 @@ CameraSelection find_camera(const Scene& scene, SceneExtractor::CameraPolicy pol
 
 SceneExtractor::SceneExtractor(asset::GPUResourceRegistry& gpu_resources) : gpu_resources_(&gpu_resources) {}
 
-render::RenderData SceneExtractor::extract(const Scene& scene, float aspect) const {
+vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, float aspect) const {
     Options options;
     options.aspect_ = aspect;
     return extract(scene, options);
 }
 
-render::RenderData SceneExtractor::extract(const Scene& scene, const Options& options) const {
+vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const Options& options) const {
     VULCAL_PROFILE_SCOPE();
     VULCAL_PROFILE_PLOT("Scene/Entities", scene.registry().view<const IDComponent>().size());
-    render::RenderData data;
+    vulchovy::render::RenderData data;
 
     if (options.camera_override_) {
         data.camera_ = *options.camera_override_;
@@ -96,7 +96,7 @@ render::RenderData SceneExtractor::extract(const Scene& scene, const Options& op
         if (mesh.value_ == 0) continue;
         const auto material = gpu_resources_->resolve(renderer.material_asset_id_);
         if (material.value_ == 0) continue;
-        data.items_.push_back(render::RenderItem{ mesh, material, transform.matrix() });
+        data.items_.push_back(vulchovy::render::RenderItem{ mesh, material, transform.matrix() });
     }
 
     const auto sprite_view = scene.registry().view<const TransformComponent, const SpriteRendererComponent>();
@@ -107,16 +107,16 @@ render::RenderData SceneExtractor::extract(const Scene& scene, const Options& op
             continue;
         }
 
-        render::TextureHandle texture{};
+        vulchovy::render::TextureHandle texture{};
         if (!sprite.texture_asset_id_.is_nil()) {
             texture = gpu_resources_->resolve(sprite.texture_asset_id_);
             if (texture.value_ == 0) continue;
         }
 
-        data.items_.push_back(render::RenderItem{
+        data.items_.push_back(vulchovy::render::RenderItem{
             .world_transform_ = transform.matrix(),
-            .kind_            = render::RenderItemKind::Sprite,
-            .sprite_          = render::SpriteData{
+            .kind_            = vulchovy::render::RenderItemKind::Sprite,
+            .sprite_          = vulchovy::render::SpriteData{
                 .texture_       = texture,
                 .color_         = sprite.color_,
                 .uv_rect_       = sprite.uv_rect_,

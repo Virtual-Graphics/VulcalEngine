@@ -866,7 +866,7 @@ TEST_F(SceneExtractorTest, OrthographicProjectionFitsViewportAspectWithoutChangi
 }
 
 TEST_F(SceneExtractorTest, CameraOverrideTakesPrecedence) {
-    vulcal::render::CameraData override_camera;
+    vulchovy::render::CameraData override_camera;
     override_camera.view_       = glm::mat4{ 2.0f };
     override_camera.projection_ = glm::mat4{ 3.0f };
     override_camera.position_   = glm::vec3{ 7.0f, 8.0f, 9.0f };
@@ -901,7 +901,7 @@ TEST(SceneLight, DirectionUsesRotationWithoutTranslationOrScale) {
     transform.translation_ = { 100.0f, -20.0f, 30.0f };
     transform.scale_       = { -2.0f, 4.0f, 0.25f };
     vulcal::scene::SceneExtractor::Options options;
-    options.camera_override_ = vulcal::render::CameraData{};
+    options.camera_override_ = vulchovy::render::CameraData{};
     const auto data          = vulcal::scene::SceneExtractor{}.extract(scene, options);
     ASSERT_TRUE(data.directional_light_);
     expect_near(data.directional_light_->direction_, { -1.0f, 0.0f, 0.0f });
@@ -912,7 +912,7 @@ TEST(SceneExtractor, SkipsMeshDataWithoutBoundRegistry) {
     auto entity = scene.create_entity();
     auto& mesh  = entity.add_component<vulcal::scene::MeshRendererComponent>();
     vulcal::scene::SceneExtractor::Options options;
-    options.camera_override_ = vulcal::render::CameraData{};
+    options.camera_override_ = vulchovy::render::CameraData{};
     vulcal::scene::SceneExtractor extractor;
     EXPECT_TRUE(extractor.extract(scene, options).items_.empty());
     mesh.mesh_asset_id_ = vulcal::asset::MeshAssetID{ 1 };

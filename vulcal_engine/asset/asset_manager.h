@@ -26,14 +26,14 @@ public:
     AssetManager& operator=(const AssetManager&) = delete;
 
     // Nil selects the shared default. Other IDs resolve from memory or the runtime library.
-    std::shared_ptr<const render::MeshData> load_mesh(MeshAssetID id);
-    std::shared_ptr<const render::Material> load_material(MaterialAssetID id);
-    std::shared_ptr<const render::TextureData> load_texture(TextureAssetID id);
+    std::shared_ptr<const vulchovy::render::MeshData> load_mesh(MeshAssetID id);
+    std::shared_ptr<const vulchovy::render::Material> load_material(MaterialAssetID id);
+    std::shared_ptr<const vulchovy::render::TextureData> load_texture(TextureAssetID id);
 
     // Procedural IDs are valid until invalidation, clear, or directory change.
-    MeshAssetID add_mesh(render::MeshData mesh);
-    MaterialAssetID add_material(render::Material material);
-    TextureAssetID add_texture(render::TextureData texture);
+    MeshAssetID add_mesh(vulchovy::render::MeshData mesh);
+    MaterialAssetID add_material(vulchovy::render::Material material);
+    TextureAssetID add_texture(vulchovy::render::TextureData texture);
 
     void invalidate(MeshAssetID id);
     void invalidate(MaterialAssetID id);
@@ -44,10 +44,10 @@ public:
 
 private:
     AssetLibrary library_;
-    AssetCache<render::MeshData, MeshAssetID> meshes_;
-    AssetCache<render::Material, MaterialAssetID> materials_;
-    AssetCache<render::TextureData, TextureAssetID> textures_;
-    std::shared_ptr<const render::Material> default_material_;
+    AssetCache<vulchovy::render::MeshData, MeshAssetID> meshes_;
+    AssetCache<vulchovy::render::Material, MaterialAssetID> materials_;
+    AssetCache<vulchovy::render::TextureData, TextureAssetID> textures_;
+    std::shared_ptr<const vulchovy::render::Material> default_material_;
 };
 
 } // namespace vulcal::asset

@@ -20,7 +20,7 @@ constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'M', 'A', 'T', 'C', '\0' };
 constexpr std::uint32_t version   = 1;
 constexpr std::uint64_t file_size = magic.size() + sizeof(std::uint32_t) + 7 * sizeof(float);
 
-void validate(const render::Material& material) {
+void validate(const vulchovy::render::Material& material) {
     for (const float value: { material.diffuse_.x, material.diffuse_.y, material.diffuse_.z, material.specular_.x, material.specular_.y,
                               material.specular_.z, material.shininess_ }) {
         if (!std::isfinite(value)) throw std::invalid_argument("Material values must be finite");
@@ -30,14 +30,14 @@ void validate(const render::Material& material) {
 
 } // namespace
 
-render::Material MaterialAsset::read(const std::filesystem::path& path) {
+vulchovy::render::Material MaterialAsset::read(const std::filesystem::path& path) {
     base::log::debug("MaterialAsset: reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
 }
 
-render::Material MaterialAsset::read(std::span<const std::byte> data) {
+vulchovy::render::Material MaterialAsset::read(std::span<const std::byte> data) {
     const std::string bytes(reinterpret_cast<const char*>(data.data()), data.size());
     std::istringstream input(bytes, std::ios::binary);
     if (!input) throw std::runtime_error("Could not read runtime material data");
@@ -47,7 +47,7 @@ render::Material MaterialAsset::read(std::span<const std::byte> data) {
     if (!input || file_magic != magic) throw std::runtime_error("Invalid runtime material data");
     if (base::binary::read_u32_le(input) != version) throw std::runtime_error("Unsupported runtime material version");
 
-    render::Material material;
+    vulchovy::render::Material material;
     material.diffuse_   = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
     material.specular_  = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
     material.shininess_ = base::binary::read_float_le(input);
@@ -63,7 +63,7 @@ render::Material MaterialAsset::read(std::span<const std::byte> data) {
     return material;
 }
 
-void MaterialAsset::write(const std::filesystem::path& path, const render::Material& material) {
+void MaterialAsset::write(const std::filesystem::path& path, const vulchovy::render::Material& material) {
     validate(material);
     base::log::debug("MaterialAsset: writing {} (version {})", path.string(), version);
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path());

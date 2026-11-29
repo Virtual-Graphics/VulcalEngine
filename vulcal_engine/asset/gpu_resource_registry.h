@@ -9,7 +9,7 @@
 #include <memory>
 #include <unordered_map>
 
-namespace vulcal::render {
+namespace vulchovy::render {
 class Renderer;
 }
 
@@ -22,15 +22,15 @@ class AssetManager;
 // 所以我们需要一张 AssetID -> GPU Handle 的登记表。
 class GPUResourceRegistry {
 public:
-    GPUResourceRegistry(AssetManager& assets, render::Renderer& renderer);
+    GPUResourceRegistry(AssetManager& assets, vulchovy::render::Renderer& renderer);
     ~GPUResourceRegistry();
     GPUResourceRegistry(const GPUResourceRegistry&)            = delete;
     GPUResourceRegistry& operator=(const GPUResourceRegistry&) = delete;
 
     // Returned handles are borrowed; callers must not destroy them directly.
-    render::MeshHandle resolve(MeshAssetID id);
-    render::MaterialHandle resolve(MaterialAssetID id);
-    render::TextureHandle resolve(TextureAssetID id);
+    vulchovy::render::MeshHandle resolve(MeshAssetID id);
+    vulchovy::render::MaterialHandle resolve(MaterialAssetID id);
+    vulchovy::render::TextureHandle resolve(TextureAssetID id);
 
     // Releases GPU handles; CPU data remains in AssetManager.
     void invalidate(MeshAssetID id);
@@ -40,20 +40,20 @@ public:
 
 private:
     struct MeshEntry {
-        std::shared_ptr<const render::MeshData> source_;
-        render::MeshHandle handle_;
+        std::shared_ptr<const vulchovy::render::MeshData> source_;
+        vulchovy::render::MeshHandle handle_;
     };
     struct MaterialEntry {
-        std::shared_ptr<const render::Material> source_;
-        render::MaterialHandle handle_;
+        std::shared_ptr<const vulchovy::render::Material> source_;
+        vulchovy::render::MaterialHandle handle_;
     };
     struct TextureEntry {
-        std::shared_ptr<const render::TextureData> source_;
-        render::TextureHandle handle_;
+        std::shared_ptr<const vulchovy::render::TextureData> source_;
+        vulchovy::render::TextureHandle handle_;
     };
 
     AssetManager& assets_;
-    render::Renderer& renderer_;
+    vulchovy::render::Renderer& renderer_;
     std::unordered_map<MeshAssetID, MeshEntry> meshes_;
     std::unordered_map<MaterialAssetID, MaterialEntry> materials_;
     std::unordered_map<TextureAssetID, TextureEntry> textures_;

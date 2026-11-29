@@ -4,7 +4,7 @@
 
 #include "base/logger.h"
 #include "base/window.h"
-#include "gfx/opengl/interop.h"
+#include "rhi/opengl/interop.h"
 
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -78,9 +78,9 @@ void ImGuiIntegration::render() {
     ImGui::SetCurrentContext(context_);
 
     // The overlay draws over the scene without clearing its framebuffer.
-    vulcal::gfx::opengl::bind_default_framebuffer(window_.width(), window_.height());
+    vulchovy::rhi::opengl::bind_default_framebuffer(window_.width(), window_.height());
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    vulcal::gfx::opengl::invalidate_pipeline_state();
+    vulchovy::rhi::opengl::invalidate_pipeline_state();
 }
 
 bool ImGuiIntegration::wants_mouse() const {

@@ -24,7 +24,7 @@
 
 namespace {
 
-vulcal::render::MeshData triangle() {
+vulchovy::render::MeshData triangle() {
     return { .vertices_ = {
                  { { -1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
                  { { 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
@@ -42,7 +42,7 @@ protected:
         window_ = SDL_CreateWindow("Editor actions test", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         ASSERT_NE(window_, nullptr) << SDL_GetError();
         graphics_      = std::make_unique<engine::SdlGlContext>(window_);
-        renderer_      = std::make_unique<vulcal::render::Renderer>(graphics_->device());
+        renderer_      = std::make_unique<vulchovy::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         actions_       = std::make_unique<editor::EditorActions>(
                 context_, assets_, *gpu_resources_,
@@ -78,14 +78,14 @@ protected:
         std::filesystem::remove_all(directory_);
     }
 
-    void draw(vulcal::render::MeshHandle mesh) {
-        vulcal::render::RenderData data;
+    void draw(vulchovy::render::MeshHandle mesh) {
+        vulchovy::render::RenderData data;
         data.items_.push_back({ mesh, gpu_resources_->resolve(vulcal::asset::MaterialAssetID{}), glm::mat4{ 1.0f } });
         renderer_->render(data);
     }
 
-    void draw(vulcal::render::MeshHandle mesh, vulcal::render::MaterialHandle material) {
-        vulcal::render::RenderData data;
+    void draw(vulchovy::render::MeshHandle mesh, vulchovy::render::MaterialHandle material) {
+        vulchovy::render::RenderData data;
         data.items_.push_back({ mesh, material, glm::mat4{ 1.0f } });
         renderer_->render(data);
     }
@@ -142,7 +142,7 @@ protected:
     std::filesystem::path directory_;
     SDL_Window* window_ = nullptr;
     std::unique_ptr<engine::SdlGlContext> graphics_;
-    std::unique_ptr<vulcal::render::Renderer> renderer_;
+    std::unique_ptr<vulchovy::render::Renderer> renderer_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     editor::EditorContext context_;

@@ -39,14 +39,14 @@ std::uint64_t expected_file_size(std::uint64_t vertex_count, std::uint64_t index
 
 } // namespace
 
-render::MeshData MeshAsset::read(const std::filesystem::path& path) {
+vulchovy::render::MeshData MeshAsset::read(const std::filesystem::path& path) {
     base::log::debug("MeshAsset: reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
 }
 
-render::MeshData MeshAsset::read(std::span<const std::byte> data) {
+vulchovy::render::MeshData MeshAsset::read(std::span<const std::byte> data) {
     const std::string bytes(reinterpret_cast<const char*>(data.data()), data.size());
     std::istringstream input(bytes, std::ios::binary);
     std::array<char, magic.size()> file_magic{};
@@ -72,7 +72,7 @@ render::MeshData MeshAsset::read(std::span<const std::byte> data) {
         throw std::runtime_error("Invalid runtime mesh size");
     }
 
-    render::MeshData mesh;
+    vulchovy::render::MeshData mesh;
     mesh.vertices_.reserve(static_cast<std::size_t>(vertex_count));
     mesh.indices_.reserve(static_cast<std::size_t>(index_count));
     for (std::uint64_t i = 0; i < vertex_count; ++i) {
@@ -95,7 +95,7 @@ render::MeshData MeshAsset::read(std::span<const std::byte> data) {
     return mesh;
 }
 
-void MeshAsset::write(const std::filesystem::path& path, const render::MeshData& mesh) {
+void MeshAsset::write(const std::filesystem::path& path, const vulchovy::render::MeshData& mesh) {
 
     base::log::debug("MeshAsset: writing {} (version {}, {} vertices, {} indices)", path.string(), version, mesh.vertices_.size(),
                      mesh.indices_.size());

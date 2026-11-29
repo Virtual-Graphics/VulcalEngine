@@ -11,7 +11,7 @@
 
 namespace editor {
 
-void ViewportPanel::draw(bool& open, vulcal::gfx::Device& device) {
+void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device) {
     const auto& limits = device.limits();
     visible_          = false;
     focused_          = false;
@@ -102,6 +102,6 @@ float ViewportPanel::aspect() const {
     return static_cast<float>(target_->width()) / static_cast<float>(target_->height());
 }
 
-vulcal::render::CameraData ViewportPanel::camera_data() const { return camera_.data(aspect()); }
+vulchovy::render::CameraData ViewportPanel::camera_data() const { return camera_.data(aspect()); }
 
 } // namespace editor

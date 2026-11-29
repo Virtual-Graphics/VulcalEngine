@@ -4,7 +4,7 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "engine/application.h"
-#include "gfx/opengl/interop.h"
+#include "rhi/opengl/interop.h"
 #include "render/renderer.h"
 #include "resource/pak_provider.h"
 #include "scene/scene_serializer.h"
@@ -22,7 +22,7 @@ void PlayerLayer::on_attach() {
     manifest_  = load_manifest(*resources_);
     scene_     = scene::SceneSerializer::deserialize(*resources_, manifest_.open_scene);
     assets_.set_provider(resources_, ".vulcal_engine");
-    renderer_      = std::make_unique<render::Renderer>(application().get_graphics_device());
+    renderer_      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_ = std::make_unique<asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_     = std::make_unique<scene::SceneExtractor>(*gpu_resources_);
     scripts_.start(*scene_, *resources_);
@@ -54,7 +54,7 @@ void PlayerLayer::on_render() {
     }
     
     renderer_->render(extractor_->extract(*scene_, static_cast<float>(window.width()) / static_cast<float>(window.height())));
-    gfx::opengl::bind_default_framebuffer(window.width(), window.height());
+    vulchovy::rhi::opengl::bind_default_framebuffer(window.width(), window.height());
 }
 
 } // namespace vulcal::player

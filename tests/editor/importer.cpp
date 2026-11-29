@@ -191,7 +191,7 @@ TEST(TextureAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedTexture) {
     const auto texture = vulcal::asset::AssetLibrary{ library }.load_texture(first_id);
     EXPECT_EQ(texture.width_, 2u);
     EXPECT_EQ(texture.height_, 2u);
-    EXPECT_EQ(texture.format_, vulcal::render::TextureFormat::RGBA8);
+    EXPECT_EQ(texture.format_, vulchovy::render::TextureFormat::RGBA8);
     ASSERT_EQ(texture.pixels_.size(), 16u);
     EXPECT_EQ(texture.pixels_[0], 40u);
     EXPECT_EQ(texture.pixels_[1], 50u);

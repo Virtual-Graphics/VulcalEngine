@@ -9,7 +9,7 @@
 
 namespace {
 
-void write_material_file(const std::filesystem::path& path, const vulcal::render::Material& material) {
+void write_material_file(const std::filesystem::path& path, const vulchovy::render::Material& material) {
     std::ofstream output(path, std::ios::binary);
     output.write("VULMATC\0", 8);
     base::binary::write_u32_le(output, 1);
@@ -25,7 +25,7 @@ void write_texture_file(const std::filesystem::path& path, std::uint8_t red, std
     base::binary::write_u32_le(output, 1);
     base::binary::write_u32_le(output, 1);
     base::binary::write_u32_le(output, 1);
-    base::binary::write_u32_le(output, static_cast<std::uint32_t>(vulcal::render::TextureFormat::RGBA8));
+    base::binary::write_u32_le(output, static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8));
     base::binary::write_u64_le(output, 4);
     const std::uint8_t pixels[4]{ red, 0, 0, alpha };
     output.write(reinterpret_cast<const char*>(pixels), 4);
@@ -92,10 +92,10 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     write_mesh(directory_, loaded, 1.0f);
     write_mesh(other, loaded, 2.0f);
     write_mesh(other, missing, 3.0f);
-    vulcal::render::Material first_material;
+    vulchovy::render::Material first_material;
     first_material.shininess_ = 12.0f;
     write_material_file(directory_ / (loaded_material.to_string() + ".vmatc"), first_material);
-    vulcal::render::Material second_material;
+    vulchovy::render::Material second_material;
     second_material.shininess_ = 24.0f;
     write_material_file(other / (loaded_material.to_string() + ".vmatc"), second_material);
     vulcal::asset::AssetManager assets(directory_);
@@ -184,17 +184,17 @@ TEST_F(AssetManagerTest, InvalidatingOneCategoryKeepsOtherCachedFailuresWithTheS
 
 TEST(AssetManager, RegistersProceduralDataWithoutRenderer) {
     vulcal::asset::AssetManager assets;
-    vulcal::render::MeshData mesh;
+    vulchovy::render::MeshData mesh;
     mesh.vertices_.push_back({
         { 4.0f, 0.0f, 0.0f },
         { 0.0f, 1.0f, 0.0f }
     });
     mesh.indices_      = { 0 };
     const auto mesh_id = assets.add_mesh(std::move(mesh));
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.shininess_    = 17.0f;
     const auto material_id = assets.add_material(material);
-    vulcal::render::TextureData texture;
+    vulchovy::render::TextureData texture;
     texture.width_        = 1;
     texture.height_       = 1;
     texture.pixels_       = { 10, 20, 30, 40 };
@@ -239,7 +239,7 @@ TEST_F(AssetManagerTest, LoadsCompiledMaterialCachesUntilInvalidated) {
     const vulcal::asset::MaterialAssetID id{ 31 };
     const auto path = directory_ / (id.to_string() + ".vmatc");
 
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.diffuse_ = { 0.2f, 0.3f, 0.4f };
     write_material_file(path, material);
 
@@ -264,7 +264,7 @@ TEST_F(AssetManagerTest, MissingMaterialCanBeRetriedAfterInvalidation) {
     vulcal::asset::AssetManager assets(directory_);
 
     EXPECT_FALSE(assets.load_material(id));
-    vulcal::render::Material material;
+    vulchovy::render::Material material;
     material.shininess_ = 24.0f;
     write_material_file(directory_ / (id.to_string() + ".vmatc"), material);
     EXPECT_FALSE(assets.load_material(id));

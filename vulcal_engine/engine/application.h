@@ -28,7 +28,7 @@ public:
     void run();
 
     base::Window& get_window() { return *window_; }
-    vulcal::gfx::Device& get_graphics_device() { return context_->device(); }
+    vulchovy::rhi::Device& get_graphics_device() { return context_->device(); }
     LayerStack& get_layer_stack() { return layer_stack_; }
 
     void push_layer(std::unique_ptr<Layer> layer);

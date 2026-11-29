@@ -26,24 +26,24 @@ public:
 
     struct Options {
         CameraPolicy camera_policy_ = CameraPolicy::Primary;
-        std::optional<render::CameraData> camera_override_;
+        std::optional<vulchovy::render::CameraData> camera_override_;
         // Aspect ratio of the render target. Required when extracting a scene camera.
         float aspect_ = 0.0f;
     };
 
-    render::RenderData extract(const Scene& scene, float aspect) const;
-    render::RenderData extract(const Scene& scene, const Options& options) const;
+    vulchovy::render::RenderData extract(const Scene& scene, float aspect) const;
+    vulchovy::render::RenderData extract(const Scene& scene, const Options& options) const;
 
 private:
     asset::GPUResourceRegistry* gpu_resources_ = nullptr;
 
-    static render::DirectionalLight make_directional_light(const LightComponent& light, const TransformComponent& transform) {
-        return render::DirectionalLight{
+    static vulchovy::render::DirectionalLight make_directional_light(const LightComponent& light, const TransformComponent& transform) {
+        return vulchovy::render::DirectionalLight{
             // Local -Z is the light's propagation direction. Position and scale do not affect it.
             .direction_ = glm::normalize(glm::quat(transform.rotation_) * glm::vec3{ 0.0f, 0.0f, -1.0f }),
             .color_     = light.color_,
             .intensity_ = light.intensity_,
-            .shadow_    = render::DirectionalLightShadow{
+            .shadow_    = vulchovy::render::DirectionalLightShadow{
                                                                                     .enabled_     = light.shadow_enabled_,
                                                                                     .map_size_    = light.shadow_map_size_,
                                                                                     .center_      = light.shadow_center_,
@@ -56,22 +56,22 @@ private:
         };
     }
 
-    static render::Environment make_environment(const EnvironmentComponent& environment) {
-        return render::Environment{
+    static vulchovy::render::Environment make_environment(const EnvironmentComponent& environment) {
+        return vulchovy::render::Environment{
             .ambient_color_ = environment.ambient_color_,
             .clear_color_   = environment.clear_color_,
         };
     }
 
-    static render::CameraData make_camera_data(const CameraComponent& camera, const glm::mat4& world_transform, float aspect) {
+    static vulchovy::render::CameraData make_camera_data(const CameraComponent& camera, const glm::mat4& world_transform, float aspect) {
         if (camera.projection_type_ == CameraComponent::ProjectionType::Perspective) {
-            const render::PerspectiveCamera::Spec spec{
+            const vulchovy::render::PerspectiveCamera::Spec spec{
                 .fov_y_  = camera.perspective_fov_y_,
                 .aspect_ = aspect,
                 .near_   = camera.perspective_near_,
                 .far_    = camera.perspective_far_,
             };
-            return render::PerspectiveCamera{ spec }.data(world_transform);
+            return vulchovy::render::PerspectiveCamera{ spec }.data(world_transform);
         }
 
         const float height = camera.orthographic_top_ - camera.orthographic_bottom_;
@@ -85,7 +85,7 @@ private:
         const float bottom = camera.orthographic_bottom_;
         const float top    = camera.orthographic_top_;
 
-        const render::OrthographicCamera::Spec spec{
+        const vulchovy::render::OrthographicCamera::Spec spec{
             .left_   = left,
             .right_  = right,
             .bottom_ = bottom,
@@ -93,7 +93,7 @@ private:
             .near_   = camera.orthographic_near_,
             .far_    = camera.orthographic_far_,
         };
-        return render::OrthographicCamera{ spec }.data(world_transform);
+        return vulchovy::render::OrthographicCamera{ spec }.data(world_transform);
     }
 };
 

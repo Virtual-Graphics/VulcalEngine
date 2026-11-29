@@ -17,8 +17,8 @@
 
 namespace {
 
-vulcal::render::MeshData triangle() {
-    vulcal::render::MeshData mesh;
+vulchovy::render::MeshData triangle() {
+    vulchovy::render::MeshData mesh;
     mesh.vertices_ = {
         { { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
         {  { 0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
@@ -37,11 +37,11 @@ protected:
         window_ = SDL_CreateWindow("GPU resource registry test", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         ASSERT_NE(window_, nullptr) << SDL_GetError();
         context_       = std::make_unique<engine::SdlGlContext>(window_);
-        renderer_      = std::make_unique<vulcal::render::Renderer>(context_->device());
+        renderer_      = std::make_unique<vulchovy::render::Renderer>(context_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         mesh_id_       = assets_.add_mesh(triangle());
         material_id_ = assets_.add_material({});
-        vulcal::render::TextureData texture;
+        vulchovy::render::TextureData texture;
         texture.width_  = 1;
         texture.height_ = 1;
         texture.pixels_ = { 255, 255, 255, 255 };
@@ -57,8 +57,8 @@ protected:
         std::filesystem::remove_all(directory_);
     }
 
-    void draw(vulcal::render::MeshHandle mesh, vulcal::render::MaterialHandle material) {
-        vulcal::render::RenderData data;
+    void draw(vulchovy::render::MeshHandle mesh, vulchovy::render::MaterialHandle material) {
+        vulchovy::render::RenderData data;
         data.items_.push_back({ mesh, material, glm::mat4{ 1.0f } });
         renderer_->render(data);
     }
@@ -83,7 +83,7 @@ protected:
     std::filesystem::path directory_;
     SDL_Window* window_ = nullptr;
     std::unique_ptr<engine::SdlGlContext> context_;
-    std::unique_ptr<vulcal::render::Renderer> renderer_;
+    std::unique_ptr<vulchovy::render::Renderer> renderer_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     vulcal::asset::MeshAssetID mesh_id_;
@@ -138,7 +138,7 @@ TEST_F(GPUResourceRegistryTest, InvalidatingOneCategoryKeepsOtherHandlesWithTheS
     const vulcal::asset::TextureAssetID texture_id{ 7 };
     write_triangle(mesh_id, -0.5f);
     vulcal::asset::MaterialAsset::write(directory_ / (material_id.to_string() + ".vmatc"), {});
-    vulcal::render::TextureData texture_data;
+    vulchovy::render::TextureData texture_data;
     texture_data.width_  = 1;
     texture_data.height_ = 1;
     texture_data.pixels_ = { 255, 255, 255, 255 };
@@ -177,10 +177,10 @@ TEST_F(GPUResourceRegistryTest, InvalidatingOneCategoryKeepsOtherHandlesWithTheS
     EXPECT_EQ(gpu_resources_->resolve(material_id), material);
     const auto new_texture = gpu_resources_->resolve(texture_id);
     EXPECT_NE(new_texture, texture);
-    vulcal::render::RenderData data;
-    data.items_.push_back(vulcal::render::RenderItem{
-        .kind_   = vulcal::render::RenderItemKind::Sprite,
-        .sprite_ = vulcal::render::SpriteData{ .texture_ = texture },
+    vulchovy::render::RenderData data;
+    data.items_.push_back(vulchovy::render::RenderItem{
+        .kind_   = vulchovy::render::RenderItemKind::Sprite,
+        .sprite_ = vulchovy::render::SpriteData{ .texture_ = texture },
     });
     EXPECT_THROW(renderer_->render(data), std::invalid_argument);
     data.items_[0].sprite_.texture_ = new_texture;
@@ -211,7 +211,7 @@ TEST_F(GPUResourceRegistryTest, ReimportReplacesOnlyChangedHandle) {
 }
 
 TEST_F(GPUResourceRegistryTest, SeparateRenderersUseSeparateHandlesForSharedAssets) {
-    vulcal::render::Renderer other_renderer(context_->device());
+    vulchovy::render::Renderer other_renderer(context_->device());
     vulcal::asset::GPUResourceRegistry other_registry(assets_, other_renderer);
     const auto mesh           = gpu_resources_->resolve(mesh_id_);
     const auto material       = gpu_resources_->resolve(material_id_);
@@ -275,12 +275,12 @@ TEST_F(GPUResourceRegistryTest, ExtractorEmitsSpriteItemsWithResolvedTextures) {
 
     vulcal::scene::SceneExtractor extractor(*gpu_resources_);
     vulcal::scene::SceneExtractor::Options options;
-    options.camera_override_ = vulcal::render::CameraData{};
+    options.camera_override_ = vulchovy::render::CameraData{};
     const auto data          = extractor.extract(scene, options);
 
     ASSERT_EQ(data.items_.size(), 2u);
-    const vulcal::render::RenderItem* textured_item   = nullptr;
-    const vulcal::render::RenderItem* untextured_item = nullptr;
+    const vulchovy::render::RenderItem* textured_item   = nullptr;
+    const vulchovy::render::RenderItem* untextured_item = nullptr;
     for (const auto& item: data.items_) {
         if (item.sprite_.texture_.value_ != 0) textured_item = &item;
         else
@@ -289,7 +289,7 @@ TEST_F(GPUResourceRegistryTest, ExtractorEmitsSpriteItemsWithResolvedTextures) {
     ASSERT_NE(textured_item, nullptr);
     ASSERT_NE(untextured_item, nullptr);
 
-    EXPECT_EQ(textured_item->kind_, vulcal::render::RenderItemKind::Sprite);
+    EXPECT_EQ(textured_item->kind_, vulchovy::render::RenderItemKind::Sprite);
     EXPECT_EQ(textured_item->sprite_.texture_, gpu_resources_->resolve(texture_id_));
     EXPECT_EQ(textured_item->sprite_.color_, sprite.color_);
     EXPECT_EQ(textured_item->sprite_.uv_rect_, sprite.uv_rect_);
@@ -299,19 +299,19 @@ TEST_F(GPUResourceRegistryTest, ExtractorEmitsSpriteItemsWithResolvedTextures) {
     EXPECT_EQ(textured_item->sprite_.sorting_order_, 7);
     EXPECT_EQ(glm::vec3(textured_item->world_transform_[3]), (glm::vec3{ 1.0f, 2.0f, 3.0f }));
 
-    EXPECT_EQ(untextured_item->kind_, vulcal::render::RenderItemKind::Sprite);
+    EXPECT_EQ(untextured_item->kind_, vulchovy::render::RenderItemKind::Sprite);
     EXPECT_EQ(untextured_item->sprite_.texture_.value_, 0u);
 }
 
 TEST_F(GPUResourceRegistryTest, RendersSpritesWithTexturesAndWhiteFallback) {
     const auto texture = gpu_resources_->resolve(texture_id_);
 
-    vulcal::render::RenderData data;
-    data.items_.push_back(vulcal::render::RenderItem{
+    vulchovy::render::RenderData data;
+    data.items_.push_back(vulchovy::render::RenderItem{
         .world_transform_ = glm::mat4{ 1.0f },
-        .kind_            = vulcal::render::RenderItemKind::Sprite,
+        .kind_            = vulchovy::render::RenderItemKind::Sprite,
         .sprite_ =
-                vulcal::render::SpriteData{
+                vulchovy::render::SpriteData{
                                       .texture_       = texture,
                                       .color_         = { 1.0f, 0.5f, 0.25f, 0.75f },
                                       .uv_rect_       = { 0.0f, 0.0f, 1.0f, 1.0f },
@@ -319,20 +319,20 @@ TEST_F(GPUResourceRegistryTest, RendersSpritesWithTexturesAndWhiteFallback) {
                                       .sorting_order_ = 1,
                                       },
     });
-    data.items_.push_back(vulcal::render::RenderItem{
+    data.items_.push_back(vulchovy::render::RenderItem{
         .world_transform_ = glm::mat4{ 1.0f },
-        .kind_            = vulcal::render::RenderItemKind::Sprite,
-        .sprite_          = vulcal::render::SpriteData{ .texture_ = {}, .sorting_order_ = 2 },
+        .kind_            = vulchovy::render::RenderItemKind::Sprite,
+        .sprite_          = vulchovy::render::SpriteData{ .texture_ = {}, .sorting_order_ = 2 },
     });
 
     EXPECT_NO_THROW(renderer_->render(data));
 }
 
 TEST_F(GPUResourceRegistryTest, RejectsInvalidSpriteTextureHandle) {
-    vulcal::render::RenderData data;
-    data.items_.push_back(vulcal::render::RenderItem{
-        .kind_   = vulcal::render::RenderItemKind::Sprite,
-        .sprite_ = vulcal::render::SpriteData{ .texture_ = vulcal::render::TextureHandle{ 999 } },
+    vulchovy::render::RenderData data;
+    data.items_.push_back(vulchovy::render::RenderItem{
+        .kind_   = vulchovy::render::RenderItemKind::Sprite,
+        .sprite_ = vulchovy::render::SpriteData{ .texture_ = vulchovy::render::TextureHandle{ 999 } },
     });
 
     EXPECT_THROW(renderer_->render(data), std::invalid_argument);
@@ -352,7 +352,7 @@ TEST_F(GPUResourceRegistryTest, ExtractorUsesBoundRegistryAndSkipsMissingOrInvis
 
     vulcal::scene::SceneExtractor extractor(*gpu_resources_);
     vulcal::scene::SceneExtractor::Options options;
-    options.camera_override_ = vulcal::render::CameraData{};
+    options.camera_override_ = vulchovy::render::CameraData{};
     const auto first         = extractor.extract(scene, options);
     ASSERT_EQ(first.items_.size(), 1u);
     EXPECT_EQ(first.items_[0].mesh_, gpu_resources_->resolve(mesh_id_));

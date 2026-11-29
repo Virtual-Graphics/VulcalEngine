@@ -29,10 +29,10 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
         throw std::runtime_error("Texture source contains no image data");
     }
 
-    vulcal::render::TextureData texture;
+    vulchovy::render::TextureData texture;
     texture.width_          = image.width;
     texture.height_         = image.height;
-    texture.format_         = vulcal::render::TextureFormat::RGBA8;
+    texture.format_         = vulchovy::render::TextureFormat::RGBA8;
     texture.pixels_         = image.pixels;
 
     const auto meta         = metadata_path(source_file);

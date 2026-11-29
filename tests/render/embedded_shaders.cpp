@@ -9,7 +9,7 @@
 #include <utility>
 
 TEST(EmbeddedShaders, MatchOriginalSources) {
-    namespace shaders = vulcal::render::shaders;
+    namespace shaders = vulchovy::render::shaders;
     const std::array sources{
         std::pair{ "blinn_phong.vert", shaders::blinn_phong_vert },
         std::pair{ "blinn_phong.frag", shaders::blinn_phong_frag },

@@ -15,13 +15,13 @@ namespace {
 
 constexpr std::uint32_t source_format_version = 1;
 
-vulcal::render::Material read_source(const std::filesystem::path& path) {
+vulchovy::render::Material read_source(const std::filesystem::path& path) {
     try {
         const auto root = YAML::LoadFile(path.string());
         if (!root.IsMap() || root["format_version"].as<std::uint32_t>() != source_format_version) {
             throw std::runtime_error("Unsupported material source file: " + path.string());
         }
-        vulcal::render::Material material;
+        vulchovy::render::Material material;
         material.diffuse_   = base::yaml::read_vec<3>(root, "diffuse");
         material.specular_  = base::yaml::read_vec<3>(root, "specular");
         material.shininess_ = root["shininess"].as<float>();
