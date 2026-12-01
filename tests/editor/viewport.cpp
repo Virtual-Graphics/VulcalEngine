@@ -2,7 +2,6 @@
 #include "base/window.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "engine/sdl_gl_context.h"
-#include "rhi/opengl/interop.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -145,7 +144,7 @@ TEST_F(ViewportTest, LosingWindowFocusReleasesMouse) {
 
 TEST_F(ViewportTest, ReleaseResourcesDropsRenderTargetBeforeGraphicsShutdown) {
     capture();
-    const auto texture = vulchovy::rhi::opengl::color_texture_name(viewport_.target());
+    const auto texture = viewport_.target().color_texture_name();
     ASSERT_TRUE(glIsTexture(texture));
     viewport_.release_resources();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));

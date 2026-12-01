@@ -11,7 +11,6 @@
 #include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
-#include "rhi/opengl/interop.h"
 #include "render/renderer.h"
 
 #include <imgui.h>
@@ -53,7 +52,7 @@ void EditorLayer::stop() {
 
 void EditorLayer::on_attach() {
     base_window_title_ = application().get_window().title();
-    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window());
+    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device());
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";
@@ -229,8 +228,8 @@ void EditorLayer::on_render() {
         renderer_->render(extractor_->extract(context_.scene(), options), &target);
     }
     const auto& window = application().get_window();
-    vulchovy::rhi::opengl::bind_default_framebuffer(window.width(), window.height());
-    vulchovy::rhi::opengl::clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
+    application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());
+    application().get_graphics_device().clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
     imgui_->render();
 }
 

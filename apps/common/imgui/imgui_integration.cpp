@@ -4,7 +4,7 @@
 
 #include "base/logger.h"
 #include "base/window.h"
-#include "rhi/opengl/interop.h"
+#include "rhi/device.h"
 
 #include <SDL3/SDL.h>
 #include <backends/imgui_impl_opengl3.h>
@@ -14,8 +14,8 @@
 
 namespace apps {
 
-ImGuiIntegration::ImGuiIntegration(base::Window& window)
-        : window_(window) {
+ImGuiIntegration::ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& device)
+        : window_(window), device_(device) {
     if (ImGui::GetCurrentContext() != nullptr) {
         throw std::logic_error("ImGuiIntegration requires a single ImGui context");
     }
@@ -78,9 +78,9 @@ void ImGuiIntegration::render() {
     ImGui::SetCurrentContext(context_);
 
     // The overlay draws over the scene without clearing its framebuffer.
-    vulchovy::rhi::opengl::bind_default_framebuffer(window_.width(), window_.height());
+    device_.bind_default_framebuffer(window_.width(), window_.height());
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    vulchovy::rhi::opengl::invalidate_pipeline_state();
+    device_.invalidate_pipeline_state();
 }
 
 bool ImGuiIntegration::wants_mouse() const {

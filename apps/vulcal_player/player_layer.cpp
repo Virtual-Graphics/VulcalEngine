@@ -4,7 +4,6 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "engine/application.h"
-#include "rhi/opengl/interop.h"
 #include "render/renderer.h"
 #include "resource/pak_provider.h"
 #include "scene/scene_serializer.h"
@@ -54,7 +53,7 @@ void PlayerLayer::on_render() {
     }
     
     renderer_->render(extractor_->extract(*scene_, static_cast<float>(window.width()) / static_cast<float>(window.height())));
-    vulchovy::rhi::opengl::bind_default_framebuffer(window.width(), window.height());
+    application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());
 }
 
 } // namespace vulcal::player

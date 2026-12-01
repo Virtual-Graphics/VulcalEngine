@@ -3,7 +3,6 @@
 #include "base/window.h"
 #include "scene/scene_serializer.h"
 #include "engine/sdl_gl_context.h"
-#include "rhi/opengl/interop.h"
 #include "rhi/render_target.h"
 #include "render/renderer.h"
 #include "scene/components.h"
@@ -90,7 +89,7 @@ protected:
     void render(const char* name) {
         vulcal::scene::SceneExtractor extractor{ *gpu_resources_ };
         renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), target_.get());
-        vulchovy::rhi::opengl::bind_render_target(*target_);
+        target_->bind();
         std::vector<unsigned char> pixels(960 * 720 * 4);
         glReadPixels(0, 0, 960, 720, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
@@ -100,7 +99,7 @@ protected:
         const auto pixel = static_cast<std::size_t>((y * 960 + x) * 4);
         EXPECT_GT(pixels[pixel + 1], pixels[pixel]);
         EXPECT_GT(pixels[pixel + 2], pixels[pixel]);
-        vulchovy::rhi::opengl::bind_default_framebuffer(window_->width(), window_->height());
+        graphics_->device().bind_default_framebuffer(window_->width(), window_->height());
         if (const auto* directory = std::getenv("VULCAL_ARENA_CAPTURE_DIR")) {
             std::filesystem::create_directories(directory);
             std::ofstream output(std::filesystem::path{ directory } / (std::string{ name } + ".ppm"), std::ios::binary);

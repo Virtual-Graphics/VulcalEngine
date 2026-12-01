@@ -6,6 +6,10 @@ namespace base {
 class Window;
 }
 
+namespace vulchovy::rhi {
+class Device;
+}
+
 namespace apps {
 
 // Owns one application's ImGui context and its SDL3/OpenGL backends.
@@ -13,7 +17,7 @@ namespace apps {
 // Owns the window's single event callback until destruction.
 class ImGuiIntegration {
 public:
-    explicit ImGuiIntegration(base::Window& window);
+    ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& device);
     ~ImGuiIntegration();
 
     ImGuiIntegration(const ImGuiIntegration&) = delete;
@@ -32,6 +36,7 @@ private:
     void shutdown();
 
     base::Window& window_;
+    vulchovy::rhi::Device& device_;
     ImGuiContext* context_ = nullptr;
     bool sdl_initialized_ = false;
     bool opengl_initialized_ = false;
