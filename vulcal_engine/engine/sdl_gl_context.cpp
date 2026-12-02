@@ -45,7 +45,7 @@ SdlGlContext::SdlGlContext(SDL_Window* window) : window_(window) {
     }
     if (!SDL_GL_SetSwapInterval(0)) base::log::warn("Could not disable VSync: {}", SDL_GetError());
 
-    device_ = vulchovy::rhi::opengl::create_device(
+    device_ = vulchovy::rhi::gl::create_device(
             [](const char* name) { return SDL_GL_GetProcAddress(name); }, { .log = forward_render_log });
     context_ = context.release();
 }
