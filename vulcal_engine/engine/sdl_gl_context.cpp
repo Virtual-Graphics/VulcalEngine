@@ -2,6 +2,7 @@
 
 #include "base/logger.h"
 #include "base/profiler.h"
+#include "engine/vulchovy_log.h"
 #include "rhi/opengl/device.h"
 
 #include <SDL3/SDL.h>
@@ -10,20 +11,6 @@
 #include <type_traits>
 
 namespace engine {
-namespace {
-
-void forward_render_log(vulchovy::rhi::LogLevel level, std::string_view message) {
-    using vulchovy::rhi::LogLevel;
-    switch (level) {
-        case LogLevel::Trace: base::log::trace("{}", message); break;
-        case LogLevel::Debug: base::log::debug("{}", message); break;
-        case LogLevel::Info: base::log::info("{}", message); break;
-        case LogLevel::Warning: base::log::warn("{}", message); break;
-        case LogLevel::Error: base::log::error("{}", message); break;
-    }
-}
-
-} // namespace
 
 void SdlGlContext::prepare_attributes() {
     if (!SDL_WasInit(SDL_INIT_VIDEO) && !SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -45,8 +32,8 @@ SdlGlContext::SdlGlContext(SDL_Window* window) : window_(window) {
     }
     if (!SDL_GL_SetSwapInterval(0)) base::log::warn("Could not disable VSync: {}", SDL_GetError());
 
-    device_ = vulchovy::rhi::gl::create_device(
-            [](const char* name) { return SDL_GL_GetProcAddress(name); }, { .log = forward_render_log });
+    vulchovy::rhi::set_logger(make_vulchovy_logger());
+    device_ = vulchovy::rhi::gl::create_device([](const char* name) { return SDL_GL_GetProcAddress(name); });
     context_ = context.release();
 }
 
