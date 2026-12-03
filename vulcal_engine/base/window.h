@@ -19,7 +19,7 @@ class Window {
 public:
     using EventCallback = std::function<void(const SDL_Event&)>;
 
-    explicit Window(const WindowProps& props);
+    explicit Window(const WindowProps& props, uint64_t flags = 0);
     ~Window();
 
     Window(const Window&) = delete;

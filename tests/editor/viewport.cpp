@@ -1,7 +1,7 @@
 #include "base/input.h"
 #include "base/window.h"
 #include "vulcal_editor/panels/viewport_panel.h"
-#include "engine/sdl_gl_context.h"
+#include "engine/gl_context.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -14,9 +14,10 @@ namespace {
 class ViewportTest : public testing::Test {
 protected:
     void SetUp() override {
-        engine::SdlGlContext::prepare_attributes();
-        window_   = std::make_unique<base::Window>(base::WindowProps{ .title = "Viewport test", .width = 640, .height = 480 });
-        graphics_ = std::make_unique<engine::SdlGlContext>(window_->handle());
+        engine::GLContext::prepare_attributes();
+        window_   = std::make_unique<base::Window>(
+                base::WindowProps{ .title = "Viewport test", .width = 640, .height = 480 }, SDL_WINDOW_OPENGL);
+        graphics_ = std::make_unique<engine::GLContext>(window_->handle());
         ImGui::CreateContext();
         auto& io                        = ImGui::GetIO();
         io.IniFilename                  = nullptr;
@@ -88,7 +89,7 @@ protected:
     }
 
     std::unique_ptr<base::Window> window_;
-    std::unique_ptr<engine::SdlGlContext> graphics_;
+    std::unique_ptr<engine::GLContext> graphics_;
     editor::ViewportPanel viewport_;
     bool open_ = true;
 };

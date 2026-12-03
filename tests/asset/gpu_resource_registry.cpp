@@ -3,7 +3,7 @@
 #include "asset/res/material_asset.h"
 #include "asset/res/texture_asset.h"
 #include "base/binary_io.h"
-#include "engine/sdl_gl_context.h"
+#include "engine/gl_context.h"
 #include "render/renderer.h"
 #include "scene/scene.h"
 #include "scene/scene_extractor.h"
@@ -33,10 +33,10 @@ protected:
     void SetUp() override {
         directory_ = std::filesystem::temp_directory_path() / ("vulcal_gpu_resources_" + base::UUID::generate().to_string());
         std::filesystem::create_directories(directory_);
-        engine::SdlGlContext::prepare_attributes();
+        engine::GLContext::prepare_attributes();
         window_ = SDL_CreateWindow("GPU resource registry test", 64, 64, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
         ASSERT_NE(window_, nullptr) << SDL_GetError();
-        context_       = std::make_unique<engine::SdlGlContext>(window_);
+        context_       = std::make_unique<engine::GLContext>(window_);
         renderer_      = std::make_unique<vulchovy::render::Renderer>(context_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         mesh_id_       = assets_.add_mesh(triangle());
@@ -82,7 +82,7 @@ protected:
 
     std::filesystem::path directory_;
     SDL_Window* window_ = nullptr;
-    std::unique_ptr<engine::SdlGlContext> context_;
+    std::unique_ptr<engine::GLContext> context_;
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;

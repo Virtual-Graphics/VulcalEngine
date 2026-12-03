@@ -2,7 +2,7 @@
 #include "asset/gpu_resource_registry.h"
 #include "base/window.h"
 #include "scene/scene_serializer.h"
-#include "engine/sdl_gl_context.h"
+#include "engine/gl_context.h"
 #include "rhi/render_target.h"
 #include "render/renderer.h"
 #include "scene/components.h"
@@ -26,9 +26,10 @@ namespace {
 class ArenaGraphics : public testing::Test {
 protected:
     void SetUp() override {
-        engine::SdlGlContext::prepare_attributes();
-        window_   = std::make_unique<base::Window>(base::WindowProps{ .title = "Arena graphics test", .width = 960, .height = 720 });
-        graphics_      = std::make_unique<engine::SdlGlContext>(window_->handle());
+        engine::GLContext::prepare_attributes();
+        window_   = std::make_unique<base::Window>(
+                base::WindowProps{ .title = "Arena graphics test", .width = 960, .height = 720 }, SDL_WINDOW_OPENGL);
+        graphics_      = std::make_unique<engine::GLContext>(window_->handle());
         renderer_      = std::make_unique<vulchovy::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
         target_        = graphics_->device().create_render_target({ .width = 960, .height = 720 });
@@ -115,7 +116,7 @@ protected:
 
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<base::Window> window_;
-    std::unique_ptr<engine::SdlGlContext> graphics_;
+    std::unique_ptr<engine::GLContext> graphics_;
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulchovy::rhi::RenderTarget> target_;

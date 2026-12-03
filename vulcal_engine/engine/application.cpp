@@ -6,6 +6,7 @@
 
 #include "base/logger.h"
 #include "engine/layer.h"
+#include "engine/vulchovy_log.h"
 
 namespace engine {
 
@@ -13,16 +14,15 @@ Application::Application(const ApplicationCreateInfo& info) : info_(info) {
     base::initLogger();
     base::log::info("Starting application '{}' ({}x{})", info_.title, info_.width, info_.height);
 
-    SdlGlContext::prepare_attributes();
-    window_ = std::make_unique<base::Window>(base::WindowProps{ .title = info.title, .width = info.width, .height = info.height });
-    context_ = std::make_unique<SdlGlContext>(window_->handle());
+    vulchovy::rhi::set_logger(make_vulchovy_logger());
+    graphics_ = create_graphics(info.graphics_api, { .title = info.title, .width = info.width, .height = info.height });
 }
 
 Application::~Application() {
     base::log::info("Shutting down application '{}'", info_.title);
     layer_stack_.detach_all();
-    context_.reset();
-    window_.reset();
+    graphics_.context.reset();
+    graphics_.window.reset();
     spdlog::default_logger()->flush();
 }
 
@@ -45,21 +45,21 @@ void Application::run() {
     running_ = true;
     auto last = std::chrono::high_resolution_clock::now();
 
-    while (running_ && !window_->should_close()) {
+    auto& window = get_window();
+    auto& context = *graphics_.context;
+    while (running_ && !window.should_close()) {
         VULCAL_PROFILE_FRAME();
         VULCAL_PROFILE_SCOPE_NAMED("Frame");
-        window_->poll_events();
+        window.poll_events();
 
         const auto now = std::chrono::high_resolution_clock::now();
         const base::Timestep dt(std::chrono::duration<float>(now - last).count());
         last = now;
         VULCAL_PROFILE_PLOT("Frame/Delta (ms)", dt.get_milliseconds());
 
-        if (window_->width() == 0 || window_->height() == 0) {
+        if (!context.begin_frame(window.width(), window.height())) {
             continue;
         }
-
-        context_->device().bind_default_framebuffer(window_->width(), window_->height());
 
         {
             VULCAL_PROFILE_SCOPE_NAMED("Layer update");
@@ -77,7 +77,7 @@ void Application::run() {
             }
         }
 
-        context_->swap_buffers();
+        context.end_frame();
     }
 
     running_ = false;

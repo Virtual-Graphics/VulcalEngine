@@ -12,7 +12,7 @@
 
 namespace base {
 
-Window::Window(const WindowProps& props)
+Window::Window(const WindowProps& props, uint64_t flags)
         : title_(props.title),
           width_(props.width),
           height_(props.height) {
@@ -23,9 +23,10 @@ Window::Window(const WindowProps& props)
     }
 
     window_ =
-            SDL_CreateWindow(title_.c_str(), static_cast<int>(width_), static_cast<int>(height_), SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+            SDL_CreateWindow(title_.c_str(), static_cast<int>(width_), static_cast<int>(height_), flags | SDL_WINDOW_RESIZABLE);
     if (!window_) {
         const std::string reason = SDL_GetError();
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
         log::error("SDL_CreateWindow failed: {}", reason);
         throw std::runtime_error("SDL_CreateWindow failed: " + reason);
     }

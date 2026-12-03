@@ -7,7 +7,7 @@
 #include "base/timestep.h"
 #include "base/window.h"
 #include "engine/layer_stack.h"
-#include "engine/sdl_gl_context.h"
+#include "engine/graphics.h"
 
 namespace engine {
 
@@ -15,6 +15,7 @@ struct ApplicationCreateInfo {
     uint32_t width = 1280;
     uint32_t height = 720;
     std::string title = "VulcalEngine";
+    vulchovy::rhi::GraphicsAPI graphics_api = vulchovy::rhi::GraphicsAPI::OpenGL;
 };
 
 class Application {
@@ -27,8 +28,8 @@ public:
 
     void run();
 
-    base::Window& get_window() { return *window_; }
-    vulchovy::rhi::Device& get_graphics_device() { return context_->device(); }
+    base::Window& get_window() { return *graphics_.window; }
+    vulchovy::rhi::Device& get_graphics_device() { return graphics_.context->device(); }
     LayerStack& get_layer_stack() { return layer_stack_; }
 
     void push_layer(std::unique_ptr<Layer> layer);
@@ -36,8 +37,7 @@ public:
 
 private:
     ApplicationCreateInfo info_;
-    std::unique_ptr<base::Window> window_;
-    std::unique_ptr<SdlGlContext> context_;
+    Graphics graphics_;
     LayerStack layer_stack_;
     bool running_ = false;
 };
