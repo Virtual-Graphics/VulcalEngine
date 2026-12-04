@@ -8,3 +8,9 @@ target_compile_definitions(embedded_shaders_test PRIVATE VULCAL_TEST_SHADER_DIR=
 
 include(GoogleTest)
 gtest_discover_tests(embedded_shaders_test)
+
+if (BUILD_GRAPHICS_TESTS)
+    add_executable(rhi_resources_test rhi_resources.cpp rhi_rendering.cpp)
+    target_link_libraries(rhi_resources_test PRIVATE vulcal_engine vulchovy::glad GTest::gtest_main)
+    gtest_discover_tests(rhi_resources_test PROPERTIES LABELS graphics)
+endif()

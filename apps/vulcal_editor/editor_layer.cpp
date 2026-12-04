@@ -52,7 +52,8 @@ void EditorLayer::stop() {
 
 void EditorLayer::on_attach() {
     base_window_title_ = application().get_window().title();
-    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device());
+    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
+                                                        application().get_graphics_api());
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";
@@ -193,7 +194,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     draw_workspace();
     hierarchy_.draw(context_, hierarchy_open_);
     inspector_.draw(context_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device());
+    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer());
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!context_.playing()) {

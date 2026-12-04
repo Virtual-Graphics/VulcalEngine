@@ -7,11 +7,15 @@
 
 struct SDL_Window;
 
+namespace apps {
+class ImGuiRenderer;
+}
+
 namespace editor {
 
 class ViewportPanel {
 public:
-    void draw(bool& open, vulchovy::rhi::Device& device);
+    void draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.

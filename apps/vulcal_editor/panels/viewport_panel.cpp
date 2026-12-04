@@ -11,7 +11,7 @@
 
 namespace editor {
 
-void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device) {
+void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer) {
     const auto& limits = device.limits();
     visible_          = false;
     focused_          = false;
@@ -35,8 +35,8 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device) {
             } else {
                 target_->resize(width, height);
             }
-            // resize() recreates attachments, so obtain the ID only after resizing.
-            apps::draw_render_target(*target_, size);
+            // resize() recreates attachment views, so submit the image after resizing.
+            apps::draw_render_target(*target_, size, renderer);
             const bool clicked_left  = ImGui::IsItemClicked(ImGuiMouseButton_Left);
             const bool clicked_right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
             if (clicked_left || clicked_right) ImGui::SetWindowFocus();

@@ -1,7 +1,9 @@
 #include "base/input.h"
 #include "base/window.h"
+#include "common/imgui/imgui_renderer.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "engine/gl_context.h"
+#include "rhi/opengl/image_view.h"
 
 #include <SDL3/SDL.h>
 #include <glad/glad.h>
@@ -10,6 +12,16 @@
 #include <memory>
 
 namespace {
+
+class TestImGuiRenderer final : public apps::ImGuiRenderer {
+public:
+    void new_frame() override {}
+    void render(ImDrawData*, std::uint32_t, std::uint32_t) override {}
+    ImTextureRef texture_ref(const vulchovy::rhi::ImageView&) override {
+        return ImTextureRef{ static_cast<ImTextureID>(1) };
+    }
+    bool texture_origin_bottom_left() const override { return true; }
+};
 
 class ViewportTest : public testing::Test {
 protected:
@@ -52,7 +64,7 @@ protected:
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({ 0.0f, 0.0f });
         ImGui::SetNextWindowSize({ 600.0f, 440.0f });
-        viewport_.draw(open_, graphics_->device());
+        viewport_.draw(open_, graphics_->device(), renderer_);
         if (popup) {
             ImGui::OpenPopup("Test popup");
             if (ImGui::BeginPopupModal("Test popup")) ImGui::EndPopup();
@@ -90,6 +102,7 @@ protected:
 
     std::unique_ptr<base::Window> window_;
     std::unique_ptr<engine::GLContext> graphics_;
+    TestImGuiRenderer renderer_;
     editor::ViewportPanel viewport_;
     bool open_ = true;
 };
@@ -145,7 +158,7 @@ TEST_F(ViewportTest, LosingWindowFocusReleasesMouse) {
 
 TEST_F(ViewportTest, ReleaseResourcesDropsRenderTargetBeforeGraphicsShutdown) {
     capture();
-    const auto texture = viewport_.target().color_texture_name();
+    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*viewport_.target().color_view()).native_texture();
     ASSERT_TRUE(glIsTexture(texture));
     viewport_.release_resources();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));

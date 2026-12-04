@@ -115,7 +115,8 @@ public:
         camera.perspective_near_      = 0.1f;
         camera.perspective_far_       = 100.0f;
 
-        imgui_ = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device());
+        imgui_ = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
+                                                          application().get_graphics_api());
         base::log::info("ModelViewer: ready to render {} ({} vertices, {} triangles)", model_path_.string(), vertex_count_,
                         triangle_count_);
     }
