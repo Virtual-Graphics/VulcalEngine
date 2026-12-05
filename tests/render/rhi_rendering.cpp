@@ -73,7 +73,7 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     render::RenderData data;
     data.environment_.ambient_color_ = { 1, 1, 1 };
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
-    data.items_.push_back({
+    data.meshes_.push_back({
         .mesh_ = renderer_->create_mesh(quad()),
         .material_ = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } }),
         .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.5f, 0.5f, 1.0f }),
@@ -197,16 +197,15 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
     render::RenderData data;
     // Identity view/projection gives fixed orthographic clip coordinates.
     data.environment_.clear_color_ = { 0, 0, 0, 1 };
-    render::RenderItem uploaded;
-    uploaded.kind_ = render::RenderItemKind::Sprite;
+    render::SpriteItem uploaded;
     uploaded.world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, 0 })
                                 * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
-    uploaded.sprite_.texture_ = texture;
+    uploaded.texture_ = texture;
     auto fallback = uploaded;
     fallback.world_transform_ = glm::translate(glm::mat4{ 1 }, { 0.5f, 0, 0 })
                                 * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
-    fallback.sprite_.texture_ = {};
-    data.items_ = { uploaded, fallback };
+    fallback.texture_ = {};
+    data.sprites_ = { uploaded, fallback };
     renderer_->render(data, target_->attachments());
     // These locations are inside the clamped constant region of each texel,
     // so linear filtering produces the exact uploaded color without a tolerance.
@@ -235,8 +234,8 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
     light.shadow_.near_        = 0.1f;
     light.shadow_.far_         = 10;
     light.shadow_.normal_bias_ = 0;
-    data.items_.push_back({ .mesh_ = mesh, .material_ = material });
-    data.items_.push_back({ .mesh_            = mesh,
+    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material });
+    data.meshes_.push_back({ .mesh_            = mesh,
                            .material_        = material,
                            .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, 0.5f })
                                                * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
@@ -267,13 +266,12 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     render::RenderData data;
     data.environment_.ambient_color_ = { 1, 1, 1 };
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
-    data.items_.push_back({ .mesh_ = mesh, .material_ = material,
+    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material,
         .world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, -0.5f }) *
                             glm::scale(glm::mat4{ 1 }, { 0.5f, 1, 1 }) });
-    render::RenderItem sprite;
-    sprite.kind_ = render::RenderItemKind::Sprite;
-    sprite.sprite_.color_ = { 0, 1, 0, 0.5f };
-    data.items_.push_back(sprite);
+    render::SpriteItem sprite;
+    sprite.color_ = { 0, 1, 0, 0.5f };
+    data.sprites_.push_back(sprite);
 
     renderer_->render(data, target_->attachments());
     EXPECT_EQ(pixel(48, 64), (Pixel{ 255, 0, 0, 255 }));
@@ -283,7 +281,7 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     EXPECT_NEAR(blended[2], 128, 1);
 
     // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
-    data.items_.erase(data.items_.begin());
+    data.meshes_.clear();
     renderer_->render(data, target_->attachments());
     EXPECT_EQ(pixel(48, 64), pixel(80, 64));
 }

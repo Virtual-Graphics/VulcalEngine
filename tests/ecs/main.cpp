@@ -804,7 +804,8 @@ TEST_F(SceneExtractorTest, RejectsInvalidViewportAspect) {
 
 TEST_F(SceneExtractorTest, ExtractsCameraAndLightsWithoutRenderResources) {
     const auto data = extractor_.extract(scene_, 2.0f);
-    EXPECT_TRUE(data.items_.empty());
+    EXPECT_TRUE(data.meshes_.empty());
+    EXPECT_TRUE(data.sprites_.empty());
     EXPECT_TRUE(data.directional_light_);
     expect_near(data.camera_.position_, { 0.0f, 0.0f, 5.0f });
 }
@@ -914,11 +915,11 @@ TEST(SceneExtractor, SkipsMeshDataWithoutBoundRegistry) {
     vulcal::scene::SceneExtractor::Options options;
     options.camera_override_ = vulchovy::render::CameraData{};
     vulcal::scene::SceneExtractor extractor;
-    EXPECT_TRUE(extractor.extract(scene, options).items_.empty());
+    EXPECT_TRUE(extractor.extract(scene, options).meshes_.empty());
     mesh.mesh_asset_id_ = vulcal::asset::MeshAssetID{ 1 };
-    EXPECT_TRUE(extractor.extract(scene, options).items_.empty());
+    EXPECT_TRUE(extractor.extract(scene, options).meshes_.empty());
     mesh.material_asset_id_ = vulcal::asset::MaterialAssetID{ 2 };
-    EXPECT_TRUE(extractor.extract(scene, options).items_.empty());
+    EXPECT_TRUE(extractor.extract(scene, options).meshes_.empty());
 }
 
 } // namespace
