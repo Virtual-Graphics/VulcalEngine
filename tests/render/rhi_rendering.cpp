@@ -1,6 +1,7 @@
 #include "engine/gl_context.h"
 #include "render/renderer.h"
 #include "rhi/device.h"
+#include "rhi/opengl/command_buffer.h"
 #include "rhi/opengl/image_view.h"
 
 #include <SDL3/SDL.h>
@@ -11,6 +12,7 @@
 #include <gtest/gtest.h>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 
 namespace {
@@ -68,6 +70,7 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     ASSERT_TRUE(SDL_GetWindowSizeInPixels(window_, &width, &height));
     ASSERT_GT(width, 8);
     ASSERT_GT(height, 8);
+// PLACEHOLDER_NEXT
 
     render::RenderData data;
     data.environment_.ambient_color_ = { 1, 1, 1 };
@@ -87,6 +90,67 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     glReadPixels(2, 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, value.data());
     EXPECT_EQ(value, (Pixel{ 0, 0, 255, 255 }));
 }
+
+TEST_F(RHIRenderingTest, IndexedDrawUsesBufferOffsetsAndRetainsRecordedBuffers) {
+    auto& device = context_->device();
+    const glm::vec2 positions[]{
+        { -0.75f, -0.75f }, { -0.75f, -0.75f },
+        { -0.75f, -0.75f }, { 0.75f, -0.75f }, { 0.0f, 0.75f },
+    };
+    const std::uint16_t indices[]{ 0, 0, 0, 0, 1, 2 };
+    auto vertices = device.create_buffer({ .size_bytes = sizeof(positions), .usage = BufferUsage::Vertex });
+    auto elements = device.create_buffer({ .size_bytes = sizeof(indices), .usage = BufferUsage::Index });
+    device.upload_buffer(*vertices, std::as_bytes(std::span{ positions }));
+    EXPECT_THROW(device.upload_buffer(*elements, std::as_bytes(std::span{ indices }), 1), std::invalid_argument);
+    device.upload_buffer(*elements, std::as_bytes(std::span{ indices }));
+    const std::weak_ptr<Buffer> vertex_lifetime = vertices;
+    const std::weak_ptr<Buffer> index_lifetime = elements;
+// PLACEHOLDER_SHADERS
+
+    gl::Shader vertex(gl::Shader::Type::Vertex, R"(#version 460 core
+        layout(location = 0) in vec2 position;
+        void main() { gl_Position = vec4(position, 0.0, 1.0); }
+    )");
+    gl::Shader fragment(gl::Shader::Type::Fragment, R"(#version 460 core
+        layout(location = 0) out vec4 color;
+        void main() { color = vec4(1.0, 0.0, 0.0, 1.0); }
+    )");
+    gl::Program program;
+    program.attach(vertex);
+    program.attach(fragment);
+    program.link();
+
+    auto commands = device.create_command_buffer();
+    const auto& output = target_->attachments();
+    commands->begin();
+    commands->begin_rendering({
+        .width = output.width,
+        .height = output.height,
+        .color = RenderingAttachment<ColorAttachmentOps>{ output.color, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } } },
+    });
+    const gl::PipelineState pipeline;
+    gl::require_opengl_command_buffer(*commands).bind_pipeline(pipeline, program, {
+        .bindings = { { 1, sizeof(glm::vec2) } },
+        .attributes = { { 0, 1, VertexFormat::Float32x2, 0 } },
+    });
+    EXPECT_THROW(commands->bind_vertex_buffer(1, elements), std::invalid_argument);
+    EXPECT_THROW(commands->bind_index_buffer(elements, IndexType::Uint16, 1), std::invalid_argument);
+    commands->bind_vertex_buffer(1, std::move(vertices), sizeof(glm::vec2));
+    commands->bind_index_buffer(std::move(elements), IndexType::Uint16, sizeof(std::uint16_t));
+    EXPECT_THROW(commands->draw_indexed(3, 3), std::invalid_argument);
+    commands->draw_indexed(3, 2, 1);
+    commands->end_rendering();
+    commands->end();
+    EXPECT_FALSE(vertex_lifetime.expired());
+    EXPECT_FALSE(index_lifetime.expired());
+
+    device.submit(*commands);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
+    EXPECT_EQ(pixel(2, 2), (Pixel{ 0, 0, 255, 255 }));
+    EXPECT_TRUE(vertex_lifetime.expired());
+    EXPECT_TRUE(index_lifetime.expired());
+}
+// PLACEHOLDER_REST
 
 TEST_F(RHIRenderingTest, RenderTargetKeepsItsOutputAfterRejectedResize) {
     const auto original = target_->attachments();
@@ -125,6 +189,7 @@ TEST_F(RHIRenderingTest, PackedDepthTargetExposesAttachmentAndSampledViews) {
     EXPECT_NE(&resized->image(), &initial->image());
     EXPECT_EQ(initial->image().desc().extent.width, 4u);
 }
+// PLACEHOLDER_SPRITE
 
 TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
     render::TextureData image;
@@ -136,7 +201,6 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
     };
     const auto texture = renderer_->create_texture(image);
     render::RenderData data;
-    // Identity view/projection gives fixed orthographic clip coordinates.
     data.environment_.clear_color_ = { 0, 0, 0, 1 };
     render::RenderItem uploaded;
     uploaded.kind_ = render::RenderItemKind::Sprite;
@@ -149,14 +213,13 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
     fallback.sprite_.texture_ = {};
     data.items_ = { uploaded, fallback };
     renderer_->render(data, target_->attachments());
-    // These locations are inside the clamped constant region of each texel,
-    // so linear filtering produces the exact uploaded color without a tolerance.
     EXPECT_EQ(pixel(8, 16), (Pixel{ 255, 0, 0, 255 }));
     EXPECT_EQ(pixel(55, 16), (Pixel{ 0, 255, 0, 255 }));
     EXPECT_EQ(pixel(8, 111), (Pixel{ 0, 0, 255, 255 }));
     EXPECT_EQ(pixel(55, 111), (Pixel{ 255, 255, 0, 255 }));
     EXPECT_EQ(pixel(96, 64), (Pixel{ 255, 255, 255, 255 }));
 }
+// PLACEHOLDER_SHADOW
 
 TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiverAfterMapResize) {
     const auto mesh = renderer_->create_mesh(quad());
@@ -181,13 +244,11 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
                            .material_        = material,
                            .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, 0.5f })
                                                * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
-    // The camera sees the occluder at x=0. Light rays cast its shadow at x=0.5.
-    // Both sampled points lie on the receiver and away from every polygon edge.
     renderer_->render(data, target_->attachments());
     const auto unshadowed = pixel(96, 64);
     EXPECT_EQ(pixel(24, 64), unshadowed);
     ASSERT_GT(unshadowed[0], 32);
-    const Pixel ambient_only{ 32, 32, 32, 255 }; // round(0.125 * 255)
+    const Pixel ambient_only{ 32, 32, 32, 255 };
     for (const auto size: { 128u, 256u }) {
         SCOPED_TRACE(size);
         light.shadow_.enabled_  = true;
@@ -201,6 +262,7 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
     EXPECT_EQ(pixel(96, 64), unshadowed);
     EXPECT_EQ(pixel(24, 64), unshadowed);
 }
+// PLACEHOLDER_FINAL
 
 TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     const auto mesh = renderer_->create_mesh(quad());
@@ -223,7 +285,6 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     EXPECT_NEAR(blended[1], 128, 1);
     EXPECT_NEAR(blended[2], 128, 1);
 
-    // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
     data.items_.erase(data.items_.begin());
     renderer_->render(data, target_->attachments());
     EXPECT_EQ(pixel(48, 64), pixel(80, 64));
