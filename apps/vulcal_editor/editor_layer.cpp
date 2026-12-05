@@ -225,7 +225,7 @@ void EditorLayer::on_render() {
         if (!context_.uses_primary_camera()) {
             options.camera_override_ = viewport_.camera_data();
         }
-        renderer_->render(extractor_->extract(context_.scene(), options), &viewport_.attachments());
+        renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
     }
     const auto& window = application().get_window();
     application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());

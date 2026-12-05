@@ -146,9 +146,11 @@ public:
 
     void on_render() override {
         const auto& window = application().get_window();
+        if (window.width() == 0 || window.height() == 0) return;
+
         vulcal::scene::SceneExtractor::Options options;
         options.aspect_ = static_cast<float>(window.width()) / static_cast<float>(window.height());
-        renderer_->render(extractor_->extract(*scene_, options));
+        renderer_->render(extractor_->extract(*scene_, options), window.width(), window.height());
         imgui_->render();
     }
 

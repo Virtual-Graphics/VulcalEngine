@@ -95,7 +95,7 @@ protected:
     void render(const char* name) {
         vulcal::scene::SceneExtractor extractor{ *gpu_resources_ };
         const auto& output = target_->attachments();
-        renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), &output);
+        renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), output);
         std::vector<unsigned char> pixels(960 * 720 * 4);
         const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*output.color).native_texture();
         glGetTextureImage(texture, 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(pixels.size()), pixels.data());
