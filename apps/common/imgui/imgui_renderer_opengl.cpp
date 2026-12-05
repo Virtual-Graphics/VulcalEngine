@@ -1,7 +1,7 @@
 #include "common/imgui/imgui_renderer_opengl.h"
 
 #include "base/window.h"
-#include "rhi/device.h"
+#include "rhi/opengl/device.h"
 #include "rhi/opengl/image_view.h"
 
 #include <SDL3/SDL.h>
@@ -14,7 +14,7 @@ namespace {
 
 class OpenGLImGuiRenderer final : public ImGuiRenderer {
 public:
-    OpenGLImGuiRenderer(base::Window& window, vulchovy::rhi::Device& device) : window_(window), device_(device) {
+    OpenGLImGuiRenderer(base::Window& window, vulchovy::rhi::gl::Device& device) : window_(window), device_(device) {
         const auto gl_context = SDL_GL_GetCurrentContext();
         if (gl_context == nullptr || SDL_GL_GetCurrentWindow() != window_.handle()) {
             throw std::logic_error("ImGuiRenderer requires the window's OpenGL context to be current");
@@ -62,7 +62,7 @@ public:
 
 private:
     base::Window& window_;
-    vulchovy::rhi::Device& device_;
+    vulchovy::rhi::gl::Device& device_;
     bool sdl_initialized_ = false;
     bool opengl_initialized_ = false;
 };
@@ -70,7 +70,8 @@ private:
 } // namespace
 
 std::unique_ptr<ImGuiRenderer> create_opengl_imgui_renderer(base::Window& window, vulchovy::rhi::Device& device) {
-    return std::make_unique<OpenGLImGuiRenderer>(window, device);
+    return std::make_unique<OpenGLImGuiRenderer>(window,
+        static_cast<vulchovy::rhi::gl::Device&>(device));
 }
 
 } // namespace apps

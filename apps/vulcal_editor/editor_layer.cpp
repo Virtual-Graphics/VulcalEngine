@@ -12,6 +12,7 @@
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
 #include "render/renderer.h"
+#include "rhi/opengl/device.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -228,8 +229,9 @@ void EditorLayer::on_render() {
         renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
     }
     const auto& window = application().get_window();
-    application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());
-    application().get_graphics_device().clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
+    auto& gl_device = static_cast<vulchovy::rhi::gl::Device&>(application().get_graphics_device());
+    gl_device.bind_default_framebuffer(window.width(), window.height());
+    gl_device.clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
     imgui_->render();
 }
 

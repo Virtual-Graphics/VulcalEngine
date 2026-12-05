@@ -3,7 +3,7 @@
 #include "base/window.h"
 #include "scene/scene_serializer.h"
 #include "engine/gl_context.h"
-#include "rhi/device.h"
+#include "rhi/opengl/device.h"
 #include "rhi/opengl/image_view.h"
 #include "render/renderer.h"
 #include "scene/components.h"
@@ -106,7 +106,7 @@ protected:
         const auto pixel = static_cast<std::size_t>((y * 960 + x) * 4);
         EXPECT_GT(pixels[pixel + 1], pixels[pixel]);
         EXPECT_GT(pixels[pixel + 2], pixels[pixel]);
-        graphics_->device().bind_default_framebuffer(window_->width(), window_->height());
+        static_cast<vulchovy::rhi::gl::Device&>(graphics_->device()).bind_default_framebuffer(window_->width(), window_->height());
         if (const auto* directory = std::getenv("VULCAL_ARENA_CAPTURE_DIR")) {
             std::filesystem::create_directories(directory);
             std::ofstream output(std::filesystem::path{ directory } / (std::string{ name } + ".ppm"), std::ios::binary);

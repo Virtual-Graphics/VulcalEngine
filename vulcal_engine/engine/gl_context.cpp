@@ -37,14 +37,15 @@ GLContext::GLContext(SDL_Window* window) : window_(window) {
         base::log::warn("Could not disable VSync: {}", SDL_GetError());
     }
 
-    device_ = vulchovy::rhi::gl::create_device([](const char* name) { return SDL_GL_GetProcAddress(name); });
-    context_ = context.release();
+    device_ = vulchovy::rhi::gl::create_device([](const char* name) { return SDL_GL_GetProcAddress(name); });    context_ = context.release();
 }
 
 GLContext::~GLContext() {
     device_.reset();
     SDL_GL_DestroyContext(static_cast<SDL_GLContext>(context_));
 }
+
+vulchovy::rhi::Device& GLContext::device() const { return *device_; }
 
 bool GLContext::begin_frame(uint32_t width, uint32_t height) {
     if (width == 0 || height == 0) return false;
