@@ -6,7 +6,6 @@ add_library(vulcal_app_imgui STATIC
     imgui/imgui_integration.cpp
     imgui/imgui_renderer.cpp
     imgui/imgui_renderer_opengl.cpp
-    imgui/imgui_render_target.cpp
     nfd/file_dialog.cpp
 )
 

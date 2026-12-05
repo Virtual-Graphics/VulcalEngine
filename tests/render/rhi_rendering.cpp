@@ -1,7 +1,7 @@
 #include "engine/gl_context.h"
 #include "render/renderer.h"
 #include "rhi/device.h"
-#include "rhi/render_target.h"
+#include "rhi/opengl/image_view.h"
 
 #include <SDL3/SDL.h>
 #include <array>
@@ -10,9 +10,12 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 
 namespace {
 namespace render = vulchovy::render;
+using namespace vulchovy::rhi;
 using Pixel = std::array<std::uint8_t, 4>;
 
 class RHIRenderingTest : public testing::Test {
@@ -23,7 +26,7 @@ protected:
         ASSERT_NE(window_, nullptr) << SDL_GetError();
         context_  = std::make_unique<engine::GLContext>(window_);
         renderer_ = std::make_unique<render::Renderer>(context_->device());
-        target_   = context_->device().create_render_target({ .width = 128, .height = 128 });
+        target_.emplace(context_->device(), render::RenderTarget::Spec{ .width = 128, .height = 128 });
         ASSERT_EQ(glGetError(), GL_NO_ERROR);
     }
 
@@ -37,9 +40,9 @@ protected:
     }
 
     Pixel pixel(int x, int y) const {
-        target_->bind();
         Pixel value{};
-        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, value.data());
+        const GLuint texture = gl::require_opengl_image_view(*target_->attachments().color).native_texture();
+        glGetTextureSubImage(texture, 0, x, y, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, value.data());
         return value;
     }
 
@@ -56,8 +59,46 @@ protected:
     SDL_Window* window_ = nullptr;
     std::unique_ptr<engine::GLContext> context_;
     std::unique_ptr<render::Renderer> renderer_;
-    std::unique_ptr<vulchovy::rhi::RenderTarget> target_;
+    std::optional<render::RenderTarget> target_;
 };
+
+TEST_F(RHIRenderingTest, RenderTargetKeepsItsOutputAfterRejectedResize) {
+    const auto original = target_->attachments();
+    EXPECT_EQ(target_->sampled_color_view(), nullptr);
+    EXPECT_THROW(target_->resize(0, original.height), std::invalid_argument);
+    EXPECT_THROW(target_->resize(original.width, context_->device().limits().max_render_target_height + 1),
+                 std::invalid_argument);
+    const auto& current = target_->attachments();
+    EXPECT_EQ(current.width, original.width);
+    EXPECT_EQ(current.height, original.height);
+    EXPECT_EQ(current.color, original.color);
+    EXPECT_EQ(current.depth, original.depth);
+
+    render::RenderData data;
+    data.environment_.clear_color_ = { 0, 1, 0, 1 };
+    renderer_->render(data, &current);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+}
+
+TEST_F(RHIRenderingTest, PackedDepthTargetExposesAttachmentAndSampledViews) {
+    render::RenderTarget target(context_->device(), { .width = 4, .height = 2, .color_format = std::nullopt, .sample_depth = true });
+    const auto initial = target.sampled_depth_view();
+    const auto& attachments = target.attachments();
+    ASSERT_NE(initial, nullptr);
+    ASSERT_NE(attachments.depth, nullptr);
+    EXPECT_EQ(attachments.color, nullptr);
+    EXPECT_EQ(initial->desc().kind, ImageViewUsage::Sampled);
+    EXPECT_EQ(initial->desc().aspect, ImageAspect::Depth);
+    EXPECT_EQ(attachments.depth->desc().aspect, ImageAspect::DepthStencil);
+    EXPECT_EQ(&initial->image(), &attachments.depth->image());
+
+    target.resize(8, 4);
+    const auto resized = target.sampled_depth_view();
+    ASSERT_NE(resized, nullptr);
+    EXPECT_EQ(&resized->image(), &target.attachments().depth->image());
+    EXPECT_NE(&resized->image(), &initial->image());
+    EXPECT_EQ(initial->image().desc().extent.width, 4u);
+}
 
 TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
     render::TextureData image;
@@ -81,7 +122,7 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
                                 * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
     fallback.sprite_.texture_ = {};
     data.items_ = { uploaded, fallback };
-    renderer_->render(data, target_.get());
+    renderer_->render(data, &target_->attachments());
     // These locations are inside the clamped constant region of each texel,
     // so linear filtering produces the exact uploaded color without a tolerance.
     EXPECT_EQ(pixel(8, 16), (Pixel{ 255, 0, 0, 255 }));
@@ -116,7 +157,7 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
                                                * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
     // The camera sees the occluder at x=0. Light rays cast its shadow at x=0.5.
     // Both sampled points lie on the receiver and away from every polygon edge.
-    renderer_->render(data, target_.get());
+    renderer_->render(data, &target_->attachments());
     const auto unshadowed = pixel(96, 64);
     EXPECT_EQ(pixel(24, 64), unshadowed);
     ASSERT_GT(unshadowed[0], 32);
@@ -125,13 +166,40 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
         SCOPED_TRACE(size);
         light.shadow_.enabled_  = true;
         light.shadow_.map_size_ = size;
-        renderer_->render(data, target_.get());
+        renderer_->render(data, &target_->attachments());
         EXPECT_EQ(pixel(96, 64), ambient_only);
         EXPECT_EQ(pixel(24, 64), unshadowed);
     }
     light.shadow_.enabled_ = false;
-    renderer_->render(data, target_.get());
+    renderer_->render(data, &target_->attachments());
     EXPECT_EQ(pixel(96, 64), unshadowed);
     EXPECT_EQ(pixel(24, 64), unshadowed);
+}
+
+TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
+    const auto mesh = renderer_->create_mesh(quad());
+    const auto material = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } });
+    render::RenderData data;
+    data.environment_.ambient_color_ = { 1, 1, 1 };
+    data.environment_.clear_color_ = { 0, 0, 1, 1 };
+    data.items_.push_back({ .mesh_ = mesh, .material_ = material,
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, -0.5f }) *
+                            glm::scale(glm::mat4{ 1 }, { 0.5f, 1, 1 }) });
+    render::RenderItem sprite;
+    sprite.kind_ = render::RenderItemKind::Sprite;
+    sprite.sprite_.color_ = { 0, 1, 0, 0.5f };
+    data.items_.push_back(sprite);
+
+    renderer_->render(data, &target_->attachments());
+    EXPECT_EQ(pixel(48, 64), (Pixel{ 255, 0, 0, 255 }));
+    const auto blended = pixel(80, 64);
+    EXPECT_EQ(blended[0], 0);
+    EXPECT_NEAR(blended[1], 128, 1);
+    EXPECT_NEAR(blended[2], 128, 1);
+
+    // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
+    data.items_.erase(data.items_.begin());
+    renderer_->render(data, &target_->attachments());
+    EXPECT_EQ(pixel(48, 64), pixel(80, 64));
 }
 } // namespace

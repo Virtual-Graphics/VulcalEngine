@@ -151,12 +151,12 @@ TEST_F(RHIResourcesTest, CreatesSampledStorageAndColorAttachmentViews) {
     auto desc = color_desc();
     desc.usage = desc.usage | ImageUsage::Storage | ImageUsage::ColorAttachment;
     const auto image = device().create_image(desc);
-    for (const auto kind: { ImageViewKind::Sampled, ImageViewKind::Storage, ImageViewKind::ColorAttachment }) {
+    for (const auto kind: { ImageViewUsage::Sampled, ImageViewUsage::Storage, ImageViewUsage::ColorAttachment }) {
         auto spec = view_desc(desc);
         spec.kind = kind;
         const auto view = device().create_image_view(image, spec);
         ASSERT_EQ(glIsTexture(texture(*view)), GL_TRUE);
-        if (kind == ImageViewKind::ColorAttachment) {
+        if (kind == ImageViewUsage::ColorAttachment) {
             GLuint framebuffer = 0;
             glCreateFramebuffers(1, &framebuffer);
             glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, texture(*view), 0);
@@ -173,7 +173,7 @@ TEST_F(RHIResourcesTest, CreatesDepthAndDepthStencilAttachmentViews) {
         desc.usage = ImageUsage::Sampled | ImageUsage::DepthStencilAttachment;
         const auto image = device().create_image(desc);
         auto spec = view_desc(desc);
-        spec.kind = ImageViewKind::DepthStencilAttachment;
+        spec.kind = ImageViewUsage::DepthStencilAttachment;
         spec.aspect = format == ImageFormat::D32Float ? ImageAspect::Depth : ImageAspect::DepthStencil;
         const auto view = device().create_image_view(image, spec);
         GLuint framebuffer = 0;
@@ -184,7 +184,7 @@ TEST_F(RHIResourcesTest, CreatesDepthAndDepthStencilAttachmentViews) {
         glNamedFramebufferReadBuffer(framebuffer, GL_NONE);
         EXPECT_EQ(glCheckNamedFramebufferStatus(framebuffer, GL_FRAMEBUFFER), GL_FRAMEBUFFER_COMPLETE);
         glDeleteFramebuffers(1, &framebuffer);
-        spec.kind = ImageViewKind::Sampled;
+        spec.kind = ImageViewUsage::Sampled;
         spec.aspect = ImageAspect::Depth;
         const auto sampled = device().create_image_view(image, spec);
         if (format == ImageFormat::D24UNormS8UInt)
@@ -237,8 +237,8 @@ TEST_F(RHIResourcesTest, RejectsViewRangesTypesFormatsAspectsAndMissingUsage) {
         [](auto& d) { d.range.array_layer_count = 2; }, [](auto& d) { d.type = ImageViewType::D2Array; },
         [](auto& d) { d.type = ImageViewType::Cube; }, [](auto& d) { d.format = ImageFormat::RGBA8SRGB; },
         [](auto& d) { d.aspect = ImageAspect::Depth; }, [](auto& d) { d.aspect = ImageAspect::Stencil; },
-        [](auto& d) { d.kind = ImageViewKind::Storage; }, [](auto& d) { d.kind = ImageViewKind::ColorAttachment; },
-        [](auto& d) { d.kind = ImageViewKind::DepthStencilAttachment; },
+        [](auto& d) { d.kind = ImageViewUsage::Storage; }, [](auto& d) { d.kind = ImageViewUsage::ColorAttachment; },
+        [](auto& d) { d.kind = ImageViewUsage::DepthStencilAttachment; },
     };
     for (std::size_t index = 0; index < invalid.size(); ++index) {
         SCOPED_TRACE(index);
@@ -411,92 +411,67 @@ TEST_F(RHIResourcesTest, RejectsInvalidSamplerDescriptors) {
     EXPECT_THROW(device().create_sampler(excessive_anisotropy), std::invalid_argument);
 }
 
-TEST_F(RHIResourcesTest, DepthOnlyRenderTargetsExposeOwnedViewsAndClearTheirStorage) {
-    const auto target = device().create_render_target({
-        .width = 4, .height = 2, .color_format = std::nullopt, .depth_format = ImageFormat::D32Float,
-    });
-    EXPECT_EQ(&target->device(), &device());
-    EXPECT_EQ(target->color_view(), nullptr);
-    EXPECT_EQ(target->color_attachment(), nullptr);
-    const auto sampled = target->depth_view();
-    const auto attachment = target->depth_attachment();
-    ASSERT_NE(sampled, nullptr);
-    ASSERT_NE(attachment, nullptr);
-    EXPECT_EQ(&sampled->device(), &device());
-    EXPECT_EQ(&attachment->device(), &device());
-    EXPECT_EQ(&sampled->image(), &attachment->image());
-    EXPECT_EQ(sampled->desc().format, ImageFormat::D32Float);
-    EXPECT_EQ(sampled->desc().kind, ImageViewKind::Sampled);
-    EXPECT_EQ(attachment->desc().kind, ImageViewKind::DepthStencilAttachment);
-    EXPECT_EQ(sampled->desc().aspect, ImageAspect::Depth);
-    EXPECT_NE(texture(*sampled), texture(*attachment));
-    target->clear({ 0, 0, 0, 0 }, 0.25f);
-    std::array<float, 8> depth{};
-    glGetTextureImage(texture(*sampled), 0, GL_DEPTH_COMPONENT, GL_FLOAT, static_cast<GLsizei>(sizeof(depth)), depth.data());
-    for (const auto value: depth) EXPECT_FLOAT_EQ(value, 0.25f);
-}
-
-TEST_F(RHIResourcesTest, ResizingRenderTargetsKeepsRetainedViewsAndTheirContentsAlive) {
-    auto target = device().create_render_target({ .width = 2, .height = 1 });
-    target->clear({ 1, 0, 0, 1 }, 0.375f);
-    const auto old_color = target->color_view();
-    const auto old_depth = target->depth_view();
-    ASSERT_NE(old_color, nullptr);
-    ASSERT_NE(old_depth, nullptr);
-    ASSERT_NE(target->color_attachment(), nullptr);
-    EXPECT_EQ(old_color->desc().kind, ImageViewKind::Sampled);
-    EXPECT_EQ(target->color_attachment()->desc().kind, ImageViewKind::ColorAttachment);
-    EXPECT_EQ(&old_color->image(), &target->color_attachment()->image());
-    target->resize(4, 3);
-    EXPECT_EQ(target->width(), 4u);
-    EXPECT_EQ(target->height(), 3u);
-    EXPECT_NE(target->color_view(), old_color);
-    EXPECT_NE(target->depth_view(), old_depth);
-    for (const auto& view: { target->color_view(), target->depth_view(), target->color_attachment(), target->depth_attachment() }) {
-        ASSERT_NE(view, nullptr);
-        EXPECT_EQ(view->image().desc().extent.width, 4u);
-        EXPECT_EQ(view->image().desc().extent.height, 3u);
-    }
-    EXPECT_EQ(old_color->image().desc().extent.width, 2u);
-    EXPECT_EQ(old_color->image().desc().extent.height, 1u);
-    target->clear({ 0, 1, 0, 1 }, 0.75f);
-    target.reset();
-    EXPECT_EQ(read_rgba(texture(*old_color), 8), (std::vector<std::uint8_t>{ 255, 0, 0, 255, 255, 0, 0, 255 }));
-    std::array<float, 2> depth{};
-    glGetTextureImage(texture(*old_depth), 0, GL_DEPTH_COMPONENT, GL_FLOAT, static_cast<GLsizei>(sizeof(depth)), depth.data());
-    for (const auto value: depth) EXPECT_NEAR(value, 0.375f, 0.000001f);
-}
-
-TEST_F(RHIResourcesTest, FailedRenderTargetResizePreservesDimensionsViewsAndUsableAttachments) {
-    const auto target = device().create_render_target({ .width = 2, .height = 1 });
-    const auto color = target->color_view();
-    const auto depth = target->depth_view();
-    const auto color_attachment = target->color_attachment();
-    const auto depth_attachment = target->depth_attachment();
-    ASSERT_NE(color, nullptr);
-    EXPECT_THROW(target->resize(device().limits().max_texture_size + 1, 2), std::invalid_argument);
-    EXPECT_EQ(target->width(), 2u);
-    EXPECT_EQ(target->height(), 1u);
-    EXPECT_EQ(target->color_view(), color);
-    EXPECT_EQ(target->depth_view(), depth);
-    EXPECT_EQ(target->color_attachment(), color_attachment);
-    EXPECT_EQ(target->depth_attachment(), depth_attachment);
-    target->clear({ 0, 0, 1, 1 }, 0.5f);
-    EXPECT_EQ(read_rgba(texture(*color), 8), (std::vector<std::uint8_t>{ 0, 0, 255, 255, 0, 0, 255, 255 }));
-}
-
-TEST_F(RHIResourcesTest, RejectsRenderTargetFormatsInTheWrongAttachmentRoles) {
-    const std::vector<std::function<void(RenderTarget::Spec&)>> invalid{
-        [](auto& d) { d.color_format = ImageFormat::D32Float; },
-        [](auto& d) { d.depth_format = ImageFormat::RGBA8UNorm; },
-        [](auto& d) { d.color_format = std::nullopt; d.depth_format = std::nullopt; },
-        [](auto& d) { d.color_format = static_cast<ImageFormat>(999); },
+TEST_F(RHIResourcesTest, DepthOnlyRenderingClearsSampledStorageOnlyOnSubmit) {
+    auto image = device().create_image({ .format = ImageFormat::D32Float, .extent = { 4, 2, 1 },
+                                        .usage = ImageUsage::DepthStencilAttachment | ImageUsage::Sampled });
+    auto attachment = device().create_image_view(image, { .kind = ImageViewUsage::DepthStencilAttachment,
+                                                          .format = ImageFormat::D32Float, .aspect = ImageAspect::Depth });
+    const auto sampled = device().create_image_view(std::move(image), { .format = ImageFormat::D32Float,
+                                                                        .aspect = ImageAspect::Depth });
+    const auto record_clear = [&](float value) {
+        auto commands = device().create_command_buffer();
+        commands->begin();
+        commands->begin_rendering({ .width = 4, .height = 2,
+                                    .depth = RenderingAttachment<DepthAttachmentOps>{
+                                        attachment, { .load = LoadOp::Clear, .clear = value } } });
+        commands->end_rendering();
+        commands->end();
+        return commands;
     };
-    for (std::size_t index = 0; index < invalid.size(); ++index) {
-        SCOPED_TRACE(index);
-        RenderTarget::Spec spec{ .width = 2, .height = 1 };
-        invalid[index](spec);
-        EXPECT_THROW(device().create_render_target(spec), std::invalid_argument);
+    const auto expect_depth = [&](float expected) {
+        std::array<float, 8> depth{};
+        glGetTextureImage(texture(*sampled), 0, GL_DEPTH_COMPONENT, GL_FLOAT,
+                          static_cast<GLsizei>(sizeof(depth)), depth.data());
+        for (const auto value: depth) EXPECT_FLOAT_EQ(value, expected);
+    };
+
+    device().submit(*record_clear(0.75f));
+    auto commands = record_clear(0.25f);
+    expect_depth(0.75f);
+    device().submit(*commands);
+    expect_depth(0.25f);
+    EXPECT_THROW(device().submit(*commands), std::logic_error);
+}
+
+TEST_F(RHIResourcesTest, RenderingCommandsRetainViewsAndValidateScopes) {
+    auto image = device().create_image({ .extent = { 2, 1, 1 }, .usage = ImageUsage::ColorAttachment | ImageUsage::Sampled });
+    auto view = device().create_image_view(image, { .kind = ImageViewUsage::ColorAttachment });
+    auto sampled = device().create_image_view(std::move(image), {});
+    std::weak_ptr<ImageView> lifetime = view;
+    RenderingInfo info{ .width = 2, .height = 1,
+                         .color = RenderingAttachment<ColorAttachmentOps>{ view, { .load = LoadOp::Clear, .clear = { 1, 0, 0, 1 } } } };
+    auto commands = device().create_command_buffer();
+    EXPECT_THROW(device().submit(*commands), std::logic_error);
+    EXPECT_THROW(commands->begin_rendering(info), std::logic_error);
+    commands->begin();
+    EXPECT_THROW(commands->end_rendering(), std::logic_error);
+    EXPECT_THROW(commands->begin_rendering({ .width = 2, .height = 1 }), std::invalid_argument);
+    {
+        auto wrong_extent = info;
+        wrong_extent.width = 1;
+        EXPECT_THROW(commands->begin_rendering(wrong_extent), std::invalid_argument);
     }
+    auto wrong_view = info;
+    wrong_view.color->view = sampled;
+    EXPECT_THROW(commands->begin_rendering(wrong_view), std::invalid_argument);
+    commands->begin_rendering(std::move(info));
+    view.reset();
+    EXPECT_FALSE(lifetime.expired());
+    EXPECT_THROW(commands->end(), std::logic_error);
+    commands->end_rendering();
+    commands->end();
+    device().submit(*commands);
+    EXPECT_TRUE(lifetime.expired());
+    EXPECT_EQ(read_rgba(texture(*sampled), 8), (std::vector<std::uint8_t>{ 255, 0, 0, 255, 255, 0, 0, 255 }));
 }
 } // namespace

@@ -59,11 +59,11 @@ protected:
         window_.reset();
     }
 
-    void frame(bool popup = false) {
+    void frame(bool popup = false, ImVec2 size = { 600.0f, 440.0f }) {
         window_->poll_events();
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({ 0.0f, 0.0f });
-        ImGui::SetNextWindowSize({ 600.0f, 440.0f });
+        ImGui::SetNextWindowSize(size);
         viewport_.draw(open_, graphics_->device(), renderer_);
         if (popup) {
             ImGui::OpenPopup("Test popup");
@@ -107,12 +107,12 @@ protected:
     bool open_ = true;
 };
 
-TEST_F(ViewportTest, CameraUsesRenderTargetAspectAndMovesOnlyWhileCaptured) {
+TEST_F(ViewportTest, CameraUsesAttachmentAspectAndMovesOnlyWhileCaptured) {
     ASSERT_TRUE(viewport_.visible());
     const auto camera  = viewport_.camera_data();
-    const auto& target = viewport_.target();
+    const auto& target = viewport_.attachments();
     EXPECT_NEAR(camera.projection_[1][1] / camera.projection_[0][0],
-                static_cast<float>(target.width()) / static_cast<float>(target.height()), 1e-5f);
+                static_cast<float>(target.width) / static_cast<float>(target.height), 1e-5f);
     key(SDL_SCANCODE_W, true);
     frame();
     EXPECT_EQ(viewport_.camera_data().position_, camera.position_);
@@ -156,9 +156,23 @@ TEST_F(ViewportTest, LosingWindowFocusReleasesMouse) {
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
 }
 
-TEST_F(ViewportTest, ReleaseResourcesDropsRenderTargetBeforeGraphicsShutdown) {
+TEST_F(ViewportTest, ResizeReplacesAttachmentsAndKeepsRetainedViewsAlive) {
+    auto old_view = viewport_.color_view();
+    ASSERT_NE(old_view, nullptr);
+    const auto old_width = viewport_.attachments().width;
+    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*old_view).native_texture();
+    frame(false, { 480.0f, 320.0f });
+    ASSERT_NE(viewport_.color_view(), old_view);
+    EXPECT_LT(viewport_.attachments().width, old_width);
+    EXPECT_EQ(old_view->image().desc().extent.width, old_width);
+    EXPECT_TRUE(glIsTexture(texture));
+    old_view.reset();
+    EXPECT_FALSE(glIsTexture(texture));
+}
+
+TEST_F(ViewportTest, ReleaseResourcesDropsViewsBeforeGraphicsShutdown) {
     capture();
-    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*viewport_.target().color_view()).native_texture();
+    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*viewport_.color_view()).native_texture();
     ASSERT_TRUE(glIsTexture(texture));
     viewport_.release_resources();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));

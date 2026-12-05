@@ -1,7 +1,8 @@
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "base/input.h"
 #include "base/logger.h"
-#include "common/imgui/imgui_render_target.h"
+#include "common/imgui/imgui_renderer.h"
+#include "rhi/device.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -30,16 +31,18 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
             };
             const auto width  = pixels(size.x * scale.x, limits.max_render_target_width);
             const auto height = pixels(size.y * scale.y, limits.max_render_target_height);
-            if (!target_) {
-                target_ = device.create_render_target({ .width = width, .height = height });
-            } else {
+            if (target_) {
                 target_->resize(width, height);
+            } else {
+                target_.emplace(device, vulchovy::render::RenderTarget::Spec{ .width = width, .height = height, .sample_color = true });
             }
-            // resize() recreates attachment views, so submit the image after resizing.
-            apps::draw_render_target(*target_, size, renderer);
+            const bool bottom_left = renderer.texture_origin_bottom_left();
+            ImGui::Image(renderer.texture_ref(*target_->sampled_color_view()), size, { 0.0f, bottom_left ? 1.0f : 0.0f }, { 1.0f, bottom_left ? 0.0f : 1.0f });
             const bool clicked_left  = ImGui::IsItemClicked(ImGuiMouseButton_Left);
             const bool clicked_right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
-            if (clicked_left || clicked_right) ImGui::SetWindowFocus();
+            if (clicked_left || clicked_right) {
+                ImGui::SetWindowFocus();
+            }
             camera_requested_ = clicked_right;
             visible_          = true;
         }
@@ -74,13 +77,17 @@ void ViewportPanel::update_camera(float seconds, SDL_Window* window) {
             base::log::warn("Could not capture editor camera mouse: {}", SDL_GetError());
         }
     }
-    if (!controlling_camera()) return;
+    if (!controlling_camera()) { 
+        return;
+    }
     camera_.update_from_input(seconds, started);
     ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 }
 
 void ViewportPanel::release_camera() {
-    if (!controlling_camera()) return;
+    if (!controlling_camera()) { 
+        return;
+    }
     SDL_SetWindowRelativeMouseMode(captured_window_, false);
     if ((SDL_GetWindowFlags(captured_window_) & SDL_WINDOW_INPUT_FOCUS) != 0) {
         SDL_WarpMouseInWindow(captured_window_, saved_mouse_x_, saved_mouse_y_);
@@ -98,8 +105,11 @@ void ViewportPanel::release_resources() {
 }
 
 float ViewportPanel::aspect() const {
-    if (!target_) throw std::logic_error("Viewport has no render target");
-    return static_cast<float>(target_->width()) / static_cast<float>(target_->height());
+    if (!target_) { 
+        throw std::logic_error("Viewport has no render target");
+    }
+    const auto& output = target_->attachments();
+    return static_cast<float>(output.width) / static_cast<float>(output.height);
 }
 
 vulchovy::render::CameraData ViewportPanel::camera_data() const { return camera_.data(aspect()); }

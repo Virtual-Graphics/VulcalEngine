@@ -220,13 +220,12 @@ void EditorLayer::update_window_title() {
 void EditorLayer::on_render() {
     VULCAL_PROFILE_SCOPE();
     if (viewport_.visible()) {
-        auto& target = viewport_.target();
         vulcal::scene::SceneExtractor::Options options;
         options.aspect_ = viewport_.aspect();
         if (!context_.uses_primary_camera()) {
             options.camera_override_ = viewport_.camera_data();
         }
-        renderer_->render(extractor_->extract(context_.scene(), options), &target);
+        renderer_->render(extractor_->extract(context_.scene(), options), &viewport_.attachments());
     }
     const auto& window = application().get_window();
     application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());
