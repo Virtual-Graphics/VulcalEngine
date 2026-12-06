@@ -53,7 +53,14 @@ void PlayerLayer::on_render() {
     }
 
     const auto aspect = static_cast<float>(window.width()) / static_cast<float>(window.height());
-    renderer_->render(extractor_->extract(*scene_, aspect), window.width(), window.height());
+    renderer_->begin_frame();
+    try {
+        renderer_->render(extractor_->extract(*scene_, aspect), window.width(), window.height());
+    } catch (...) {
+        renderer_->abort_frame();
+        throw;
+    }
+    renderer_->end_frame();
 }
 
 } // namespace vulcal::player

@@ -60,7 +60,14 @@ protected:
     void draw(vulchovy::render::MeshHandle mesh, vulchovy::render::MaterialHandle material) {
         vulchovy::render::RenderData data;
         data.meshes_.push_back({ mesh, material, glm::mat4{ 1.0f } });
-        renderer_->render(data, 64, 64);
+        renderer_->begin_frame();
+        try {
+            renderer_->render(data, 64, 64);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
     }
 
     void write_triangle(vulcal::asset::MeshAssetID id, float x) {
@@ -181,9 +188,11 @@ TEST_F(GPUResourceRegistryTest, InvalidatingOneCategoryKeepsOtherHandlesWithTheS
     data.sprites_.push_back(vulchovy::render::SpriteItem{
         .texture_ = texture,
     });
+    renderer_->begin_frame();
     EXPECT_THROW(renderer_->render(data, 64, 64), std::invalid_argument);
     data.sprites_[0].texture_ = new_texture;
     EXPECT_NO_THROW(renderer_->render(data, 64, 64));
+    renderer_->end_frame();
     EXPECT_EQ(assets_.load_mesh(mesh_id), cpu_mesh);
     EXPECT_EQ(assets_.load_material(material_id), cpu_material);
     EXPECT_EQ(assets_.load_texture(texture_id), cpu_texture);
@@ -318,7 +327,9 @@ TEST_F(GPUResourceRegistryTest, RendersSpritesWithTexturesAndWhiteFallback) {
         .world_transform_ = glm::mat4{ 1.0f },
     });
 
+    renderer_->begin_frame();
     EXPECT_NO_THROW(renderer_->render(data, 64, 64));
+    renderer_->end_frame();
 }
 
 TEST_F(GPUResourceRegistryTest, RejectsInvalidSpriteTextureHandle) {
@@ -327,7 +338,9 @@ TEST_F(GPUResourceRegistryTest, RejectsInvalidSpriteTextureHandle) {
         .texture_ = vulchovy::render::TextureHandle{ 999 },
     });
 
+    renderer_->begin_frame();
     EXPECT_THROW(renderer_->render(data, 64, 64), std::invalid_argument);
+    renderer_->end_frame();
 }
 
 TEST_F(GPUResourceRegistryTest, ExtractorUsesBoundRegistryAndSkipsMissingOrInvisibleAssets) {

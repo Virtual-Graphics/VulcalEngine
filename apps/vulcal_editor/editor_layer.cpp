@@ -226,7 +226,14 @@ void EditorLayer::on_render() {
         if (!context_.uses_primary_camera()) {
             options.camera_override_ = viewport_.camera_data();
         }
-        renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
+        renderer_->begin_frame();
+        try {
+            renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
     }
     const auto& window = application().get_window();
     auto& gl_device = static_cast<vulchovy::rhi::gl::Device&>(application().get_graphics_device());

@@ -474,4 +474,60 @@ TEST_F(RHIResourcesTest, RenderingCommandsRetainViewsAndValidateScopes) {
     EXPECT_TRUE(lifetime.expired());
     EXPECT_EQ(read_rgba(texture(*sampled), 8), (std::vector<std::uint8_t>{ 255, 0, 0, 255, 255, 0, 0, 255 }));
 }
+
+TEST_F(RHIResourcesTest, HostVisibleBuffersArePersistentlyMappedAndDeviceLocalOnesAreNot) {
+    auto device_local = device().create_buffer({ .size_bytes = 64, .usage = BufferUsage::Uniform });
+    EXPECT_TRUE(device_local->mapped().empty());
+
+    auto host_visible = device().create_buffer({ .size_bytes = 64, .usage = BufferUsage::Uniform,
+                                                 .memory = BufferMemory::HostVisible });
+    const auto mapping = host_visible->mapped();
+    ASSERT_EQ(mapping.size(), 64u);
+    mapping[0] = std::byte{ 7 };
+    EXPECT_EQ(host_visible->mapped().data(), mapping.data());
+
+    const std::array<std::byte, 4> bytes{ std::byte{ 1 }, std::byte{ 2 }, std::byte{ 3 }, std::byte{ 4 } };
+    device().upload_buffer(*host_visible, bytes, 8);
+    EXPECT_EQ(mapping[8], std::byte{ 1 });
+    EXPECT_EQ(mapping[11], std::byte{ 4 });
+    EXPECT_THROW(device().upload_buffer(*host_visible, bytes, 62), std::invalid_argument);
+}
+
+TEST_F(RHIResourcesTest, UniformBindingsRejectOffsetsBelowTheDeviceAlignment) {
+    const auto alignment = device().limits().uniform_buffer_offset_alignment;
+    ASSERT_GT(alignment, 0u);
+    EXPECT_EQ(alignment & (alignment - 1), 0u);
+
+    auto image = device().create_image({ .extent = { 2, 1, 1 }, .usage = ImageUsage::ColorAttachment });
+    auto view = device().create_image_view(std::move(image), { .kind = ImageViewUsage::ColorAttachment });
+    auto uniforms = device().create_buffer({ .size_bytes = alignment * 2, .usage = BufferUsage::Uniform,
+                                             .memory = BufferMemory::HostVisible });
+    auto commands = device().create_command_buffer();
+    commands->begin();
+    commands->begin_rendering({ .width = 2, .height = 1,
+                                .color = RenderingAttachment<ColorAttachmentOps>{ view, {} } });
+    if (alignment > 1) EXPECT_THROW(commands->bind_uniform_buffer(0, *uniforms, 1, 16), std::invalid_argument);
+    commands->bind_uniform_buffer(0, *uniforms, alignment, 16);
+    commands->end_rendering();
+    commands->end();
+    device().submit(*commands);
+}
+
+TEST_F(RHIResourcesTest, FencesSignalSubmittedWorkAndRejectResubmissionWhilePending) {
+    auto fence = device().create_fence();
+    device().wait(*fence);  // 从未提交过：立即返回
+
+    const auto record_empty = [&] {
+        auto commands = device().create_command_buffer();
+        commands->begin();
+        commands->end();
+        return commands;
+    };
+    device().submit(*record_empty(), fence.get());
+    EXPECT_THROW(device().submit(*record_empty(), fence.get()), std::logic_error);
+    device().wait(*fence);
+    device().wait(*fence);  // 已等待过：不再处于 pending
+    device().submit(*record_empty(), fence.get());
+    device().wait(*fence);
+}
 } // namespace

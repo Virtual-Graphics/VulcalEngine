@@ -47,6 +47,19 @@ protected:
         return value;
     }
 
+    // 每次调用都是一个完整的宿主帧，测试可以紧接着读回像素。
+    template<class... Args>
+    void render_frame(const Args&... args) {
+        renderer_->begin_frame();
+        try {
+            renderer_->render(args...);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
+    }
+
     static render::MeshData quad() {
         render::MeshData mesh;
         mesh.vertices_ = {
@@ -80,7 +93,7 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     });
 
     glViewport(0, 0, 1, 1);
-    renderer_->render(data, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
+    render_frame(data, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
 
     Pixel value{};
     glReadPixels(width / 2, height / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, value.data());
@@ -161,7 +174,7 @@ TEST_F(RHIRenderingTest, RenderTargetKeepsItsOutputAfterRejectedResize) {
 
     render::RenderData data;
     data.environment_.clear_color_ = { 0, 1, 0, 1 };
-    renderer_->render(data, current);
+    render_frame(data, current);
     EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
 }
 
@@ -206,7 +219,7 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
                                 * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
     fallback.texture_ = {};
     data.sprites_ = { uploaded, fallback };
-    renderer_->render(data, target_->attachments());
+    render_frame(data, target_->attachments());
     // These locations are inside the clamped constant region of each texel,
     // so linear filtering produces the exact uploaded color without a tolerance.
     EXPECT_EQ(pixel(8, 16), (Pixel{ 255, 0, 0, 255 }));
@@ -241,7 +254,7 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
                                                * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
     // The camera sees the occluder at x=0. Light rays cast its shadow at x=0.5.
     // Both sampled points lie on the receiver and away from every polygon edge.
-    renderer_->render(data, target_->attachments());
+    render_frame(data, target_->attachments());
     const auto unshadowed = pixel(96, 64);
     EXPECT_EQ(pixel(24, 64), unshadowed);
     ASSERT_GT(unshadowed[0], 32);
@@ -250,12 +263,12 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
         SCOPED_TRACE(size);
         light.shadow_.enabled_  = true;
         light.shadow_.map_size_ = size;
-        renderer_->render(data, target_->attachments());
+        render_frame(data, target_->attachments());
         EXPECT_EQ(pixel(96, 64), ambient_only);
         EXPECT_EQ(pixel(24, 64), unshadowed);
     }
     light.shadow_.enabled_ = false;
-    renderer_->render(data, target_->attachments());
+    render_frame(data, target_->attachments());
     EXPECT_EQ(pixel(96, 64), unshadowed);
     EXPECT_EQ(pixel(24, 64), unshadowed);
 }
@@ -273,7 +286,7 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     sprite.color_ = { 0, 1, 0, 0.5f };
     data.sprites_.push_back(sprite);
 
-    renderer_->render(data, target_->attachments());
+    render_frame(data, target_->attachments());
     EXPECT_EQ(pixel(48, 64), (Pixel{ 255, 0, 0, 255 }));
     const auto blended = pixel(80, 64);
     EXPECT_EQ(blended[0], 0);
@@ -282,7 +295,23 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
 
     // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
     data.meshes_.clear();
-    renderer_->render(data, target_->attachments());
+    render_frame(data, target_->attachments());
     EXPECT_EQ(pixel(48, 64), pixel(80, 64));
+}
+
+TEST_F(RHIRenderingTest, RenderingRequiresAnActiveFrame) {
+    render::RenderData data;
+    EXPECT_THROW(renderer_->render(data, target_->attachments()), std::logic_error);
+    EXPECT_THROW(renderer_->end_frame(), std::logic_error);
+
+    // 一帧内可以渲染多次；同一帧不能重复 begin。
+    renderer_->begin_frame();
+    EXPECT_THROW(renderer_->begin_frame(), std::logic_error);
+    data.environment_.clear_color_ = { 1, 0, 0, 1 };
+    renderer_->render(data, target_->attachments());
+    data.environment_.clear_color_ = { 0, 0, 1, 1 };
+    renderer_->render(data, target_->attachments());
+    renderer_->end_frame();
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 0, 255, 255 }));
 }
 } // namespace

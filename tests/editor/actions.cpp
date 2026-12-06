@@ -81,13 +81,27 @@ protected:
     void draw(vulchovy::render::MeshHandle mesh) {
         vulchovy::render::RenderData data;
         data.meshes_.push_back({ mesh, gpu_resources_->resolve(vulcal::asset::MaterialAssetID{}), glm::mat4{ 1.0f } });
-        renderer_->render(data, 64, 64);
+        renderer_->begin_frame();
+        try {
+            renderer_->render(data, 64, 64);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
     }
 
     void draw(vulchovy::render::MeshHandle mesh, vulchovy::render::MaterialHandle material) {
         vulchovy::render::RenderData data;
         data.meshes_.push_back({ mesh, material, glm::mat4{ 1.0f } });
-        renderer_->render(data, 64, 64);
+        renderer_->begin_frame();
+        try {
+            renderer_->render(data, 64, 64);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
     }
 
     void write_obj(float x) {
