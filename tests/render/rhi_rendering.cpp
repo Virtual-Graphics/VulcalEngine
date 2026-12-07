@@ -547,4 +547,33 @@ TEST_F(RHIRenderingTest, RendererPickPassResolvesFrontMostMeshAndBackground) {
     EXPECT_EQ(run_pick(attachments.width / 2, attachments.height / 2), 20u);
     EXPECT_EQ(run_pick(2, 2), 0u);
 }
+
+TEST_F(RHIRenderingTest, DebugPassDrawsLines) {
+    render::RenderData scene;
+    scene.environment_.clear_color_ = { 0.0f, 0.0f, 0.0f, 1.0f };
+    scene.camera_.position_         = { 0.0f, 3.0f, 5.0f };
+    scene.camera_.view_             = glm::lookAt(scene.camera_.position_, { 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f });
+    scene.camera_.projection_       = glm::perspective(glm::radians(45.0f), 1.0f, 0.1f, 50.0f);
+
+    render::DebugDrawData debug_data;
+    debug_data.lines.push_back({
+        .start        = { -1.0f, 0.0f, 0.0f },
+        .end          = {  1.0f, 0.0f, 0.0f },
+        .color        = { 0.0f, 1.0f, 0.0f, 1.0f },
+        .depth_tested = false,
+    });
+
+    const auto& attachments = target_->attachments();
+    renderer_->begin_frame();
+    renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+        bb.add<render::MainTargetData>(render::import_render_attachments(fg, "DebugTarget", attachments));
+        renderer_->add_scene_passes(fg, bb, scene);
+        renderer_->add_debug_pass(fg, bb, scene.camera_, debug_data);
+    });
+    renderer_->end_frame();
+
+    const auto center = pixel(attachments.width / 2, attachments.height / 2);
+    EXPECT_GT(center[1], 200u);
+    EXPECT_LT(center[0], 30u);
+}
 } // namespace

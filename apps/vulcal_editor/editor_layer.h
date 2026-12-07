@@ -77,6 +77,7 @@ private:
     bool hierarchy_open_        = true;
     bool inspector_open_        = true;
     bool viewport_open_         = true;
+    bool show_debug_lines_      = true;
     bool reset_layout_          = false;
 };
 

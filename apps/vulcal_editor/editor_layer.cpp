@@ -11,6 +11,7 @@
 #include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
+#include "render/debug_draw.h"
 #include "render/renderer.h"
 
 #include <IconsLucide.h>
@@ -198,6 +199,8 @@ void EditorLayer::draw_workspace() {
             ImGui::MenuItem("Inspector", nullptr, &inspector_open_);
             ImGui::MenuItem("Viewport", nullptr, &viewport_open_);
             ImGui::Separator();
+            ImGui::MenuItem("Debug Lines", nullptr, &show_debug_lines_);
+            ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) {
                 reset_layout_   = true;
                 hierarchy_open_ = inspector_open_ = viewport_open_ = true;
@@ -265,6 +268,7 @@ void EditorLayer::on_render() {
     if (window.width() == 0 || window.height() == 0) return;
 
     auto pick_request = viewport_.visible() ? viewport_.take_pick_request() : std::nullopt;
+    auto debug_lines  = vulchovy::render::DebugDraw::take_lines();
 
     renderer_->begin_frame();
     try {
@@ -280,6 +284,13 @@ void EditorLayer::on_render() {
                 bb.add<vulchovy::render::MainTargetData>(main);
                 const auto render_data = extractor_->extract(context_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
+
+                if (show_debug_lines_ && !debug_lines.empty()) {
+                    vulchovy::render::DebugDrawData debug_data;
+                    debug_data.lines = std::move(debug_lines);
+                    renderer_->add_debug_pass(fg, bb, render_data.camera_, debug_data);
+                }
+
                 if (pick_request) {
                     renderer_->add_pick_passes(fg, bb, render_data, *pick_request);
                 }
