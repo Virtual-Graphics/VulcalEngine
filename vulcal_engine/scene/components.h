@@ -86,6 +86,8 @@ struct LightComponent {
 struct EnvironmentComponent {
     glm::vec3 ambient_color_{ 0.1f };
     glm::vec4 clear_color_{ 0.1f, 0.1f, 0.1f, 1.0f };
+    asset::TextureAssetID skybox_texture_;
+    bool skybox_enabled_ = true;
     bool operator==(const EnvironmentComponent&) const = default;
 };
 

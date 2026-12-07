@@ -23,7 +23,7 @@ ImportedAssetID AssetImporter::import(const std::filesystem::path& source_file, 
     if (extension == ".vmat") {
         return MaterialAssetImporter::import(source_file, project_directory, library_directory);
     }
-    if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" || extension == ".tga") {
+    if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".bmp" || extension == ".tga" || extension == ".hdr") {
         return TextureAssetImporter::import(source_file, project_directory, library_directory);
     }
     throw std::invalid_argument("Unsupported asset source extension: " + extension);

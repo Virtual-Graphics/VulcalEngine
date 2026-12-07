@@ -43,6 +43,19 @@ CameraSelection find_camera(const Scene& scene, SceneExtractor::CameraPolicy pol
 
 SceneExtractor::SceneExtractor(asset::GPUResourceRegistry& gpu_resources) : gpu_resources_(&gpu_resources) {}
 
+vulchovy::render::Environment SceneExtractor::make_environment(const EnvironmentComponent& environment) const {
+    vulchovy::render::TextureHandle skybox{};
+    if (!environment.skybox_texture_.is_nil() && gpu_resources_) {
+        skybox = gpu_resources_->resolve(environment.skybox_texture_);
+    }
+    return vulchovy::render::Environment{
+        .ambient_color_  = environment.ambient_color_,
+        .clear_color_    = environment.clear_color_,
+        .skybox_         = skybox,
+        .skybox_enabled_ = environment.skybox_enabled_,
+    };
+}
+
 vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, float aspect) const {
     Options options;
     options.aspect_ = aspect;

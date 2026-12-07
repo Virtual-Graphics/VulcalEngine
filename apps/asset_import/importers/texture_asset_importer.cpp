@@ -19,7 +19,7 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
                      library_directory.string());
 
     const auto extension = base::lowercase_extension(source_file);
-    if (extension != ".png" && extension != ".jpg" && extension != ".jpeg" && extension != ".bmp" && extension != ".tga") {
+    if (extension != ".png" && extension != ".jpg" && extension != ".jpeg" && extension != ".bmp" && extension != ".tga" && extension != ".hdr") {
         throw std::invalid_argument("Unsupported texture source extension: " + extension);
     }
     validate_source_file(source_file, project_directory, extension, "texture");

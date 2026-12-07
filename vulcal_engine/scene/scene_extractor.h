@@ -56,12 +56,7 @@ private:
         };
     }
 
-    static vulchovy::render::Environment make_environment(const EnvironmentComponent& environment) {
-        return vulchovy::render::Environment{
-            .ambient_color_ = environment.ambient_color_,
-            .clear_color_   = environment.clear_color_,
-        };
-    }
+    vulchovy::render::Environment make_environment(const EnvironmentComponent& environment) const;
 
     static vulchovy::render::CameraData make_camera_data(const CameraComponent& camera, const glm::mat4& world_transform, float aspect) {
         if (camera.projection_type_ == CameraComponent::ProjectionType::Perspective) {
