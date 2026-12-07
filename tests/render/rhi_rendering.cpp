@@ -139,7 +139,7 @@ TEST_F(RHIRenderingTest, IndexedDrawUsesBufferOffsetsAndRetainsRecordedBuffers) 
     commands->begin_rendering({
         .width = output.width,
         .height = output.height,
-        .color = RenderingAttachment<ColorAttachmentOps>{ output.color, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } } },
+        .colors = { RenderingAttachment<ColorAttachmentOps>{ output.color, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } } } },
     });
     commands->bind_pipeline(*pipeline);
     EXPECT_THROW(commands->bind_vertex_buffer(1, elements), std::invalid_argument);
@@ -313,5 +313,65 @@ TEST_F(RHIRenderingTest, RenderingRequiresAnActiveFrame) {
     renderer_->render(data, target_->attachments());
     renderer_->end_frame();
     EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 0, 255, 255 }));
+}
+
+TEST_F(RHIRenderingTest, ExecuteGraphSupportsScenePassesHooksAndMRTOnOpenGL) {
+    // 1. Verify RenderHooks::after_scene can inject a pass on top of MainTargetData.
+    {
+        render::RenderData data;
+        data.environment_.clear_color_ = { 1, 0, 0, 1 };
+
+        render::RenderHooks hooks;
+        bool hook_executed = false;
+        hooks.after_scene = [&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+            const auto& main = bb.get<render::MainTargetData>();
+            struct Empty {};
+            fg.add_graphics_pass<Empty>("ClearGreenHook",
+                [&](render::fg::GraphicsBuilder& b, Empty&) {
+                    b.write_color(0, main.color, { .load = LoadOp::Clear, .clear = { 0, 1, 0, 1 } });
+                    b.read_depth(main.depth);
+                },
+                [&](const Empty&, const render::fg::Resources&, render::RenderContext&) { hook_executed = true; });
+        };
+
+        renderer_->begin_frame();
+        renderer_->render(data, target_->attachments(), hooks);
+        renderer_->end_frame();
+
+        EXPECT_TRUE(hook_executed);
+        EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+    }
+
+    // 2. Verify Renderer::execute_graph() with 2-slot MRT on OpenGL backend.
+    {
+        auto& device = context_->device();
+        auto rt0 = device.create_image({ .extent = { 32, 32, 1 }, .usage = ImageUsage::ColorAttachment | ImageUsage::Sampled });
+        auto rt1 = device.create_image({ .extent = { 32, 32, 1 }, .usage = ImageUsage::ColorAttachment | ImageUsage::Sampled });
+        auto rt0_view = device.create_default_image_view(rt0, ImageViewUsage::Sampled);
+        auto rt1_view = device.create_default_image_view(rt1, ImageViewUsage::Sampled);
+
+        renderer_->begin_frame();
+        renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard&) {
+            const auto h0 = fg.import_image("MRT0", rt0, ResourceUsage::Undefined, ResourceUsage::FragmentShaderRead);
+            const auto h1 = fg.import_image("MRT1", rt1, ResourceUsage::Undefined, ResourceUsage::FragmentShaderRead);
+            struct Empty {};
+            fg.add_graphics_pass<Empty>("MRTPass",
+                [&](render::fg::GraphicsBuilder& b, Empty&) {
+                    b.write_color(0, h0, { .load = LoadOp::Clear, .clear = { 1, 0, 0, 1 } });
+                    b.write_color(1, h1, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } });
+                },
+                [](const Empty&, const render::fg::Resources&, render::RenderContext&) {});
+        });
+        renderer_->end_frame();
+
+        Pixel p0{};
+        Pixel p1{};
+        glGetTextureSubImage(gl::require_opengl_image_view(*rt0_view).native_texture(),
+                             0, 16, 16, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, p0.data());
+        glGetTextureSubImage(gl::require_opengl_image_view(*rt1_view).native_texture(),
+                             0, 16, 16, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, p1.data());
+        EXPECT_EQ(p0, (Pixel{ 255, 0, 0, 255 }));
+        EXPECT_EQ(p1, (Pixel{ 0, 0, 255, 255 }));
+    }
 }
 } // namespace

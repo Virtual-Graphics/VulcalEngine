@@ -449,7 +449,7 @@ TEST_F(RHIResourcesTest, RenderingCommandsRetainViewsAndValidateScopes) {
     auto sampled = device().create_image_view(std::move(image), {});
     std::weak_ptr<ImageView> lifetime = view;
     RenderingInfo info{ .width = 2, .height = 1,
-                         .color = RenderingAttachment<ColorAttachmentOps>{ view, { .load = LoadOp::Clear, .clear = { 1, 0, 0, 1 } } } };
+                         .colors = { RenderingAttachment<ColorAttachmentOps>{ view, { .load = LoadOp::Clear, .clear = { 1, 0, 0, 1 } } } } };
     auto commands = device().create_command_buffer();
     EXPECT_THROW(device().submit(*commands), std::logic_error);
     EXPECT_THROW(commands->begin_rendering(info), std::logic_error);
@@ -462,7 +462,7 @@ TEST_F(RHIResourcesTest, RenderingCommandsRetainViewsAndValidateScopes) {
         EXPECT_THROW(commands->begin_rendering(wrong_extent), std::invalid_argument);
     }
     auto wrong_view = info;
-    wrong_view.color->view = sampled;
+    wrong_view.colors[0].view = sampled;
     EXPECT_THROW(commands->begin_rendering(wrong_view), std::invalid_argument);
     commands->begin_rendering(std::move(info));
     view.reset();
@@ -505,7 +505,7 @@ TEST_F(RHIResourcesTest, UniformBindingsRejectOffsetsBelowTheDeviceAlignment) {
     auto commands = device().create_command_buffer();
     commands->begin();
     commands->begin_rendering({ .width = 2, .height = 1,
-                                .color = RenderingAttachment<ColorAttachmentOps>{ view, {} } });
+                                .colors = { RenderingAttachment<ColorAttachmentOps>{ view, {} } } });
     if (alignment > 1) EXPECT_THROW(commands->bind_uniform_buffer(0, *uniforms, 1, 16), std::invalid_argument);
     commands->bind_uniform_buffer(0, *uniforms, alignment, 16);
     commands->end_rendering();

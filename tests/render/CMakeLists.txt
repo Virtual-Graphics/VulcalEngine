@@ -9,6 +9,10 @@ target_compile_definitions(embedded_shaders_test PRIVATE VULCAL_TEST_SHADER_DIR=
 include(GoogleTest)
 gtest_discover_tests(embedded_shaders_test)
 
+add_executable(frame_graph_test frame_graph_test.cpp)
+target_link_libraries(frame_graph_test PRIVATE vulchovy::render GTest::gtest_main)
+gtest_discover_tests(frame_graph_test)
+
 if (BUILD_GRAPHICS_TESTS)
     add_executable(rhi_resources_test rhi_resources.cpp rhi_rendering.cpp frame_manager.cpp)
     target_link_libraries(rhi_resources_test PRIVATE vulcal_engine vulchovy::glad GTest::gtest_main)
