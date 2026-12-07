@@ -417,7 +417,7 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
     open_path_ = context_.assets_directory() / "surface.vmat";
     {
         std::ofstream output(*open_path_);
-        output << "format_version: 1\ndiffuse: [0.2, 0.3, 0.4]\nspecular: [0.05, 0.06, 0.07]\nshininess: 16\n";
+        output << "format_version: 1\nalbedo: [0.2, 0.3, 0.4]\nmetallic: 0.1\nroughness: 0.4\n";
     }
 
     actions_->import_material_asset();
@@ -427,21 +427,21 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
     EXPECT_EQ(context_.selected_entity(), target);
     const auto cpu = assets_.load_material(id);
     ASSERT_TRUE(cpu);
-    EXPECT_FLOAT_EQ(cpu->shininess_, 16.0f);
+    EXPECT_FLOAT_EQ(cpu->roughness_, 0.4f);
     const auto mesh = gpu_resources_->resolve(assets_.add_mesh(triangle()));
     const auto gpu  = gpu_resources_->resolve(id);
     EXPECT_NO_THROW(draw(mesh, gpu));
 
     {
         std::ofstream output(*open_path_);
-        output << "format_version: 1\ndiffuse: [0.8, 0.7, 0.6]\nspecular: [0.05, 0.06, 0.07]\nshininess: 32\n";
+        output << "format_version: 1\nalbedo: [0.8, 0.7, 0.6]\nmetallic: 0.9\nroughness: 0.2\n";
     }
     actions_->import_material_asset();
     EXPECT_EQ(target.get_component<vulcal::scene::MeshRendererComponent>().material_asset_id_, id);
     const auto reloaded = assets_.load_material(id);
     ASSERT_TRUE(reloaded);
     EXPECT_NE(reloaded, cpu);
-    EXPECT_FLOAT_EQ(reloaded->shininess_, 32.0f);
+    EXPECT_FLOAT_EQ(reloaded->roughness_, 0.2f);
     EXPECT_THROW(draw(mesh, gpu), std::invalid_argument);
     const auto replacement = gpu_resources_->resolve(id);
     EXPECT_NE(replacement, gpu);

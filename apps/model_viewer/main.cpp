@@ -46,9 +46,9 @@ public:
         const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));
 
         vulchovy::render::Material material;
-        material.diffuse_                  = glm::vec3{ 0.9f };
-        material.specular_                 = glm::vec3{ 0.08f };
-        material.shininess_                = 8.0f;
+        material.albedo_                   = glm::vec3{ 0.9f };
+        material.metallic_                 = 0.0f;
+        material.roughness_                = 0.5f;
         const auto model_material_asset_id = assets_.add_material(material);
 
         vulchovy::render::MeshData ground_data;
@@ -64,9 +64,9 @@ public:
         const auto ground_mesh_asset_id = assets_.add_mesh(std::move(ground_data));
 
         vulchovy::render::Material ground_material;
-        ground_material.diffuse_            = glm::vec3{ 0.55f, 0.57f, 0.6f };
-        ground_material.specular_           = glm::vec3{ 0.02f };
-        ground_material.shininess_          = 4.0f;
+        ground_material.albedo_             = glm::vec3{ 0.55f, 0.57f, 0.6f };
+        ground_material.metallic_           = 0.0f;
+        ground_material.roughness_          = 0.85f;
         const auto ground_material_asset_id = assets_.add_material(ground_material);
 
         scene_                              = std::make_unique<vulcal::scene::Scene>();

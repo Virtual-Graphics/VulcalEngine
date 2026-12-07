@@ -56,6 +56,15 @@ private:
         };
     }
 
+    static vulchovy::render::PointLight make_point_light(const LightComponent& light, const TransformComponent& transform) {
+        return vulchovy::render::PointLight{
+            .position_  = transform.translation_,
+            .color_     = light.color_,
+            .intensity_ = light.intensity_,
+            .range_     = light.range_,
+        };
+    }
+
     vulchovy::render::Environment make_environment(const EnvironmentComponent& environment) const;
 
     static vulchovy::render::CameraData make_camera_data(const CameraComponent& camera, const glm::mat4& world_transform, float aspect) {

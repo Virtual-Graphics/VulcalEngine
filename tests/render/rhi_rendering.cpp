@@ -88,7 +88,7 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
     data.meshes_.push_back({
         .mesh_ = renderer_->create_mesh(quad()),
-        .material_ = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } }),
+        .material_ = renderer_->create_material({ .albedo_ = { 1, 0, 0 } }),
         .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.5f, 0.5f, 1.0f }),
     });
 
@@ -231,7 +231,7 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
 
 TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiverAfterMapResize) {
     const auto mesh = renderer_->create_mesh(quad());
-    const auto material = renderer_->create_material({ .diffuse_ = { 1, 1, 1 }, .specular_ = { 0, 0, 0 } });
+    const auto material = renderer_->create_material({ .albedo_ = { 1, 1, 1 }, .metallic_ = 0.0f, .roughness_ = 1.0f });
     render::RenderData data;
     data.camera_.position_   = { 0, 0, 4 };
     data.camera_.view_       = glm::lookAt(data.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
@@ -275,7 +275,7 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
 
 TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     const auto mesh = renderer_->create_mesh(quad());
-    const auto material = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } });
+    const auto material = renderer_->create_material({ .albedo_ = { 1, 0, 0 } });
     render::RenderData data;
     data.environment_.ambient_color_ = { 1, 1, 1 };
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
@@ -290,8 +290,8 @@ TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     EXPECT_EQ(pixel(48, 64), (Pixel{ 255, 0, 0, 255 }));
     const auto blended = pixel(80, 64);
     EXPECT_EQ(blended[0], 0);
-    EXPECT_NEAR(blended[1], 128, 1);
-    EXPECT_NEAR(blended[2], 128, 1);
+    EXPECT_NEAR(blended[1], 186, 2);
+    EXPECT_NEAR(blended[2], 186, 2);
 
     // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
     data.meshes_.clear();
@@ -652,5 +652,36 @@ TEST_F(RHIRenderingTest, HDRBloomAndToneMappingSpreadsBrightGlowAndCompressesRan
     EXPECT_GT(center[0], 220u);
     EXPECT_GT(halo[0], corner[0]);
     EXPECT_LT(halo[0], center[0]);
+}
+
+TEST_F(RHIRenderingTest, DeferredPBRPointLightIlluminatesLocallyByRange) {
+    const auto mesh     = renderer_->create_mesh(quad());
+    const auto material = renderer_->create_material({ .albedo_ = { 1.0f, 1.0f, 1.0f }, .metallic_ = 0.0f, .roughness_ = 0.8f });
+    render::RenderData scene;
+    scene.camera_.position_   = { 0.0f, 0.0f, 2.0f };
+    scene.camera_.view_       = glm::lookAt(scene.camera_.position_, glm::vec3{ 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
+    scene.camera_.projection_ = glm::ortho(-2.0f, 2.0f, -2.0f, 2.0f, 0.1f, 10.0f);
+    scene.environment_.ambient_color_ = { 0.0f, 0.0f, 0.0f };
+    scene.environment_.clear_color_   = { 0.0f, 0.0f, 0.0f, 1.0f };
+    scene.environment_.hdr_enabled_   = true;
+    scene.environment_.bloom_enabled_ = false;
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .material_        = material,
+        .world_transform_ = glm::scale(glm::mat4{ 1.0f }, { 2.0f, 2.0f, 1.0f }),
+    });
+    scene.point_lights_.push_back({
+        .position_  = { -1.2f, 0.0f, 0.5f },
+        .color_     = { 1.0f, 0.2f, 0.1f },
+        .intensity_ = 6.0f,
+        .range_     = 1.5f,
+    });
+
+    render_frame(scene, target_->attachments());
+    const auto lit  = pixel(26, 64);  // near x = -1.2
+    const auto dark = pixel(110, 64); // near x = +1.4 (beyond range 1.5)
+    EXPECT_GT(lit[0], 100u);
+    EXPECT_GT(lit[0], lit[2]);
+    EXPECT_LT(dark[0], 5u);
 }
 } // namespace

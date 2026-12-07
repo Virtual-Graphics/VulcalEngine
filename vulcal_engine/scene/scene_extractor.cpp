@@ -93,13 +93,18 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
 
     const auto light_view = scene.registry().view<const TransformComponent, const LightComponent>();
     for (const auto entity: light_view) {
-        const auto& light = light_view.get<const LightComponent>(entity);
+        const auto& light     = light_view.get<const LightComponent>(entity);
+        const auto& transform = light_view.get<const TransformComponent>(entity);
         switch (light.type_) {
             case LightType::Directional:
-                data.directional_light_ = make_directional_light(light, light_view.get<const TransformComponent>(entity));
+                if (!data.directional_light_) {
+                    data.directional_light_ = make_directional_light(light, transform);
+                }
+                break;
+            case LightType::Point:
+                data.point_lights_.push_back(make_point_light(light, transform));
                 break;
         }
-        if (data.directional_light_) break;
     }
 
     const auto render_view = scene.registry().view<const TransformComponent, const MeshRendererComponent>();

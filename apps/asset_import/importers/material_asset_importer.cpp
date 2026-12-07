@@ -18,13 +18,16 @@ constexpr std::uint32_t source_format_version = 1;
 vulchovy::render::Material read_source(const std::filesystem::path& path) {
     try {
         const auto root = YAML::LoadFile(path.string());
-        if (!root.IsMap() || root["format_version"].as<std::uint32_t>() != source_format_version) {
+        if (!root.IsMap() || !root["format_version"] ||
+            root["format_version"].as<std::uint32_t>() != source_format_version) {
             throw std::runtime_error("Unsupported material source file: " + path.string());
         }
         vulchovy::render::Material material;
-        material.diffuse_   = base::yaml::read_vec<3>(root, "diffuse");
-        material.specular_  = base::yaml::read_vec<3>(root, "specular");
-        material.shininess_ = root["shininess"].as<float>();
+        material.albedo_ = base::yaml::read_vec<3>(root, "albedo");
+        if (root["metallic"]) material.metallic_   = root["metallic"].as<float>();
+        if (root["roughness"]) material.roughness_ = root["roughness"].as<float>();
+        if (root["ao"]) material.ao_               = root["ao"].as<float>();
+        if (root["emissive"]) material.emissive_   = base::yaml::read_vec<3>(root, "emissive");
         return material;
     } catch (const YAML::Exception& error) {
         throw std::runtime_error("Invalid material source " + path.string() + ": " + error.what());

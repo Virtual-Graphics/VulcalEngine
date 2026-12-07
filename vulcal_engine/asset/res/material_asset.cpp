@@ -5,6 +5,7 @@
 #include "base/path_utils.h"
 #include "resource/directory_provider.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -17,15 +18,21 @@ namespace vulcal::asset {
 namespace {
 
 constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'M', 'A', 'T', 'C', '\0' };
-constexpr std::uint32_t version   = 1;
-constexpr std::uint64_t file_size = magic.size() + sizeof(std::uint32_t) + 7 * sizeof(float);
+constexpr std::uint32_t version   = 2;
+constexpr std::uint64_t file_size = magic.size() + sizeof(std::uint32_t) + 9 * sizeof(float);
 
 void validate(const vulchovy::render::Material& material) {
-    for (const float value: { material.diffuse_.x, material.diffuse_.y, material.diffuse_.z, material.specular_.x, material.specular_.y,
-                              material.specular_.z, material.shininess_ }) {
+    for (const float value: { material.albedo_.x, material.albedo_.y, material.albedo_.z,
+                              material.metallic_, material.roughness_, material.ao_,
+                              material.emissive_.x, material.emissive_.y, material.emissive_.z }) {
         if (!std::isfinite(value)) throw std::invalid_argument("Material values must be finite");
     }
-    if (material.shininess_ < 0.0f) throw std::invalid_argument("Material shininess cannot be negative");
+    if (material.metallic_ < 0.0f || material.metallic_ > 1.0f) throw std::invalid_argument("Material metallic must be in [0, 1]");
+    if (material.roughness_ < 0.0f || material.roughness_ > 1.0f) throw std::invalid_argument("Material roughness must be in [0, 1]");
+    if (material.ao_ < 0.0f || material.ao_ > 1.0f) throw std::invalid_argument("Material ao must be in [0, 1]");
+    if (material.emissive_.x < 0.0f || material.emissive_.y < 0.0f || material.emissive_.z < 0.0f) {
+        throw std::invalid_argument("Material emissive cannot be negative");
+    }
 }
 
 } // namespace
@@ -48,9 +55,11 @@ vulchovy::render::Material MaterialAsset::read(std::span<const std::byte> data) 
     if (base::binary::read_u32_le(input) != version) throw std::runtime_error("Unsupported runtime material version");
 
     vulchovy::render::Material material;
-    material.diffuse_   = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
-    material.specular_  = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
-    material.shininess_ = base::binary::read_float_le(input);
+    material.albedo_    = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
+    material.metallic_  = base::binary::read_float_le(input);
+    material.roughness_ = base::binary::read_float_le(input);
+    material.ao_        = base::binary::read_float_le(input);
+    material.emissive_  = { base::binary::read_float_le(input), base::binary::read_float_le(input), base::binary::read_float_le(input) };
     if (input.peek() != std::char_traits<char>::eof() || data.size() != file_size)
         throw std::runtime_error("Invalid runtime material size");
 
@@ -72,8 +81,9 @@ void MaterialAsset::write(const std::filesystem::path& path, const vulchovy::ren
     if (!output) throw std::runtime_error("Could not create runtime material file: " + path.string());
     output.write(magic.data(), static_cast<std::streamsize>(magic.size()));
     base::binary::write_u32_le(output, version);
-    for (const float value: { material.diffuse_.x, material.diffuse_.y, material.diffuse_.z, material.specular_.x, material.specular_.y,
-                              material.specular_.z, material.shininess_ }) {
+    for (const float value: { material.albedo_.x, material.albedo_.y, material.albedo_.z,
+                              material.metallic_, material.roughness_, material.ao_,
+                              material.emissive_.x, material.emissive_.y, material.emissive_.z }) {
         base::binary::write_float_le(output, value);
     }
     if (!output) throw std::runtime_error("Could not write runtime material file: " + path.string());

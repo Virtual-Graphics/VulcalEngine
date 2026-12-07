@@ -83,8 +83,7 @@ public:
     template<typename Component>
     void add_component(vulcal::scene::Entity entity) {
         require_edit_entity(entity);
-        if constexpr (std::is_same_v<Component, vulcal::scene::LightComponent> ||
-                      std::is_same_v<Component, vulcal::scene::EnvironmentComponent>) {
+        if constexpr (std::is_same_v<Component, vulcal::scene::EnvironmentComponent>) {
             if (!scene().registry().view<Component>().empty()) throw std::logic_error("Only one of this component is supported per scene");
         }
         scene().add_component<Component>(entity);
