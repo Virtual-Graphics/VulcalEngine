@@ -576,4 +576,48 @@ TEST_F(RHIRenderingTest, DebugPassDrawsLines) {
     EXPECT_GT(center[1], 200u);
     EXPECT_LT(center[0], 30u);
 }
+
+TEST_F(RHIRenderingTest, SkyboxPassDrawsProceduralAndEquirectangularSky) {
+    render::RenderData scene;
+    scene.environment_.clear_color_    = { 0.0f, 0.0f, 0.0f, 1.0f };
+    scene.environment_.skybox_enabled_ = true;
+    scene.camera_.position_            = { 0.0f, 0.0f, 0.0f };
+    scene.camera_.view_                = glm::lookAt(scene.camera_.position_, { 0.0f, 1.0f, -2.0f }, { 0.0f, 1.0f, 0.0f });
+    scene.camera_.projection_          = glm::perspective(glm::radians(45.0f), 1.0f, 0.1f, 50.0f);
+
+    const auto& attachments = target_->attachments();
+    renderer_->begin_frame();
+    renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+        bb.add<render::MainTargetData>(render::import_render_attachments(fg, "SkyboxProcedural", attachments));
+        renderer_->add_scene_passes(fg, bb, scene);
+    });
+    renderer_->end_frame();
+
+    const auto procedural_center = pixel(attachments.width / 2, attachments.height / 2);
+    EXPECT_GT(procedural_center[2], 120u);
+    EXPECT_GT(procedural_center[2], procedural_center[0]);
+
+    // Now test Equirectangular RGBA32Float skybox texture.
+    const float green_hdr[4 * 2 * 4]{
+        0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,
+        0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,   0.0f, 1.0f, 0.0f, 1.0f,
+    };
+    render::TextureData hdr_tex;
+    hdr_tex.width_  = 4;
+    hdr_tex.height_ = 2;
+    hdr_tex.format_ = render::TextureFormat::RGBA32Float;
+    const auto hdr_bytes = std::as_bytes(std::span{ green_hdr });
+    hdr_tex.pixels_.resize(hdr_bytes.size());
+    std::memcpy(hdr_tex.pixels_.data(), hdr_bytes.data(), hdr_bytes.size());
+    scene.environment_.skybox_ = renderer_->create_texture(hdr_tex);
+
+    renderer_->begin_frame();
+    renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+        bb.add<render::MainTargetData>(render::import_render_attachments(fg, "SkyboxEquirect", attachments));
+        renderer_->add_scene_passes(fg, bb, scene);
+    });
+    renderer_->end_frame();
+
+    EXPECT_EQ(pixel(attachments.width / 2, attachments.height / 2), (Pixel{ 0, 255, 0, 255 }));
+}
 } // namespace

@@ -187,10 +187,24 @@ bool draw_sprite_renderer(vulcal::scene::SpriteRendererComponent& sprite, bool c
     return changed;
 }
 
-bool draw_environment(vulcal::scene::EnvironmentComponent& environment) {
+bool draw_environment(vulcal::scene::EnvironmentComponent& environment, bool can_import, AssetAction& pending) {
     bool changed = false;
     changed |= ImGui::ColorEdit3("Ambient", &environment.ambient_color_.x);
     changed |= ImGui::ColorEdit3("Background", &environment.clear_color_.x);
+    changed |= ImGui::Checkbox("Skybox", &environment.skybox_enabled_);
+    const auto skybox_id = environment.skybox_texture_.to_string();
+    ImGui::Text("Texture Asset: %s", environment.skybox_texture_.is_nil() ? "None" : skybox_id.c_str());
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!can_import);
+    if (ImGui::Button("...##ImportSkyboxTexture")) pending = &EditorActions::import_skybox_texture_asset;
+    ImGui::EndDisabled();
+    if (!environment.skybox_texture_.is_nil()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Clear##ClearSkyboxTexture")) {
+            environment.skybox_texture_ = {};
+            changed = true;
+        }
+    }
     return changed;
 }
 
@@ -233,7 +247,8 @@ void InspectorPanel::draw(EditorContext& context, bool& open, EditorActions* act
                     [&](auto& sprite) { return draw_sprite_renderer(sprite, can_import, pending); });
             draw_component<vulcal::scene::CameraComponent>(context, entity, "Camera", draw_camera);
             draw_component<vulcal::scene::LightComponent>(context, entity, "Light", draw_light);
-            draw_component<vulcal::scene::EnvironmentComponent>(context, entity, "Environment", draw_environment);
+            draw_component<vulcal::scene::EnvironmentComponent>(context, entity, "Environment",
+                    [&](auto& environment) { return draw_environment(environment, can_import, pending); });
             draw_component<vulcal::scene::ScriptComponent>(context, entity, "Script",
                     [&](const auto& script) {
                         draw_script(script, can_import, pending);

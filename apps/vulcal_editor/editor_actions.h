@@ -53,6 +53,7 @@ public:
     void import_mesh_asset();
     void import_material_asset();
     void import_texture_asset();
+    void import_skybox_texture_asset();
     void assign_script();
 
     template<typename Operation>

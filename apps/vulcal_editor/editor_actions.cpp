@@ -27,6 +27,7 @@ const apps::nfd::FileFilter scene_filter{ "Vulcal Scene", "vscene" };
 const apps::nfd::FileFilter obj_filter{ "Wavefront OBJ", "obj" };
 const apps::nfd::FileFilter material_filter{ "Vulcal Material", "vmat" };
 const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga" };
+const apps::nfd::FileFilter skybox_filter{ "Skybox Image", "hdr,exr,png,jpg,jpeg,bmp,tga" };
 const apps::nfd::FileFilter script_filter{ "Lua Script", "lua" };
 
 std::filesystem::path absolute_path(const std::filesystem::path& path) {
@@ -220,6 +221,28 @@ void EditorActions::import_texture_asset() {
         sprite.texture_asset_id_ = id;
         context_.set_component(target, sprite);
         base::log::debug("[editor] assigned texture asset {} to entity '{}' ({})", id.to_string(),
+                         target.get_component<vulcal::scene::TagComponent>().name_,
+                         target.get_component<vulcal::scene::IDComponent>().id_.to_string());
+        gpu_resources_.invalidate(id);
+        assets_.invalidate(id);
+    }
+}
+
+void EditorActions::import_skybox_texture_asset() {
+    context_.require_edit_mode();
+    const auto target = context_.selected_entity();
+    if (!target || !target.has_component<vulcal::scene::EnvironmentComponent>()) {
+        throw std::logic_error("Select an entity with an Environment component before importing a skybox texture");
+    }
+    if (auto path = dialogs_.open_file(skybox_filter, context_.assets_directory())) {
+        if (context_.selected_entity() != target) {
+            throw std::runtime_error("The selected entity changed during skybox texture import");
+        }
+        const auto id = apps::asset_import::TextureAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
+        auto environment = target.get_component<vulcal::scene::EnvironmentComponent>();
+        environment.skybox_texture_ = id;
+        context_.set_component(target, environment);
+        base::log::debug("[editor] assigned skybox texture asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
