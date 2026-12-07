@@ -40,7 +40,7 @@ std::uint64_t expected_file_size(std::uint64_t vertex_count, std::uint64_t index
 } // namespace
 
 vulchovy::render::MeshData MeshAsset::read(const std::filesystem::path& path) {
-    base::log::debug("MeshAsset: reading {}", path.string());
+    base::log::debug("[asset][mesh] reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
@@ -90,14 +90,14 @@ vulchovy::render::MeshData MeshAsset::read(std::span<const std::byte> data) {
 
         mesh.indices_.push_back(index);
     }
-    base::log::debug("MeshAsset: read runtime data (version {}, {} bytes, {} vertices, {} indices)", version, expected_size,
+    base::log::debug("[asset][mesh] read runtime data (version {}, {} bytes, {} vertices, {} indices)", version, expected_size,
                      mesh.vertices_.size(), mesh.indices_.size());
     return mesh;
 }
 
 void MeshAsset::write(const std::filesystem::path& path, const vulchovy::render::MeshData& mesh) {
 
-    base::log::debug("MeshAsset: writing {} (version {}, {} vertices, {} indices)", path.string(), version, mesh.vertices_.size(),
+    base::log::debug("[asset][mesh] writing {} (version {}, {} vertices, {} indices)", path.string(), version, mesh.vertices_.size(),
                      mesh.indices_.size());
 
     // 预处理 begin

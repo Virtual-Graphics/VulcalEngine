@@ -31,7 +31,7 @@ public:
               model_path_(std::move(model_path)) {}
 
     void on_attach() override {
-        base::log::debug("ModelViewer: loading {}", model_path_.string());
+        base::log::debug("[model_viewer] loading {}", model_path_.string());
         auto mesh_data = apps::asset_import::OBJImporter::load_obj(model_path_);
         if (mesh_data.vertices_.empty() || mesh_data.indices_.empty()) {
             throw std::runtime_error("Failed to load model: " + model_path_.string());
@@ -117,7 +117,7 @@ public:
 
         imgui_ = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
                                                           application().get_graphics_api());
-        base::log::info("ModelViewer: ready to render {} ({} vertices, {} triangles)", model_path_.string(), vertex_count_,
+        base::log::info("[model_viewer] ready to render {} ({} vertices, {} triangles)", model_path_.string(), vertex_count_,
                         triangle_count_);
     }
 
@@ -135,7 +135,7 @@ public:
     }
 
     void on_detach() override {
-        base::log::debug("ModelViewer: releasing scene and resources for {}", model_path_.string());
+        base::log::debug("[model_viewer] releasing scene and resources for {}", model_path_.string());
         imgui_.reset();
         scene_.reset();
         extractor_.reset();
@@ -246,7 +246,7 @@ int main(int argc, char** argv) {
     const std::filesystem::path model_path = argv[1];
     std::error_code error;
     if (!std::filesystem::is_regular_file(model_path, error)) {
-        std::cerr << "Model file not found: " << model_path.string() << '\n';
+        std::cerr << "[model_viewer] Model file not found: " << model_path.string() << '\n';
         return 1;
     }
 
@@ -259,7 +259,7 @@ int main(int argc, char** argv) {
     try {
         app.push_layer(std::make_unique<ModelViewerLayer>(model_path));
     } catch (const std::exception& exception) {
-        std::cerr << "Failed to load model: " << exception.what() << '\n';
+        std::cerr << "[model_viewer] Failed to load model: " << exception.what() << '\n';
         return 1;
     }
     app.run();

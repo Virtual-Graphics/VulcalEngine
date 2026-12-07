@@ -33,7 +33,7 @@ void NewProjectDialog::draw_contents() {
                 if (name_.empty()) name_ = base::path_to_utf8(directory_.filename());
             }
         } catch (const std::exception& error) {
-            base::log::error("Editor: could not choose project directory: {}", error.what());
+            base::log::error("[editor] could not choose project directory: {}", error.what());
             error_ = error.what();
         }
     }
@@ -47,7 +47,7 @@ void NewProjectDialog::draw_contents() {
             actions_.create_project(directory_, name_);
             close();
         } catch (const std::exception& error) {
-            base::log::error("Editor: could not create project '{}' in {}: {}", name_, directory_.string(), error.what());
+            base::log::error("[editor] could not create project '{}' in {}: {}", name_, directory_.string(), error.what());
             error_ = error.what();
         }
     }

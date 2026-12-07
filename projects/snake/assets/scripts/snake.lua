@@ -268,7 +268,7 @@ local function end_game(is_win)
         trigger_flash(WIN_FLASH, 0.45)
         trigger_shake(0.50, 0.22)
         zoom_pulse = 0.35
-        Log.info(string.format("You win! Final score: %d", score))
+        Log.info(string.format("[script][snake] You win! Final score: %d", score))
         for _, segment in ipairs(snake) do
             local sprite = segment.entity.sprite
             if sprite then sprite.color = WIN_COLOR end
@@ -279,7 +279,7 @@ local function end_game(is_win)
         trigger_flash(DEATH_FLASH, 0.35)
         trigger_shake(0.55, 0.35)
         zoom_pulse = -0.8
-        Log.info(string.format("Game Over. Final score: %d", score))
+        Log.info(string.format("[script][snake] Game Over. Final score: %d", score))
         for _, segment in ipairs(snake) do
             local sprite = segment.entity.sprite
             if sprite then sprite.color = DEAD_COLOR end
@@ -391,7 +391,7 @@ local function step()
         trigger_shake(0.22, 0.12)
         trigger_zoom(0.22)
         spawn_particles_at_cell(new_head.x, new_head.y, FOOD_COLOR, 14, 3.2, 0.18)
-        Log.info(string.format("Score: %d", score))
+        Log.info(string.format("[script][snake] Score: %d", score))
         spawn_food()
     end
 
@@ -453,7 +453,7 @@ function on_create()
     shake_seed = math.random() * 1000.0
 
     reset_game()
-    Log.info("Snake ready: WASD/Arrows to move, Space to restart")
+    Log.info("[script][snake] Snake ready: WASD/Arrows to move, Space to restart")
 end
 
 function on_update(dt)
@@ -472,5 +472,5 @@ function on_update(dt)
 end
 
 function on_destroy()
-    Log.info(string.format("Snake stopped. Final score: %d", score))
+    Log.info(string.format("[script][snake] Snake stopped. Final score: %d", score))
 end

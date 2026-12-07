@@ -3,7 +3,7 @@ local start_x, start_y, start_z = 0, 0, 0
 
 function on_create()
     start_x, start_y, start_z = entity:get_translation()
-    Log.info("Transform demo started for " .. entity.name)
+    Log.info("[script][transform_spin] Transform demo started for " .. entity.name)
 end
 
 function on_update(dt)
@@ -14,5 +14,5 @@ function on_update(dt)
 end
 
 function on_destroy()
-    Log.info("Transform demo stopped for " .. entity.name)
+    Log.info("[script][transform_spin] Transform demo stopped for " .. entity.name)
 end

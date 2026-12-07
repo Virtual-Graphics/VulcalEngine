@@ -18,11 +18,11 @@ public:
         bool success = tinyobj::LoadObj(&attrib, &shapes, &materials, &warn, &err, path.string().c_str());
 
         if (!warn.empty()) {
-            base::log::warn("OBJImporter: {}: {}", path.string(), warn);
+            base::log::warn("[asset][obj] {}: {}", path.string(), warn);
         }
 
         if (!err.empty()) {
-            base::log::error("OBJImporter: {}: {}", path.string(), err);
+            base::log::error("[asset][obj] {}: {}", path.string(), err);
         }
 
         if (!success) {
@@ -31,7 +31,7 @@ public:
 
         bool has_normals = !attrib.normals.empty();
         if (!has_normals) {
-            base::log::warn("OBJImporter: {} has no normals; generating face normals", path.string());
+            base::log::warn("[asset][obj] {} has no normals; generating face normals", path.string());
         }
 
         MeshData mesh;
@@ -74,7 +74,7 @@ public:
                 }
             }
         }
-        base::log::debug("OBJImporter: parsed {} ({} shapes, {} vertices, {} indices)", path.string(), shapes.size(), mesh.vertices_.size(),
+        base::log::debug("[asset][obj] parsed {} ({} shapes, {} vertices, {} indices)", path.string(), shapes.size(), mesh.vertices_.size(),
                          mesh.indices_.size());
         return mesh;
     }

@@ -46,7 +46,7 @@ ProjectManager::~ProjectManager() = default;
 bool ProjectManager::has_project() const { return !current_project_file_.empty(); }
 
 void ProjectManager::create_project(const std::filesystem::path& directory, const std::string& name) {
-    base::log::debug("ProjectManager: creating project '{}' in {}", name, directory.string());
+    base::log::debug("[editor] creating project '{}' in {}", name, directory.string());
     if (name.empty() || name.find_first_of("<>:\"/\\|?*") != std::string::npos) {
         throw std::invalid_argument("Enter a valid project name");
     }
@@ -69,19 +69,19 @@ void ProjectManager::create_project(const std::filesystem::path& directory, cons
 
     current_project_file_ = project_file;
     current_project_info_ = std::move(info);
-    base::log::info("Created project {} at {}", name, project_file.string());
+    base::log::info("[editor] Created project {} at {}", name, project_file.string());
 }
 
 void ProjectManager::open_project(const std::filesystem::path& project_file) {
     VULCAL_PROFILE_SCOPE();
-    base::log::debug("ProjectManager: opening project {}", project_file.string());
+    base::log::debug("[editor] opening project {}", project_file.string());
     if (!base::has_extension(project_file, ".vproj")) {
         throw std::invalid_argument("Select a .vproj project file");
     }
 
     ProjectInfo info;
     if (!load_project_info(project_file, info)) {
-        base::log::error("Failed to load project info from {}", project_file.string());
+        base::log::error("[editor] Failed to load project info from {}", project_file.string());
         throw std::runtime_error("Failed to load project info from " + project_file.string());
     }
     const auto directory = project_file.parent_path();
@@ -90,16 +90,16 @@ void ProjectManager::open_project(const std::filesystem::path& project_file) {
     }
     if (!info.last_edited_scene.empty() &&
         (info.last_edited_scene.is_absolute() || !base::is_within(directory / info.last_edited_scene, directory))) {
-        base::log::warn("Ignoring last edited scene outside the project directory: {}", info.last_edited_scene.string());
+        base::log::warn("[editor] Ignoring last edited scene outside the project directory: {}", info.last_edited_scene.string());
         info.last_edited_scene.clear();
     }
     if (info.build_info) validate_build_info(*info.build_info, directory, directory / info.assets_path);
-    base::log::debug("ProjectManager: preparing project directories (assets: {}, runtime: {}, build: {})",
+    base::log::debug("[editor] preparing project directories (assets: {}, runtime: {}, build: {})",
                      (directory / info.assets_path).string(), (directory / ".vulcal_engine").string(), (directory / "build").string());
     ensure_project_directories(directory, info.assets_path);
     current_project_file_ = project_file;
     current_project_info_ = std::move(info);
-    base::log::info("Opened project '{}' from {}", current_project_info_.name, project_file.string());
+    base::log::info("[editor] Opened project '{}' from {}", current_project_info_.name, project_file.string());
 }
 
 void ProjectManager::set_build_info(BuildInfo build_info) {
@@ -115,18 +115,18 @@ void ProjectManager::set_build_info(BuildInfo build_info) {
 }
 
 void ProjectManager::save_project(const std::filesystem::path& project_file) {
-    base::log::debug("ProjectManager: saving project to {}", project_file.string());
+    base::log::debug("[editor] saving project to {}", project_file.string());
     if (!save_project_info(project_file, current_project_info_)) {
-        base::log::error("Failed to save project info to {}", project_file.string());
+        base::log::error("[editor] Failed to save project info to {}", project_file.string());
         throw std::runtime_error("Failed to save project info to " + project_file.string());
     }
     current_project_file_ = project_file;
-    base::log::info("Saved project info to {}", project_file.string());
+    base::log::info("[editor] Saved project info to {}", project_file.string());
 }
 
 void ProjectManager::save_project() {
     if (!has_project()) {
-        base::log::error("No project is currently open");
+        base::log::error("[editor] No project is currently open");
         throw std::runtime_error("No project is currently open");
     }
     save_project(current_project_file_);
@@ -138,17 +138,17 @@ std::unique_ptr<vulcal::scene::Scene> ProjectManager::create_scene() { return cr
 
 void ProjectManager::set_scene(std::unique_ptr<vulcal::scene::Scene> scene) {
     if (!scene) {
-        base::log::error("Cannot set an empty scene");
+        base::log::error("[editor] Cannot set an empty scene");
         throw std::invalid_argument("Cannot set an empty scene");
     }
     opened_scene_ = std::move(scene);
     current_scene_file_.clear();
-    base::log::info("Activated scene ({} entities)", opened_scene_->registry().view<const vulcal::scene::IDComponent>().size());
+    base::log::info("[editor] Activated scene ({} entities)", opened_scene_->registry().view<const vulcal::scene::IDComponent>().size());
 }
 
 void ProjectManager::open_scene(const std::filesystem::path& scene_file) {
     VULCAL_PROFILE_SCOPE();
-    base::log::debug("ProjectManager: opening scene {}", scene_file.string());
+    base::log::debug("[editor] opening scene {}", scene_file.string());
     if (has_project() && !base::is_within(scene_file, current_project_dir())) {
         throw std::invalid_argument("Scene must be opened inside the project directory");
     }
@@ -156,24 +156,24 @@ void ProjectManager::open_scene(const std::filesystem::path& scene_file) {
     try {
         scene = vulcal::scene::SceneSerializer::deserialize(scene_file);
     } catch (const std::exception& error) {
-        base::log::error("Failed to deserialize scene file from {}: {}", scene_file.string(), error.what());
+        base::log::error("[editor] Failed to deserialize scene file from {}: {}", scene_file.string(), error.what());
         throw std::runtime_error("Failed to deserialize scene file from " + scene_file.string() + ": " + error.what());
     }
     if (!scene) {
-        base::log::error("Failed to deserialize scene file from {}", scene_file.string());
+        base::log::error("[editor] Failed to deserialize scene file from {}", scene_file.string());
         throw std::runtime_error("Failed to deserialize scene file from " + scene_file.string());
     }
     opened_scene_       = std::move(scene);
     current_scene_file_ = scene_file;
     remember_last_edited_scene(scene_file);
-    base::log::info("Loaded scene from {}", scene_file.string());
+    base::log::info("[editor] Loaded scene from {}", scene_file.string());
 }
 
 void ProjectManager::save_scene(const std::filesystem::path& scene_file) {
     VULCAL_PROFILE_SCOPE();
-    base::log::debug("ProjectManager: saving scene to {}", scene_file.string());
+    base::log::debug("[editor] saving scene to {}", scene_file.string());
     if (!opened_scene_) {
-        base::log::error("No scene is currently open");
+        base::log::error("[editor] No scene is currently open");
         throw std::runtime_error("No scene is currently open");
     }
     if (has_project() && !base::is_within(scene_file, current_project_dir())) {
@@ -182,17 +182,17 @@ void ProjectManager::save_scene(const std::filesystem::path& scene_file) {
     try {
         vulcal::scene::SceneSerializer::serialize(*opened_scene_, scene_file);
     } catch (const std::exception& error) {
-        base::log::error("Failed to serialize scene to {}: {}", scene_file.string(), error.what());
+        base::log::error("[editor] Failed to serialize scene to {}: {}", scene_file.string(), error.what());
         throw std::runtime_error("Failed to serialize scene to " + scene_file.string() + ": " + error.what());
     }
     current_scene_file_ = scene_file;
     remember_last_edited_scene(scene_file);
-    base::log::info("Saved scene to {}", scene_file.string());
+    base::log::info("[editor] Saved scene to {}", scene_file.string());
 }
 
 void ProjectManager::save_scene() {
     if (current_scene_file_.empty()) {
-        base::log::error("No scene file is associated with the current scene");
+        base::log::error("[editor] No scene file is associated with the current scene");
         throw std::runtime_error("No scene file is associated with the current scene");
     }
     save_scene(current_scene_file_);
@@ -202,7 +202,7 @@ void ProjectManager::save_as_scene(const std::filesystem::path& scene_file) { sa
 
 void ProjectManager::close_scene() {
     if (opened_scene_) {
-        base::log::info("Closed scene {}", current_scene_file_.string());
+        base::log::info("[editor] Closed scene {}", current_scene_file_.string());
     }
     opened_scene_.reset();
     current_scene_file_.clear();
@@ -246,20 +246,20 @@ void ProjectManager::remember_last_edited_scene(const std::filesystem::path& sce
 
     auto relative = base::relative_to(scene_file, current_project_dir());
     if (relative.empty()) {
-        base::log::warn("Cannot record last edited scene outside the project directory: {}", scene_file.string());
+        base::log::warn("[editor] Cannot record last edited scene outside the project directory: {}", scene_file.string());
         return;
     }
     if (current_project_info_.last_edited_scene == relative) return;
 
     current_project_info_.last_edited_scene = std::move(relative);
     if (!save_project_info(current_project_file_, current_project_info_)) {
-        base::log::warn("Failed to save last edited scene to {}", current_project_file_.string());
+        base::log::warn("[editor] Failed to save last edited scene to {}", current_project_file_.string());
     }
 }
 
 vulcal::scene::Scene* ProjectManager::current_scene() {
     if (!opened_scene_) {
-        base::log::error("No scene is currently open");
+        base::log::error("[editor] No scene is currently open");
         return nullptr;
     }
     return opened_scene_.get();

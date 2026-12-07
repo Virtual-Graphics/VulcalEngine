@@ -1,7 +1,7 @@
 local failed = false
 
 function on_create()
-    Log.warn("Failure isolation demo attached to " .. entity.name)
+    Log.warn("[script][fail_once] Failure isolation demo attached to " .. entity.name)
 end
 
 function on_update(dt)
@@ -12,5 +12,5 @@ function on_update(dt)
 end
 
 function on_destroy()
-    Log.info("Failure isolation demo destroyed for " .. entity.name)
+    Log.info("[script][fail_once] Failure isolation demo destroyed for " .. entity.name)
 end

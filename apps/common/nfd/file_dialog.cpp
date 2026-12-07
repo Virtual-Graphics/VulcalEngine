@@ -19,7 +19,7 @@ namespace {
 struct NfdGuard {
     NfdGuard() {
         if (NFD_Init() != NFD_OKAY) fail("Failed to initialize native file dialog");
-        base::log::debug("FileDialog: initialized native dialogs");
+        base::log::debug("[dialog] initialized native dialogs");
     }
     ~NfdGuard() { NFD_Quit(); }
 };
@@ -29,13 +29,13 @@ void ensure_initialized() { [[maybe_unused]] static NfdGuard guard; }
 std::optional<std::filesystem::path> result(nfdresult_t status, nfdu8char_t* path) {
     const std::unique_ptr<nfdu8char_t, decltype(&NFD_FreePathU8)> owned(path, NFD_FreePathU8);
     if (status == NFD_CANCEL) {
-        base::log::trace("FileDialog: cancelled");
+        base::log::trace("[dialog] cancelled");
         return std::nullopt;
     }
     if (status != NFD_OKAY) fail("Native file dialog failed");
     if (!path) return std::nullopt;
     const auto selected = base::path_from_utf8(path);
-    base::log::debug("FileDialog: selected {}", selected.string());
+    base::log::debug("[dialog] selected {}", selected.string());
     return selected;
 }
 
@@ -51,7 +51,7 @@ std::vector<nfdu8filteritem_t> make_filters(const std::vector<FileFilter>& filte
 } // namespace
 
 std::optional<std::filesystem::path> open_file(const std::vector<FileFilter>& filters, const std::filesystem::path& default_path) {
-    base::log::debug("FileDialog: opening file chooser (directory: {})", default_path.string());
+    base::log::debug("[dialog] opening file chooser (directory: {})", default_path.string());
     ensure_initialized();
     const auto items   = make_filters(filters);
     const auto initial = base::path_to_utf8(default_path);
@@ -67,7 +67,7 @@ std::optional<std::filesystem::path> open_file(const FileFilter& filter, const s
 
 std::optional<std::filesystem::path> save_file(const std::vector<FileFilter>& filters, const std::filesystem::path& default_path,
                                                const std::filesystem::path& default_name) {
-    base::log::debug("FileDialog: opening Save As (directory: {}, name: {})", default_path.string(), default_name.string());
+    base::log::debug("[dialog] opening Save As (directory: {}, name: {})", default_path.string(), default_name.string());
     ensure_initialized();
     const auto items   = make_filters(filters);
     const auto initial = base::path_to_utf8(default_path);
@@ -84,7 +84,7 @@ std::optional<std::filesystem::path> save_file(const FileFilter& filter, const s
 }
 
 std::optional<std::filesystem::path> pick_folder(const std::filesystem::path& default_path) {
-    base::log::debug("FileDialog: opening folder chooser (directory: {})", default_path.string());
+    base::log::debug("[dialog] opening folder chooser (directory: {})", default_path.string());
     ensure_initialized();
     const auto initial = base::path_to_utf8(default_path);
     nfdu8char_t* path  = nullptr;

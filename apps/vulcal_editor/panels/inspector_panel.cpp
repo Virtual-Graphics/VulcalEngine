@@ -34,7 +34,7 @@ void draw_component(EditorContext& context, vulcal::scene::Entity entity, const 
     }
     if (remove) {
         context.remove_component<Component>(entity);
-        base::log::debug("Inspector: removed {} from entity {}", label, entity.get_component<vulcal::scene::IDComponent>().id_.to_string());
+        base::log::debug("[editor] removed {} from entity {}", label, entity.get_component<vulcal::scene::IDComponent>().id_.to_string());
     }
     ImGui::PopID();
 }
@@ -46,7 +46,7 @@ void add_component_item(EditorContext& context, vulcal::scene::Entity entity, co
     if (singleton) context.scene().each<Component>([&](auto, const auto&) { occupied = true; });
     if (ImGui::MenuItem(label, nullptr, false, !already_attached && !occupied)) {
         context.add_component<Component>(entity);
-        base::log::debug("Inspector: added {} to entity {}", label, entity.get_component<vulcal::scene::IDComponent>().id_.to_string());
+        base::log::debug("[editor] added {} to entity {}", label, entity.get_component<vulcal::scene::IDComponent>().id_.to_string());
     }
     if ((already_attached || occupied) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("%s", already_attached ? "Entity already has this component." : "Only one per scene is currently supported.");

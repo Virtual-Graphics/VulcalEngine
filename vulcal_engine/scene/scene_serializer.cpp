@@ -146,7 +146,7 @@ void SceneSerializer::serialize(const Scene& scene, const std::filesystem::path&
         }
         entities.push_back(node);
     }
-    base::log::debug("SceneSerializer: writing {} (version {}, {} entities)", base::path_to_utf8(path), scene_format_version, entities.size());
+    base::log::debug("[scene] writing {} (version {}, {} entities)", base::path_to_utf8(path), scene_format_version, entities.size());
     std::ofstream output(path, std::ios::binary);
     output << root;
     output.close();
@@ -155,7 +155,7 @@ void SceneSerializer::serialize(const Scene& scene, const std::filesystem::path&
 
 std::unique_ptr<Scene> SceneSerializer::deserialize(const std::filesystem::path& path) {
     VULCAL_PROFILE_SCOPE();
-    base::log::debug("SceneSerializer: reading {}", base::path_to_utf8(path));
+    base::log::debug("[scene] reading {}", base::path_to_utf8(path));
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return deserialize(resources, base::path_to_utf8(absolute.filename()));
@@ -163,7 +163,7 @@ std::unique_ptr<Scene> SceneSerializer::deserialize(const std::filesystem::path&
 
 std::unique_ptr<Scene> SceneSerializer::deserialize(const resource::ResourceProvider& resources, std::string_view logical_path) {
     VULCAL_PROFILE_SCOPE();
-    base::log::debug("SceneSerializer: reading {}", logical_path);
+    base::log::debug("[scene] reading {}", logical_path);
     const auto root    = YAML::Load(resources.read_text(logical_path));
     const auto version = root["format_version"].as<std::uint32_t>();
     if (version != scene_format_version) throw std::runtime_error("Unsupported scene format version");
@@ -183,7 +183,7 @@ std::unique_ptr<Scene> SceneSerializer::deserialize(const resource::ResourceProv
             entity.add_component<ScriptComponent>().script_path_ = script["path"].as<std::string>();
         }
     }
-    base::log::debug("SceneSerializer: read {} (version {}, {} entities)", logical_path, version, entities.size());
+    base::log::debug("[scene] read {} (version {}, {} entities)", logical_path, version, entities.size());
     return scene;
 }
 } // namespace vulcal::scene

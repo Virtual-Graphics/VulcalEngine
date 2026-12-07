@@ -25,7 +25,7 @@ void PlayerLayer::on_attach() {
     gpu_resources_ = std::make_unique<asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_     = std::make_unique<scene::SceneExtractor>(*gpu_resources_);
     scripts_.start(*scene_, *resources_);
-    base::log::info("Loaded game '{}' from {}", manifest_.name, base::path_to_utf8(pak_file_));
+    base::log::info("[player] Loaded game '{}' from {}", manifest_.name, base::path_to_utf8(pak_file_));
 }
 
 void PlayerLayer::on_detach() {

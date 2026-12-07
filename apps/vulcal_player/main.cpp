@@ -51,10 +51,10 @@ int main(int argc, char** argv) {
             try {
                 const auto path = player_log_path(executable_directory);
                 base::add_file_log(path);
-                base::log::info("Player log: {}", base::path_to_utf8(path));
+                base::log::info("[player] Player log: {}", base::path_to_utf8(path));
             } catch (const std::exception& error) {
                 if (log_requested) throw;
-                base::log::warn("Could not enable default file logging: {}", error.what());
+                base::log::warn("[player] Could not enable default file logging: {}", error.what());
             }
         }
         const auto pak_file = vulcal::player::select_pak_file(arguments, executable_directory);
@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
         app.push_layer(std::make_unique<vulcal::player::PlayerLayer>(pak_file));
         app.run();
     } catch (const std::exception& error) {
-        base::log::error("vulcal_player: {}", error.what());
+        base::log::error("[player] {}", error.what());
         spdlog::default_logger()->flush();
         return 1;
     }

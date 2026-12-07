@@ -46,7 +46,7 @@ void validate(const vulchovy::render::TextureData& texture) {
 } // namespace
 
 vulchovy::render::TextureData TextureAsset::read(const std::filesystem::path& path) {
-    base::log::debug("TextureAsset: reading {}", path.string());
+    base::log::debug("[asset][texture] reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
@@ -101,14 +101,14 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
         throw std::runtime_error("Could not read runtime texture pixels");
     }
 
-    base::log::debug("TextureAsset: read runtime data (version {}, {}x{}, {} bytes)", version, texture.width_, texture.height_,
+    base::log::debug("[asset][texture] read runtime data (version {}, {}x{}, {} bytes)", version, texture.width_, texture.height_,
                      data_size);
     return texture;
 }
 
 void TextureAsset::write(const std::filesystem::path& path, const vulchovy::render::TextureData& texture) {
     validate(texture);
-    base::log::debug("TextureAsset: writing {} (version {}, {}x{})", path.string(), version, texture.width_, texture.height_);
+    base::log::debug("[asset][texture] writing {} (version {}, {}x{})", path.string(), version, texture.width_, texture.height_);
 
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());

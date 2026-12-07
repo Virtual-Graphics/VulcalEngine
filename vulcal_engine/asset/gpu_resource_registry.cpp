@@ -22,7 +22,7 @@ auto resolve_entry(Map& entries, ID id, const char* kind, const char* profile_sc
             return it->second.handle_;
         }
 
-        base::log::debug("GPUResourceRegistry: releasing stale {} {} (handle {})", kind, id.to_string(),
+        base::log::debug("[asset][gpu] releasing stale {} {} (handle {})", kind, id.to_string(),
                          it->second.handle_.value_);
         destroy(it->second.handle_);
         entries.erase(it);
@@ -39,14 +39,14 @@ auto resolve_entry(Map& entries, ID id, const char* kind, const char* profile_sc
         destroy(handle);
         throw;
     }
-    base::log::debug("GPUResourceRegistry: cached {} {} as handle {}", kind, id.to_string(), handle.value_);
+    base::log::debug("[asset][gpu] cached {} {} as handle {}", kind, id.to_string(), handle.value_);
     return handle;
 }
 
 template<typename ID, typename Map, typename Destroy>
 void invalidate_entry(Map& entries, ID id, const char* kind, Destroy&& destroy) {
     if (const auto it = entries.find(id); it != entries.end()) {
-        base::log::debug("GPUResourceRegistry: invalidating {} {} (handle {})", kind, id.to_string(),
+        base::log::debug("[asset][gpu] invalidating {} {} (handle {})", kind, id.to_string(),
                          it->second.handle_.value_);
         destroy(it->second.handle_);
         entries.erase(it);
@@ -110,7 +110,7 @@ void GPUResourceRegistry::invalidate(TextureAssetID id) {
 
 void GPUResourceRegistry::clear() {
     if (!meshes_.empty() || !materials_.empty() || !textures_.empty()) {
-        base::log::debug("GPUResourceRegistry: releasing GPU cache ({} meshes, {} materials, {} textures)",
+        base::log::debug("[asset][gpu] releasing GPU cache ({} meshes, {} materials, {} textures)",
                           meshes_.size(), materials_.size(),textures_.size());
     }
 
