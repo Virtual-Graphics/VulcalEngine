@@ -374,4 +374,70 @@ TEST_F(RHIRenderingTest, ExecuteGraphSupportsScenePassesHooksAndMRTOnOpenGL) {
         EXPECT_EQ(p1, (Pixel{ 0, 0, 255, 255 }));
     }
 }
+
+TEST_F(RHIRenderingTest, ScissorAndUNorm8x4VertexAttributeClipAndNormalizeColors) {
+    auto& device = context_->device();
+    struct ColorVert {
+        glm::vec2 pos;
+        std::array<std::uint8_t, 4> rgba;
+    };
+    const ColorVert verts[]{
+        { { -1.0f, -1.0f }, { 255, 0, 0, 255 } },
+        { {  1.0f, -1.0f }, { 255, 0, 0, 255 } },
+        { {  1.0f,  1.0f }, { 255, 0, 0, 255 } },
+        { { -1.0f,  1.0f }, { 255, 0, 0, 255 } },
+    };
+    const std::uint16_t indices[]{ 0, 1, 2, 2, 3, 0 };
+
+    auto vb = device.create_buffer({ .size_bytes = sizeof(verts), .usage = BufferUsage::Vertex });
+    auto ib = device.create_buffer({ .size_bytes = sizeof(indices), .usage = BufferUsage::Index });
+    device.upload_buffer(*vb, std::as_bytes(std::span{ verts }));
+    device.upload_buffer(*ib, std::as_bytes(std::span{ indices }));
+
+    auto pipeline = device.create_graphics_pipeline({
+        .vertex_shader = { R"(#version 460 core
+            layout(location = 0) in vec2 a_pos;
+            layout(location = 1) in vec4 a_col;
+            layout(location = 0) out vec4 v_col;
+            void main() {
+                v_col = a_col;
+                gl_Position = vec4(a_pos, 0.0, 1.0);
+            }
+        )" },
+        .fragment_shader = { R"(#version 460 core
+            layout(location = 0) in vec4 v_col;
+            layout(location = 0) out vec4 o_col;
+            void main() { o_col = v_col; }
+        )" },
+        .vertex_layout = {
+            .bindings   = { { 0, sizeof(ColorVert) } },
+            .attributes = {
+                { 0, 0, VertexFormat::Float32x2, offsetof(ColorVert, pos) },
+                { 1, 0, VertexFormat::UNorm8x4,  offsetof(ColorVert, rgba) },
+            },
+        },
+        .debug_name = "scissor unorm8x4 test",
+    });
+
+    const auto& output = target_->attachments();
+    auto commands      = device.create_command_buffer();
+    commands->begin();
+    commands->begin_rendering({
+        .width  = output.width,
+        .height = output.height,
+        .colors = { RenderingAttachment<ColorAttachmentOps>{
+            output.color, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } } } },
+    });
+    commands->bind_pipeline(*pipeline);
+    commands->set_scissor(32, 32, 64, 64);
+    commands->bind_vertex_buffer(0, std::move(vb));
+    commands->bind_index_buffer(std::move(ib), IndexType::Uint16);
+    commands->draw_indexed(6);
+    commands->end_rendering();
+    commands->end();
+    device.submit(*commands);
+
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
+    EXPECT_EQ(pixel(16, 16), (Pixel{ 0, 0, 255, 255 }));
+}
 } // namespace

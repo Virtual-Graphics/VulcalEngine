@@ -141,6 +141,7 @@ public:
     }
 
     void bind_pipeline(rhi::GraphicsPipeline&) override {}
+    void set_scissor(std::int32_t, std::int32_t, std::uint32_t, std::uint32_t) override {}
     void bind_uniform_buffer(std::uint32_t, rhi::Buffer&, std::size_t, std::size_t) override {}
     void update_buffer(rhi::Buffer&, std::span<const std::byte>, std::size_t) override {}
     void bind_sampled_image(std::uint32_t, const rhi::ImageView&, const rhi::Sampler&) override {}

@@ -12,7 +12,6 @@
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
 #include "render/renderer.h"
-#include "rhi/opengl/device.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -220,26 +219,35 @@ void EditorLayer::update_window_title() {
 
 void EditorLayer::on_render() {
     VULCAL_PROFILE_SCOPE();
-    if (viewport_.visible()) {
-        vulcal::scene::SceneExtractor::Options options;
-        options.aspect_ = viewport_.aspect();
-        if (!context_.uses_primary_camera()) {
-            options.camera_override_ = viewport_.camera_data();
-        }
-        renderer_->begin_frame();
-        try {
-            renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
-        } catch (...) {
-            renderer_->abort_frame();
-            throw;
-        }
-        renderer_->end_frame();
-    }
     const auto& window = application().get_window();
-    auto& gl_device = static_cast<vulchovy::rhi::gl::Device&>(application().get_graphics_device());
-    gl_device.bind_default_framebuffer(window.width(), window.height());
-    gl_device.clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
-    imgui_->render();
+    if (window.width() == 0 || window.height() == 0) return;
+
+    renderer_->begin_frame();
+    try {
+        renderer_->execute_graph([&](vulchovy::render::fg::FrameGraph& fg, vulchovy::render::fg::Blackboard& bb) {
+            vulchovy::render::fg::ImageHandle viewport_color{};
+            if (viewport_.visible()) {
+                vulcal::scene::SceneExtractor::Options options;
+                options.aspect_ = viewport_.aspect();
+                if (!context_.uses_primary_camera()) {
+                    options.camera_override_ = viewport_.camera_data();
+                }
+                const auto main = vulchovy::render::import_render_attachments(fg, "Viewport", viewport_.attachments());
+                bb.add<vulchovy::render::MainTargetData>(main);
+                renderer_->add_scene_passes(fg, bb, extractor_->extract(context_.scene(), options));
+                viewport_color = main.color;
+            }
+
+            const auto bb_handles = fg.import_backbuffer("Window", window.width(), window.height());
+            const vulchovy::render::fg::ImageHandle sampled[]{ viewport_color };
+            imgui_->add_to_graph(fg, bb_handles.color,
+                                 viewport_color ? std::span{ sampled } : std::span<const vulchovy::render::fg::ImageHandle>{});
+        });
+    } catch (...) {
+        renderer_->abort_frame();
+        throw;
+    }
+    renderer_->end_frame();
 }
 
 } // namespace editor
