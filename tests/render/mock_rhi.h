@@ -123,6 +123,11 @@ public:
         commands.push_back(std::move(rec));
     }
 
+    void copy_image_to_buffer(const rhi::Image&, rhi::Buffer&, const rhi::ImageBufferCopyRegion&) override {
+        if (!recording_) throw std::logic_error("copy_image_to_buffer outside recording");
+        if (in_rendering_) throw std::logic_error("copy_image_to_buffer inside rendering");
+    }
+
     void begin_rendering(rhi::RenderingInfo info) override {
         if (!recording_ || in_rendering_) throw std::logic_error("invalid begin_rendering");
         in_rendering_ = true;

@@ -222,6 +222,8 @@ void EditorLayer::on_render() {
     const auto& window = application().get_window();
     if (window.width() == 0 || window.height() == 0) return;
 
+    auto pick_request = viewport_.visible() ? viewport_.take_pick_request() : std::nullopt;
+
     renderer_->begin_frame();
     try {
         renderer_->execute_graph([&](vulchovy::render::fg::FrameGraph& fg, vulchovy::render::fg::Blackboard& bb) {
@@ -234,7 +236,11 @@ void EditorLayer::on_render() {
                 }
                 const auto main = vulchovy::render::import_render_attachments(fg, "Viewport", viewport_.attachments());
                 bb.add<vulchovy::render::MainTargetData>(main);
-                renderer_->add_scene_passes(fg, bb, extractor_->extract(context_.scene(), options));
+                const auto render_data = extractor_->extract(context_.scene(), options);
+                renderer_->add_scene_passes(fg, bb, render_data);
+                if (pick_request) {
+                    renderer_->add_pick_passes(fg, bb, render_data, *pick_request);
+                }
                 viewport_color = main.color;
             }
 
@@ -248,6 +254,18 @@ void EditorLayer::on_render() {
         throw;
     }
     renderer_->end_frame();
+
+    if (pick_request) {
+        const std::uint32_t pick_id = renderer_->wait_and_read_pick_id();
+        vulcal::scene::Entity picked;
+        if (pick_id != 0 && context_.has_scene()) {
+            const vulcal::scene::Entity candidate{ static_cast<entt::entity>(pick_id - 1u), context_.scene() };
+            if (candidate.valid()) {
+                picked = candidate;
+            }
+        }
+        context_.select(picked);
+    }
 }
 
 } // namespace editor
