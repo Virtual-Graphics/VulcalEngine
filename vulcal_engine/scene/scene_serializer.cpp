@@ -107,11 +107,21 @@ void fields(YAML::Node n, EnvironmentComponent& c, bool load) {
     field(n, "ambient_color", c.ambient_color_, load);
     field(n, "clear_color", c.clear_color_, load);
     if (load) {
-        if (n["skybox_texture"]) c.skybox_texture_ = vulcal::asset::TextureAssetID{ n["skybox_texture"].as<std::uint64_t>() };
-        if (n["skybox_enabled"]) c.skybox_enabled_ = n["skybox_enabled"].as<bool>();
+        if (n["skybox_texture"]) c.skybox_texture_   = vulcal::asset::TextureAssetID{ n["skybox_texture"].as<std::uint64_t>() };
+        if (n["skybox_enabled"]) c.skybox_enabled_   = n["skybox_enabled"].as<bool>();
+        if (n["hdr_enabled"]) c.hdr_enabled_         = n["hdr_enabled"].as<bool>();
+        if (n["bloom_enabled"]) c.bloom_enabled_     = n["bloom_enabled"].as<bool>();
+        if (n["bloom_threshold"]) c.bloom_threshold_ = n["bloom_threshold"].as<float>();
+        if (n["bloom_intensity"]) c.bloom_intensity_ = n["bloom_intensity"].as<float>();
+        if (n["exposure"]) c.exposure_               = n["exposure"].as<float>();
     } else {
-        n["skybox_texture"] = c.skybox_texture_.value();
-        n["skybox_enabled"] = c.skybox_enabled_;
+        n["skybox_texture"]  = c.skybox_texture_.value();
+        n["skybox_enabled"]  = c.skybox_enabled_;
+        n["hdr_enabled"]     = c.hdr_enabled_;
+        n["bloom_enabled"]   = c.bloom_enabled_;
+        n["bloom_threshold"] = c.bloom_threshold_;
+        n["bloom_intensity"] = c.bloom_intensity_;
+        n["exposure"]        = c.exposure_;
     }
 }
 

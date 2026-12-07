@@ -49,10 +49,15 @@ vulchovy::render::Environment SceneExtractor::make_environment(const Environment
         skybox = gpu_resources_->resolve(environment.skybox_texture_);
     }
     return vulchovy::render::Environment{
-        .ambient_color_  = environment.ambient_color_,
-        .clear_color_    = environment.clear_color_,
-        .skybox_         = skybox,
-        .skybox_enabled_ = environment.skybox_enabled_,
+        .ambient_color_   = environment.ambient_color_,
+        .clear_color_     = environment.clear_color_,
+        .skybox_          = skybox,
+        .skybox_enabled_  = environment.skybox_enabled_,
+        .hdr_enabled_     = environment.hdr_enabled_,
+        .bloom_enabled_   = environment.bloom_enabled_,
+        .bloom_threshold_ = environment.bloom_threshold_,
+        .bloom_intensity_ = environment.bloom_intensity_,
+        .exposure_        = environment.exposure_,
     };
 }
 
