@@ -96,7 +96,12 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
         if (mesh.value_ == 0) continue;
         const auto material = gpu_resources_->resolve(renderer.material_asset_id_);
         if (material.value_ == 0) continue;
-        data.meshes_.push_back(vulchovy::render::MeshItem{ mesh, material, transform.matrix() });
+        data.meshes_.push_back(vulchovy::render::MeshItem{
+            .mesh_            = mesh,
+            .material_        = material,
+            .world_transform_ = transform.matrix(),
+            .entity_id_       = entt::to_integral(entity) + 1u,
+        });
     }
 
     const auto sprite_view = scene.registry().view<const TransformComponent, const SpriteRendererComponent>();
@@ -114,14 +119,15 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
         }
 
         data.sprites_.push_back(vulchovy::render::SpriteItem{
-            .texture_       = texture,
-            .color_         = sprite.color_,
-            .uv_rect_       = sprite.uv_rect_,
-            .pivot_         = sprite.pivot_,
-            .flip_x_        = sprite.flip_x_,
-            .flip_y_        = sprite.flip_y_,
-            .sorting_order_ = sprite.sorting_order_,
+            .texture_         = texture,
+            .color_           = sprite.color_,
+            .uv_rect_         = sprite.uv_rect_,
+            .pivot_           = sprite.pivot_,
+            .flip_x_          = sprite.flip_x_,
+            .flip_y_          = sprite.flip_y_,
+            .sorting_order_   = sprite.sorting_order_,
             .world_transform_ = transform.matrix(),
+            .entity_id_       = entt::to_integral(entity) + 1u,
         });
     }
 

@@ -440,4 +440,111 @@ TEST_F(RHIRenderingTest, ScissorAndUNorm8x4VertexAttributeClipAndNormalizeColors
     EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
     EXPECT_EQ(pixel(16, 16), (Pixel{ 0, 0, 255, 255 }));
 }
+
+TEST_F(RHIRenderingTest, R32UIntClearDrawAndCopyImageToBufferReadback) {
+    auto& device = context_->device();
+    auto id_image = device.create_image({
+        .format     = ImageFormat::R32UInt,
+        .extent     = { 64, 64, 1 },
+        .usage      = ImageUsage::ColorAttachment | ImageUsage::TransferSource,
+        .debug_name = "pick id test",
+    });
+    auto id_view = device.create_default_image_view(id_image, ImageViewUsage::ColorAttachment);
+
+    auto staging = device.create_buffer({
+        .size_bytes = sizeof(std::uint32_t) * 2,
+        .usage      = BufferUsage::TransferDst,
+        .memory     = BufferMemory::HostVisible,
+    });
+
+    const glm::vec2 verts[]{ { -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f } };
+    const std::uint16_t indices[]{ 0, 1, 2, 2, 3, 0 };
+    auto vb = device.create_buffer({ .size_bytes = sizeof(verts), .usage = BufferUsage::Vertex });
+    auto ib = device.create_buffer({ .size_bytes = sizeof(indices), .usage = BufferUsage::Index });
+    device.upload_buffer(*vb, std::as_bytes(std::span{ verts }));
+    device.upload_buffer(*ib, std::as_bytes(std::span{ indices }));
+
+    auto pipeline = device.create_graphics_pipeline({
+        .vertex_shader = { R"(#version 460 core
+            layout(location = 0) in vec2 a_pos;
+            void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+        )" },
+        .fragment_shader = { R"(#version 460 core
+            layout(location = 0) out uint o_id;
+            void main() { o_id = 0x12345678u; }
+        )" },
+        .vertex_layout = {
+            .bindings   = { { 0, sizeof(glm::vec2) } },
+            .attributes = { { 0, 0, VertexFormat::Float32x2, 0 } },
+        },
+        .attachment_formats = { .color_formats = { ImageFormat::R32UInt }, .color_count = 1 },
+        .debug_name = "r32uint test",
+    });
+
+    auto commands = device.create_command_buffer();
+    commands->begin();
+    commands->begin_rendering({
+        .width  = 64,
+        .height = 64,
+        .colors = { RenderingAttachment<ColorAttachmentOps>{
+            id_view, { .load = LoadOp::Clear, .clear = glm::uvec4{ 42u, 0u, 0u, 0u } } } },
+    });
+    commands->bind_pipeline(*pipeline);
+    commands->set_scissor(16, 16, 32, 32);
+    commands->bind_vertex_buffer(0, std::move(vb));
+    commands->bind_index_buffer(std::move(ib), IndexType::Uint16);
+    commands->draw_indexed(6);
+    commands->end_rendering();
+    commands->copy_image_to_buffer(*id_image, *staging, { .x = 32, .y = 32, .width = 1, .height = 1, .buffer_offset_bytes = 0 });
+    commands->copy_image_to_buffer(*id_image, *staging, { .x = 8,  .y = 8,  .width = 1, .height = 1, .buffer_offset_bytes = sizeof(std::uint32_t) });
+    commands->end();
+
+    auto fence = device.create_fence();
+    device.submit(*commands, fence.get());
+    device.wait(*fence);
+
+    std::uint32_t hit_id = 0;
+    std::uint32_t miss_id = 0;
+    std::memcpy(&hit_id,  staging->mapped().data(), sizeof(hit_id));
+    std::memcpy(&miss_id, staging->mapped().data() + sizeof(std::uint32_t), sizeof(miss_id));
+    EXPECT_EQ(hit_id, 0x12345678u);
+    EXPECT_EQ(miss_id, 42u);
+}
+
+TEST_F(RHIRenderingTest, RendererPickPassResolvesFrontMostMeshAndBackground) {
+    render::MeshData quad;
+    quad.vertices_ = {
+        { { -0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
+        { {  0.5f, -0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
+        { {  0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
+        { { -0.5f,  0.5f, 0.0f }, { 0.0f, 0.0f, 1.0f } },
+    };
+    quad.indices_ = { 0, 1, 2, 2, 3, 0 };
+    const auto mesh = renderer_->create_mesh(quad);
+    const auto mat  = renderer_->create_material(render::Material{});
+
+    render::RenderData scene;
+    scene.camera_.view_       = glm::mat4(1.0f);
+    scene.camera_.projection_ = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 10.0f);
+    scene.camera_.position_   = { 0.0f, 0.0f, 0.0f };
+    // Farther mesh (z = -5) with entity_id 10, closer mesh (z = -2) with entity_id 20.
+    scene.meshes_.push_back({ mesh, mat, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -5.0f }), 10u });
+    scene.meshes_.push_back({ mesh, mat, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -2.0f }), 20u });
+
+    const auto& attachments = target_->attachments();
+    const auto run_pick = [&](std::uint32_t px, std::uint32_t py) {
+        renderer_->begin_frame();
+        renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+            bb.add<render::MainTargetData>(render::import_render_attachments(fg, "PickTarget", attachments));
+            renderer_->add_scene_passes(fg, bb, scene);
+            renderer_->add_pick_passes(fg, bb, scene, { px, py });
+        });
+        renderer_->end_frame();
+        return renderer_->wait_and_read_pick_id();
+    };
+
+    // Center pixel hits the closer mesh (entity_id 20), corner pixel hits background (0).
+    EXPECT_EQ(run_pick(attachments.width / 2, attachments.height / 2), 20u);
+    EXPECT_EQ(run_pick(2, 2), 0u);
+}
 } // namespace

@@ -2,6 +2,7 @@
 
 #include "vulcal_editor/editor_camera.h"
 #include "render/render_target.h"
+#include "render/renderer.h"
 
 #include <optional>
 
@@ -26,6 +27,7 @@ public:
     bool controlling_camera() const { return captured_window_ != nullptr; }
     const vulchovy::render::RenderAttachments& attachments() const { return target_.value().attachments(); }
     std::shared_ptr<vulchovy::rhi::ImageView> color_view() const { return target_ ? target_->sampled_color_view() : nullptr; }
+    std::optional<vulchovy::render::PickRequest> take_pick_request();
 
 private:
     std::optional<vulchovy::render::RenderTarget> target_;
@@ -36,6 +38,7 @@ private:
     bool visible_                = false;
     bool focused_                = false;
     bool camera_requested_       = false;
+    std::optional<vulchovy::render::PickRequest> pending_pick_;
 };
 
 } // namespace editor

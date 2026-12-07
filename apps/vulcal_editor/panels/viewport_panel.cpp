@@ -43,6 +43,20 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
             if (clicked_left || clicked_right) {
                 ImGui::SetWindowFocus();
             }
+            if (clicked_left && !controlling_camera()) {
+                const auto image_min = ImGui::GetItemRectMin();
+                const auto mouse     = ImGui::GetIO().MousePos;
+                const auto clamp_px  = [](float value, std::uint32_t extent) {
+                    const auto max_coord = extent > 0 ? static_cast<float>(extent - 1) : 0.0f;
+                    return static_cast<std::uint32_t>(std::clamp(std::floor(value), 0.0f, max_coord));
+                };
+                const auto px = clamp_px((mouse.x - image_min.x) * scale.x, width);
+                auto py       = clamp_px((mouse.y - image_min.y) * scale.y, height);
+                if (bottom_left && height > 0) {
+                    py = (height - 1) - py;
+                }
+                pending_pick_ = vulchovy::render::PickRequest{ px, py };
+            }
             camera_requested_ = clicked_right;
             visible_          = true;
         }
@@ -101,7 +115,14 @@ void ViewportPanel::release_camera() {
 void ViewportPanel::release_resources() {
     release_camera();
     target_.reset();
+    pending_pick_.reset();
     visible_ = focused_ = camera_requested_ = false;
+}
+
+std::optional<vulchovy::render::PickRequest> ViewportPanel::take_pick_request() {
+    auto req = pending_pick_;
+    pending_pick_.reset();
+    return req;
 }
 
 float ViewportPanel::aspect() const {
