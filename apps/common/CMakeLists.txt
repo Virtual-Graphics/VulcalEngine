@@ -5,7 +5,6 @@ add_library(vulcal_app_imgui STATIC
     process.cpp
     imgui/imgui_integration.cpp
     imgui/imgui_renderer.cpp
-    imgui/imgui_renderer_opengl.cpp
     nfd/file_dialog.cpp
 )
 
@@ -16,6 +15,4 @@ target_link_libraries(vulcal_app_imgui
         yaml-cpp::yaml-cpp
         nfd::nfd
         imgui::imgui
-    PRIVATE
-        vulchovy::glad
 )

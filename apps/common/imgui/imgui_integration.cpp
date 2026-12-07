@@ -60,10 +60,14 @@ void ImGuiIntegration::end_frame() {
     ImGui::Render();
 }
 
-void ImGuiIntegration::render() {
+void ImGuiIntegration::add_to_graph(vulchovy::render::fg::FrameGraph& graph,
+                                    vulchovy::render::fg::ImageHandle target_color,
+                                    std::span<const vulchovy::render::fg::ImageHandle> sampled_inputs,
+                                    vulchovy::rhi::LoadOp load_op,
+                                    const glm::vec4& clear_color) {
     VULCAL_PROFILE_SCOPE();
     ImGui::SetCurrentContext(context_);
-    renderer_->render(ImGui::GetDrawData(), window_.width(), window_.height());
+    renderer_->add_to_graph(graph, target_color, sampled_inputs, ImGui::GetDrawData(), load_op, clear_color);
 }
 
 bool ImGuiIntegration::wants_mouse() const {

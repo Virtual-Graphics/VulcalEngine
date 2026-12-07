@@ -152,13 +152,22 @@ public:
         options.aspect_ = static_cast<float>(window.width()) / static_cast<float>(window.height());
         renderer_->begin_frame();
         try {
-            renderer_->render(extractor_->extract(*scene_, options), window.width(), window.height());
+            renderer_->execute_graph([&](vulchovy::render::fg::FrameGraph& fg, vulchovy::render::fg::Blackboard& bb) {
+                const auto bb_handles = fg.import_backbuffer("Window", window.width(), window.height());
+                bb.add<vulchovy::render::MainTargetData>(vulchovy::render::MainTargetData{
+                    .color  = bb_handles.color,
+                    .depth  = bb_handles.depth,
+                    .width  = window.width(),
+                    .height = window.height(),
+                });
+                renderer_->add_scene_passes(fg, bb, extractor_->extract(*scene_, options));
+                imgui_->add_to_graph(fg, bb_handles.color, {}, vulchovy::rhi::LoadOp::Load);
+            });
         } catch (...) {
             renderer_->abort_frame();
             throw;
         }
         renderer_->end_frame();
-        imgui_->render();
     }
 
 private:

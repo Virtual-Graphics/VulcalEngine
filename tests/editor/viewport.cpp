@@ -16,7 +16,9 @@ namespace {
 class TestImGuiRenderer final : public apps::ImGuiRenderer {
 public:
     void new_frame() override {}
-    void render(ImDrawData*, std::uint32_t, std::uint32_t) override {}
+    void add_to_graph(vulchovy::render::fg::FrameGraph&, vulchovy::render::fg::ImageHandle,
+                      std::span<const vulchovy::render::fg::ImageHandle>, ImDrawData*,
+                      vulchovy::rhi::LoadOp, const glm::vec4&) override {}
     ImTextureRef texture_ref(const vulchovy::rhi::ImageView&) override {
         return ImTextureRef{ static_cast<ImTextureID>(1) };
     }
