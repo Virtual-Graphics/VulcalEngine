@@ -14,7 +14,8 @@
 namespace apps {
 
 ImGuiIntegration::ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& device,
-                                   vulchovy::rhi::GraphicsAPI api)
+                                   vulchovy::rhi::GraphicsAPI api,
+                                   std::function<void()> configure_fonts)
         : window_(window) {
     if (ImGui::GetCurrentContext() != nullptr) {
         throw std::logic_error("ImGuiIntegration requires a single ImGui context");
@@ -27,6 +28,9 @@ ImGuiIntegration::ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& 
         // Docking is available in the dependency; each application opts in.
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         ImGui::StyleColorsDark();
+        if (configure_fonts) {
+            configure_fonts();
+        }
 
         // The renderer owns the SDL3 and graphics API backend pair.
         renderer_ = create_imgui_renderer(api, window_, device);

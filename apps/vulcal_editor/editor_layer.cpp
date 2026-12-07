@@ -13,12 +13,19 @@
 #include "engine/application.h"
 #include "render/renderer.h"
 
+#include <IconsLucide.h>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <ImGuizmo.h>
 #include <stdexcept>
 #include <utility>
 
 namespace editor {
+
+extern const unsigned char kRobotoFontData[];
+extern const std::size_t kRobotoFontDataSize;
+extern const unsigned char kLucideFontData[];
+extern const std::size_t kLucideFontDataSize;
 
 EditorLayer::EditorLayer()
         : engine::Layer("EditorLayer") {}
@@ -52,8 +59,34 @@ void EditorLayer::stop() {
 
 void EditorLayer::on_attach() {
     base_window_title_ = application().get_window().title();
-    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
-                                                        application().get_graphics_api());
+    imgui_   = std::make_unique<apps::ImGuiIntegration>(
+        application().get_window(),
+        application().get_graphics_device(),
+        application().get_graphics_api(),
+        [] {
+            ImGuiIO& io = ImGui::GetIO();
+
+            ImFontConfig text_cfg;
+            text_cfg.FontDataOwnedByAtlas = false;
+            text_cfg.OversampleH          = 2;
+            text_cfg.OversampleV          = 2;
+            io.Fonts->AddFontFromMemoryTTF(
+                const_cast<unsigned char*>(kRobotoFontData),
+                static_cast<int>(kRobotoFontDataSize),
+                15.0f, &text_cfg);
+
+            ImFontConfig icon_cfg;
+            icon_cfg.MergeMode            = true;
+            icon_cfg.PixelSnapH           = true;
+            icon_cfg.FontDataOwnedByAtlas = false;
+            icon_cfg.OversampleH          = 2;
+            icon_cfg.OversampleV          = 2;
+            static constexpr ImWchar icon_ranges[] = { ICON_MIN_LC, ICON_MAX_16_LC, 0 };
+            io.Fonts->AddFontFromMemoryTTF(
+                const_cast<unsigned char*>(kLucideFontData),
+                static_cast<int>(kLucideFontDataSize),
+                16.0f, &icon_cfg, icon_ranges);
+        });
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";
@@ -140,6 +173,14 @@ void EditorLayer::handle_shortcuts() {
     } else if (context_.has_scene() && save_scene) {
         actions_->run_guarded([this] { actions_->save_scene(); });
     }
+
+    if (!context_.playing() && !viewport_.controlling_camera() &&
+        !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Q)) viewport_.set_gizmo_operation(GizmoOperation::None);
+        else if (ImGui::IsKeyPressed(ImGuiKey_W)) viewport_.set_gizmo_operation(GizmoOperation::Translate);
+        else if (ImGui::IsKeyPressed(ImGuiKey_E)) viewport_.set_gizmo_operation(GizmoOperation::Rotate);
+        else if (ImGui::IsKeyPressed(ImGuiKey_R)) viewport_.set_gizmo_operation(GizmoOperation::Scale);
+    }
 }
 
 void EditorLayer::draw_workspace() {
@@ -191,10 +232,11 @@ void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
     if (context_.playing()) script_runtime_.update(dt.get_seconds());
     imgui_->begin_frame();
+    ImGuizmo::BeginFrame();
     draw_workspace();
     hierarchy_.draw(context_, hierarchy_open_);
     inspector_.draw(context_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer());
+    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &context_);
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!context_.playing()) {

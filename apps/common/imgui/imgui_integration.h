@@ -4,6 +4,7 @@
 #include "rhi/rendering_info.h"
 #include "rhi/rhi_init.h"
 
+#include <functional>
 #include <glm/vec4.hpp>
 #include <memory>
 #include <span>
@@ -27,7 +28,8 @@ class ImGuiRenderer;
 // Owns the window's single event callback until destruction.
 class ImGuiIntegration {
 public:
-    ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& device, vulchovy::rhi::GraphicsAPI api);
+    ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& device, vulchovy::rhi::GraphicsAPI api,
+                     std::function<void()> configure_fonts = {});
     ~ImGuiIntegration();
 
     ImGuiIntegration(const ImGuiIntegration&)            = delete;

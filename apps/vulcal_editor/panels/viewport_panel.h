@@ -14,9 +14,15 @@ class ImGuiRenderer;
 
 namespace editor {
 
+class EditorContext;
+
+enum class GizmoOperation { None, Translate, Rotate, Scale };
+enum class GizmoMode { Local, World };
+
 class ViewportPanel {
 public:
-    void draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer);
+    void draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
+              EditorContext* context = nullptr);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.
@@ -29,6 +35,11 @@ public:
     std::shared_ptr<vulchovy::rhi::ImageView> color_view() const { return target_ ? target_->sampled_color_view() : nullptr; }
     std::optional<vulchovy::render::PickRequest> take_pick_request();
 
+    GizmoOperation gizmo_operation() const { return gizmo_op_; }
+    void set_gizmo_operation(GizmoOperation op) { gizmo_op_ = op; }
+    GizmoMode gizmo_mode() const { return gizmo_mode_; }
+    void set_gizmo_mode(GizmoMode mode) { gizmo_mode_ = mode; }
+
 private:
     std::optional<vulchovy::render::RenderTarget> target_;
     EditorCamera camera_;
@@ -38,6 +49,8 @@ private:
     bool visible_                = false;
     bool focused_                = false;
     bool camera_requested_       = false;
+    GizmoOperation gizmo_op_     = GizmoOperation::Translate;
+    GizmoMode gizmo_mode_        = GizmoMode::Local;
     std::optional<vulchovy::render::PickRequest> pending_pick_;
 };
 
