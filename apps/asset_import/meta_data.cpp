@@ -40,7 +40,7 @@ std::filesystem::path metadata_path(const std::filesystem::path& source_file) {
 }
 
 Metadata read_metadata(const std::filesystem::path& metadata_file_path) {
-    base::log::debug("Metadata: reading {}", metadata_file_path.string());
+    base::log::debug("[asset][metadata] reading {}", metadata_file_path.string());
     try {
         const auto metadata = YAML::LoadFile(metadata_file_path.string());
         if (!metadata.IsMap()) {
@@ -58,7 +58,7 @@ Metadata read_metadata(const std::filesystem::path& metadata_file_path) {
         }
 
         const auto type = parse_type(metadata["type"].as<std::string>(), metadata_file_path);
-        base::log::debug("Metadata: read {} asset {} from {} (version {})", type_name(type), id.to_string(), metadata_file_path.string(), version);
+        base::log::debug("[asset][metadata] read {} asset {} from {} (version {})", type_name(type), id.to_string(), metadata_file_path.string(), version);
         return Metadata{ version, id, type };
     } catch (const YAML::Exception& error) {
         throw std::runtime_error("Invalid asset metadata " + metadata_file_path.string() + ": " + error.what());
@@ -70,7 +70,7 @@ void write_metadata(const std::filesystem::path& metadata_file_path, const Metad
         throw std::invalid_argument("Cannot write unsupported asset metadata version");
     }
     const auto type = type_name(metadata.type);
-    base::log::debug("Metadata: writing {} asset {} to {} (version {})", type, metadata.id.to_string(), metadata_file_path.string(),
+    base::log::debug("[asset][metadata] writing {} asset {} to {} (version {})", type, metadata.id.to_string(), metadata_file_path.string(),
                      metadata.format_version);
     YAML::Emitter output;
     output << YAML::BeginMap;

@@ -42,7 +42,7 @@ vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     }
 
     const auto logical_path = logical_directory_.empty() ? id.to_string() + ".vmesh" : logical_directory_ + "/" + id.to_string() + ".vmesh";
-    base::log::debug("AssetLibrary: loading mesh {} from {}", id.to_string(), logical_path);
+    base::log::debug("[asset][library] loading mesh {} from {}", id.to_string(), logical_path);
     return MeshAsset::read(provider_->read_binary(logical_path));
 }
 
@@ -55,7 +55,7 @@ vulchovy::render::Material AssetLibrary::load_material(MaterialAssetID id) const
     }
 
     const auto logical_path = logical_directory_.empty() ? id.to_string() + ".vmatc" : logical_directory_ + "/" + id.to_string() + ".vmatc";
-    base::log::debug("AssetLibrary: loading material {} from {}", id.to_string(), logical_path);
+    base::log::debug("[asset][library] loading material {} from {}", id.to_string(), logical_path);
     return MaterialAsset::read(provider_->read_binary(logical_path));
 }
 
@@ -68,7 +68,7 @@ vulchovy::render::TextureData AssetLibrary::load_texture(TextureAssetID id) cons
     }
 
     const auto logical_path = logical_directory_.empty() ? id.to_string() + ".vtex" : logical_directory_ + "/" + id.to_string() + ".vtex";
-    base::log::debug("AssetLibrary: loading texture {} from {}", id.to_string(), logical_path);
+    base::log::debug("[asset][library] loading texture {} from {}", id.to_string(), logical_path);
     return TextureAsset::read(provider_->read_binary(logical_path));
 }
 

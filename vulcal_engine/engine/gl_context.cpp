@@ -34,7 +34,7 @@ GLContext::GLContext(SDL_Window* window) : window_(window) {
         throw std::runtime_error(std::string("SDL_GL_MakeCurrent failed: ") + SDL_GetError());
     }
     if (!SDL_GL_SetSwapInterval(0)) { 
-        base::log::warn("Could not disable VSync: {}", SDL_GetError());
+        base::log::warn("[render] Could not disable VSync: {}", SDL_GetError());
     }
 
     device_ = vulchovy::rhi::gl::create_device([](const char* name) { return SDL_GL_GetProcAddress(name); });    context_ = context.release();

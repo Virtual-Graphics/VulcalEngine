@@ -15,7 +15,7 @@ namespace apps::asset_import {
 vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem::path& source_file,
                                                            const std::filesystem::path& project_directory,
                                                            const std::filesystem::path& library_directory) {
-    base::log::debug("TextureAssetImporter: importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
+    base::log::debug("[asset][import][texture] importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
                      library_directory.string());
 
     const auto extension = base::lowercase_extension(source_file);
@@ -45,7 +45,7 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
     vulcal::asset::TextureAsset::write(runtime_file, texture);
     if (!has_metadata) write_metadata(meta, metadata);
 
-    base::log::info("TextureAssetImporter: {} {} as asset {} -> {} ({}x{})", has_metadata ? "reimported" : "imported", source_file.string(),
+    base::log::info("[asset][import][texture] {} {} as asset {} -> {} ({}x{})", has_metadata ? "reimported" : "imported", source_file.string(),
                     id.to_string(), runtime_file.string(), texture.width_, texture.height_);
     return id;
 }

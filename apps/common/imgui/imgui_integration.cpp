@@ -35,7 +35,7 @@ ImGuiIntegration::ImGuiIntegration(base::Window& window, vulchovy::rhi::Device& 
             ImGui::SetCurrentContext(context_);
             ImGui_ImplSDL3_ProcessEvent(&event);
         });
-        base::log::debug("ImGuiIntegration: initialized ImGui backends");
+        base::log::debug("[imgui] initialized ImGui backends");
     } catch (...) {
         shutdown();
         throw;
@@ -77,7 +77,7 @@ bool ImGuiIntegration::wants_keyboard() const {
 }
 
 void ImGuiIntegration::shutdown() {
-    base::log::debug("ImGuiIntegration: shutting down");
+    base::log::debug("[imgui] shutting down");
     ImGui::SetCurrentContext(context_);
     renderer_.reset();
     if (context_ != nullptr) {

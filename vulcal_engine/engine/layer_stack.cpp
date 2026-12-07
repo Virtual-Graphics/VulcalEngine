@@ -10,7 +10,7 @@ LayerStack::~LayerStack() { detach_all(); }
 
 void LayerStack::push_layer(std::unique_ptr<Layer> layer) {
     if (!layer) {
-        base::log::warn("Ignoring null layer");
+        base::log::warn("[core] Ignoring null layer");
         return;
     }
 
@@ -21,7 +21,7 @@ void LayerStack::push_layer(std::unique_ptr<Layer> layer) {
 
 void LayerStack::push_overlay(std::unique_ptr<Layer> overlay) {
     if (!overlay) {
-        base::log::warn("Ignoring null overlay");
+        base::log::warn("[core] Ignoring null overlay");
         return;
     }
 
@@ -33,12 +33,12 @@ void LayerStack::pop_layer(Layer* layer) {
     auto it = std::find_if(layers_.begin(), layers_.begin() + layer_insert_index_,
             [layer](const std::unique_ptr<Layer>& ptr) { return ptr.get() == layer; });
     if (it != layers_.begin() + layer_insert_index_) {
-        base::log::debug("Popping layer '{}'", (*it)->get_name());
+        base::log::debug("[core] Popping layer '{}'", (*it)->get_name());
         (*it)->on_detach();
         layers_.erase(it);
         layer_insert_index_--;
     } else {
-        base::log::warn("Attempted to pop a layer that is not in the layer stack");
+        base::log::warn("[core] Attempted to pop a layer that is not in the layer stack");
     }
 }
 
@@ -46,18 +46,18 @@ void LayerStack::pop_overlay(Layer* overlay) {
     auto it = std::find_if(layers_.begin() + layer_insert_index_, layers_.end(),
             [overlay](const std::unique_ptr<Layer>& ptr) { return ptr.get() == overlay; });
     if (it != layers_.end()) {
-        base::log::debug("Popping overlay '{}'", (*it)->get_name());
+        base::log::debug("[core] Popping overlay '{}'", (*it)->get_name());
         (*it)->on_detach();
         layers_.erase(it);
     } else {
-        base::log::warn("Attempted to pop an overlay that is not in the layer stack");
+        base::log::warn("[core] Attempted to pop an overlay that is not in the layer stack");
     }
 }
 
 void LayerStack::detach_all() {
     for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
         if (*it) {
-            base::log::debug("Detaching layer '{}'", (*it)->get_name());
+            base::log::debug("[core] Detaching layer '{}'", (*it)->get_name());
             (*it)->on_detach();
         }
     }

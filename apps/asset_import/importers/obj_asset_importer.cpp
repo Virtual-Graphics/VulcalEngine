@@ -14,7 +14,7 @@ vulcal::asset::MeshAssetID ObjAssetImporter::import(const std::filesystem::path&
                                                     const std::filesystem::path& project_directory,
                                                     const std::filesystem::path& library_directory) {
 
-    base::log::debug("ObjAssetImporter: importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
+    base::log::debug("[asset][import][obj] importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
                      library_directory.string());
     // 预处理 begin
     validate_source_file(source_file, project_directory, ".obj", "OBJ");
@@ -37,7 +37,7 @@ vulcal::asset::MeshAssetID ObjAssetImporter::import(const std::filesystem::path&
         write_metadata(meta, metadata);
     }
 
-    base::log::info("ObjAssetImporter: {} {} as asset {} -> {} ({} vertices, {} indices)", has_metadata ? "reimported" : "imported",
+    base::log::info("[asset][import][obj] {} {} as asset {} -> {} ({} vertices, {} indices)", has_metadata ? "reimported" : "imported",
                     source_file.string(), id.to_string(), runtime_file.string(), mesh.vertices_.size(), mesh.indices_.size());
     return id;
 }

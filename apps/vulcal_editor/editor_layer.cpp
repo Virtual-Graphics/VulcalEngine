@@ -36,7 +36,7 @@ void EditorLayer::play() {
     viewport_.release_camera();
     context_.begin_play();
     if (!context_.uses_primary_camera()) {
-        base::log::warn("Editor: scene has no primary camera; using the editor camera while playing");
+        base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
     }
     try {
         script_runtime_.start(context_.scene(), context_.project_directory());
@@ -70,7 +70,7 @@ void EditorLayer::on_attach() {
 
     actions_->new_scene();
     const auto entity_count = context_.scene().registry().view<vulcal::scene::TagComponent>().size();
-    base::log::info("Editor initialized with {} entities", entity_count);
+    base::log::info("[editor] Editor initialized with {} entities", entity_count);
 }
 
 void EditorLayer::on_detach() {

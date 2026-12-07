@@ -72,9 +72,9 @@ void ViewportPanel::update_camera(float seconds, SDL_Window* window) {
             started          = true;
             ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
             SDL_HideCursor();
-            base::log::debug("Editor camera control started");
+            base::log::debug("[editor] Editor camera control started");
         } else {
-            base::log::warn("Could not capture editor camera mouse: {}", SDL_GetError());
+            base::log::warn("[editor] Could not capture editor camera mouse: {}", SDL_GetError());
         }
     }
     if (!controlling_camera()) { 
@@ -95,7 +95,7 @@ void ViewportPanel::release_camera() {
     SDL_ShowCursor();
     ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
     captured_window_ = nullptr;
-    base::log::debug("Editor camera control released");
+    base::log::debug("[editor] Editor camera control released");
 }
 
 void ViewportPanel::release_resources() {

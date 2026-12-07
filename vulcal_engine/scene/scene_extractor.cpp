@@ -62,7 +62,7 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
         }
         const auto camera = find_camera(scene, options.camera_policy_);
         if (camera.camera_ == nullptr) {
-            base::log::error("SceneExtractor: scene has no camera");
+            base::log::error("[scene] scene has no camera");
             throw std::runtime_error("SceneExtractor: scene has no camera");
         }
         data.camera_ = make_camera_data(*camera.camera_, camera.world_transform_, options.aspect_);

@@ -222,7 +222,7 @@ local function finish(state)
     game.accumulator = 0
     burst(game.x, game.y, state == "won" and color.player or color.normal, 24)
     shake(0.2, 0.25)
-    Log.info(string.format("Arena %s: %d kills, %.1f seconds", state, game.kills, game.elapsed))
+    Log.info(string.format("[script][arena] Arena %s: %d kills, %.1f seconds", state, game.kills, game.elapsed))
 end
 
 local function read_input()
@@ -445,7 +445,7 @@ function on_create()
     environment = scene.environment
     create_stage()
     reset("waiting")
-    Log.info("Arena ready: Enter starts, WASD moves, arrows fire, Space dashes")
+    Log.info("[script][arena] Arena ready: Enter starts, WASD moves, arrows fire, Space dashes")
 end
 
 function on_update(dt)

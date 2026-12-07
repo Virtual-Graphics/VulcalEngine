@@ -55,7 +55,7 @@ Entity Scene::create_entity(const std::string& name) {
     registry_.emplace<IDComponent>(entity);
     registry_.emplace<TagComponent>(entity, TagComponent{ name });
     registry_.emplace<TransformComponent>(entity);
-    base::log::debug("Created entity '{}' (handle {})", name, static_cast<std::uint32_t>(entity));
+    base::log::trace("[scene] Created entity '{}' (handle {})", name, static_cast<std::uint32_t>(entity));
     return Entity{ entity, *this };
 }
 
@@ -71,14 +71,14 @@ Entity Scene::find_by_id(const base::UUID& id) {
 
 void Scene::require_entity(Entity entity) const {
     if (!contains(entity)) {
-        base::log::error("Entity is invalid or belongs to another scene");
+        base::log::error("[scene] Entity is invalid or belongs to another scene");
         throw std::invalid_argument("Entity is invalid or belongs to another scene");
     }
 }
 
 void Scene::destroy_entity(Entity entity) {
     require_entity(entity);
-    base::log::debug("Destroyed entity (handle {})", static_cast<std::uint32_t>(entity.handle_));
+    base::log::trace("[scene] Destroyed entity (handle {})", static_cast<std::uint32_t>(entity.handle_));
     registry_.destroy(entity.handle());
 }
 

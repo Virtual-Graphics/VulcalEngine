@@ -33,10 +33,10 @@ void ProjectSession::open(const std::filesystem::path& project_file) {
             try {
                 project.open_scene(last_scene);
             } catch (const std::exception& open_error) {
-                base::log::warn("Failed to open last edited scene '{}': {}", last_scene.string(), open_error.what());
+                base::log::warn("[editor] Failed to open last edited scene '{}': {}", last_scene.string(), open_error.what());
             }
         } else {
-            base::log::warn("Last edited scene '{}' is missing; starting a new scene", last_scene.string());
+            base::log::warn("[editor] Last edited scene '{}' is missing; starting a new scene", last_scene.string());
         }
     }
     if (!project.has_scene()) project.set_scene(project.create_scene());

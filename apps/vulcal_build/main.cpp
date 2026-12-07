@@ -12,10 +12,10 @@ int main(int argc, char** argv) {
 
     try {
         const auto result = apps::vulcal_build::build_project(base::path_from_utf8(argv[1]), base::path_from_utf8(argv[2]));
-        std::cout << "Built " << base::path_to_utf8(result.pak_file) << " and " << base::path_to_utf8(result.player_file) << '\n';
+        std::cout << "[build] Built " << base::path_to_utf8(result.pak_file) << " and " << base::path_to_utf8(result.player_file) << '\n';
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Build failed: " << error.what() << '\n';
+        std::cerr << "[build] Build failed: " << error.what() << '\n';
         return 1;
     }
 }

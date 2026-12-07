@@ -31,7 +31,7 @@ void validate(const vulchovy::render::Material& material) {
 } // namespace
 
 vulchovy::render::Material MaterialAsset::read(const std::filesystem::path& path) {
-    base::log::debug("MaterialAsset: reading {}", path.string());
+    base::log::debug("[asset][material] reading {}", path.string());
     const auto absolute = std::filesystem::absolute(path);
     const resource::DirectoryProvider resources(absolute.parent_path());
     return read(resources.read_binary(base::path_to_utf8(absolute.filename())));
@@ -59,13 +59,13 @@ vulchovy::render::Material MaterialAsset::read(std::span<const std::byte> data) 
     } catch (const std::invalid_argument& error) {
         throw std::runtime_error("Invalid runtime material values: " + std::string(error.what()));
     }
-    base::log::debug("MaterialAsset: read runtime data (version {}, {} bytes)", version, file_size);
+    base::log::debug("[asset][material] read runtime data (version {}, {} bytes)", version, file_size);
     return material;
 }
 
 void MaterialAsset::write(const std::filesystem::path& path, const vulchovy::render::Material& material) {
     validate(material);
-    base::log::debug("MaterialAsset: writing {} (version {})", path.string(), version);
+    base::log::debug("[asset][material] writing {} (version {})", path.string(), version);
     if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path());
 
     std::ofstream output(path, std::ios::binary | std::ios::trunc);

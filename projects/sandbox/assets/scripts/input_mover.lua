@@ -1,7 +1,7 @@
 local speed = 3.0
 
 function on_create()
-    Log.info("Input mover ready: WASD moves, Space logs, Left mouse logs position")
+    Log.info("[script][input_mover] Input mover ready: WASD moves, Space logs, Left mouse logs position")
 end
 
 function on_update(dt)
@@ -21,10 +21,10 @@ function on_update(dt)
     end
 
     if Input.is_key_pressed(Key.Space) then
-        Log.info("Space pressed by " .. entity.name)
+        Log.info("[script][input_mover] Space pressed by " .. entity.name)
     end
 
     if Input.is_mouse_button_pressed(MouseButton.Left) then
-        Log.info(string.format("Mouse click at %.1f, %.1f", Input.mouse_x(), Input.mouse_y()))
+        Log.info(string.format("[script][input_mover] Mouse click at %.1f, %.1f", Input.mouse_x(), Input.mouse_y()))
     end
 end

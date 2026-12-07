@@ -77,15 +77,15 @@ void ScriptRuntime::start(scene::Scene& scene, const resource::ResourceProvider&
                 entries_.back().instance->on_create();
             } catch (const std::exception& error) {
                 entries_.back().active = false;
-                base::log::error("Script on_create failed for entity {} at '{}': {}", entity_id, requested_path, error.what());
+                base::log::error("[script] Script on_create failed for entity {} at '{}': {}", entity_id, requested_path, error.what());
             } catch (...) {
                 entries_.back().active = false;
-                base::log::error("Script on_create failed for entity {} at '{}'", entity_id, requested_path);
+                base::log::error("[script] Script on_create failed for entity {} at '{}'", entity_id, requested_path);
             }
         } catch (const std::exception& error) {
-            base::log::error("Could not start script for entity {} at '{}': {}", entity_id, requested_path, error.what());
+            base::log::error("[script] Could not start script for entity {} at '{}': {}", entity_id, requested_path, error.what());
         } catch (...) {
-            base::log::error("Could not start script for entity {} at '{}'", entity_id, requested_path);
+            base::log::error("[script] Could not start script for entity {} at '{}'", entity_id, requested_path);
         }
     });
 }
@@ -99,9 +99,9 @@ void ScriptRuntime::update(float delta_time) {
             try {
                 entry->instance->on_destroy();
             } catch (const std::exception& error) {
-                base::log::error("Script on_destroy failed for entity {} at '{}': {}", entry->entity_id, entry->script_path, error.what());
+                base::log::error("[script] Script on_destroy failed for entity {} at '{}': {}", entry->entity_id, entry->script_path, error.what());
             } catch (...) {
-                base::log::error("Script on_destroy failed for entity {} at '{}'", entry->entity_id, entry->script_path);
+                base::log::error("[script] Script on_destroy failed for entity {} at '{}'", entry->entity_id, entry->script_path);
             }
             entry = entries_.erase(entry);
             continue;
@@ -113,10 +113,10 @@ void ScriptRuntime::update(float delta_time) {
                 entry->instance->on_update(delta_time);
             } catch (const std::exception& error) {
                 entry->active = false;
-                base::log::error("Script on_update failed for entity {} at '{}': {}", entry->entity_id, entry->script_path, error.what());
+                base::log::error("[script] Script on_update failed for entity {} at '{}': {}", entry->entity_id, entry->script_path, error.what());
             } catch (...) {
                 entry->active = false;
-                base::log::error("Script on_update failed for entity {} at '{}'", entry->entity_id, entry->script_path);
+                base::log::error("[script] Script on_update failed for entity {} at '{}'", entry->entity_id, entry->script_path);
             }
         }
         ++entry;
@@ -129,9 +129,9 @@ void ScriptRuntime::stop() {
         try {
             entry.instance->on_destroy();
         } catch (const std::exception& error) {
-            base::log::error("Script on_destroy failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
+            base::log::error("[script] Script on_destroy failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
         } catch (...) {
-            base::log::error("Script on_destroy failed for entity {} at '{}'", entry.entity_id, entry.script_path);
+            base::log::error("[script] Script on_destroy failed for entity {} at '{}'", entry.entity_id, entry.script_path);
         }
     }
     entries_.clear();

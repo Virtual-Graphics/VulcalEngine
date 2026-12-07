@@ -186,7 +186,7 @@ void EditorActions::import_mesh_asset() {
         auto mesh = target.get_component<vulcal::scene::MeshRendererComponent>();
         mesh.mesh_asset_id_ = id;
         context_.set_component(target, mesh);
-        base::log::debug("Editor: assigned mesh asset {} to entity '{}' ({})", id.to_string(),
+        base::log::debug("[editor] assigned mesh asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
@@ -203,7 +203,7 @@ void EditorActions::import_material_asset() {
         auto mesh = target.get_component<vulcal::scene::MeshRendererComponent>();
         mesh.material_asset_id_ = id;
         context_.set_component(target, mesh);
-        base::log::debug("Editor: assigned material asset {} to entity '{}' ({})", id.to_string(),
+        base::log::debug("[editor] assigned material asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
@@ -219,7 +219,7 @@ void EditorActions::import_texture_asset() {
         auto sprite = target.get_component<vulcal::scene::SpriteRendererComponent>();
         sprite.texture_asset_id_ = id;
         context_.set_component(target, sprite);
-        base::log::debug("Editor: assigned texture asset {} to entity '{}' ({})", id.to_string(),
+        base::log::debug("[editor] assigned texture asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);

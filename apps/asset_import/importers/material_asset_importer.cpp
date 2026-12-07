@@ -36,7 +36,7 @@ vulchovy::render::Material read_source(const std::filesystem::path& path) {
 vulcal::asset::MaterialAssetID MaterialAssetImporter::import(const std::filesystem::path& source_file,
                                                              const std::filesystem::path& project_directory,
                                                              const std::filesystem::path& library_directory) {
-    base::log::debug("MaterialAssetImporter: importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
+    base::log::debug("[asset][import][material] importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
                      library_directory.string());
     validate_source_file(source_file, project_directory, ".vmat", "material");
 
@@ -51,7 +51,7 @@ vulcal::asset::MaterialAssetID MaterialAssetImporter::import(const std::filesyst
     vulcal::asset::MaterialAsset::write(runtime_file, material);
     if (!has_metadata) write_metadata(meta, metadata);
 
-    base::log::info("MaterialAssetImporter: {} {} as asset {} -> {}", has_metadata ? "reimported" : "imported", source_file.string(),
+    base::log::info("[asset][import][material] {} {} as asset {} -> {}", has_metadata ? "reimported" : "imported", source_file.string(),
                     id.to_string(), runtime_file.string());
     return id;
 }

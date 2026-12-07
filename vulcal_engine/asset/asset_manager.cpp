@@ -32,11 +32,11 @@ std::shared_ptr<const T> load_cooked_asset(AssetCache<T, ID>& cache,
     try {
         auto data = std::make_shared<const T>(std::forward<Loader>(loader)());
         cache.store(id, data);
-        base::log::debug("AssetManager: loaded {} {} from {}", type, id.to_string(), directory.string());
+        base::log::debug("[asset][manager] loaded {} {} from {}", type, id.to_string(), directory.string());
         return data;
     } catch (const std::exception& error) {
         cache.mark_failed(id);
-        base::log::error("AssetManager: could not load {} {} from {}: {} (failure cached until invalidation)", type, id.to_string(),
+        base::log::error("[asset][manager] could not load {} {} from {}: {} (failure cached until invalidation)", type, id.to_string(),
                          directory.string(), error.what());
         return {};
     }
@@ -47,7 +47,7 @@ std::shared_ptr<const T> load_cooked_asset(AssetCache<T, ID>& cache,
 AssetManager::AssetManager(std::filesystem::path assets_lib_dir)
         : library_(std::move(assets_lib_dir)),
           default_material_(std::make_shared<const vulchovy::render::Material>()) {
-    if (library_.has_provider()) base::log::info("AssetManager: assets cooked library directory is {}", library_.directory().string());
+    if (library_.has_provider()) base::log::info("[asset][manager] assets cooked library directory is {}", library_.directory().string());
 }
 
 AssetManager::AssetManager(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib)
@@ -74,7 +74,7 @@ MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     const auto id = MeshAssetID::generate();
     auto data = std::make_shared<const vulchovy::render::MeshData>(std::move(mesh));
     meshes_.store(id, data);
-    base::log::debug("AssetManager: registered procedural mesh {} ({} vertices, {} indices)", id.to_string(), data->vertices_.size(),
+    base::log::debug("[asset][manager] registered procedural mesh {} ({} vertices, {} indices)", id.to_string(), data->vertices_.size(),
                      data->indices_.size());
     return id;
 }
@@ -82,7 +82,7 @@ MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
 MaterialAssetID AssetManager::add_material(vulchovy::render::Material material) {
     const auto id = MaterialAssetID::generate();
     materials_.store(id, std::make_shared<const vulchovy::render::Material>(std::move(material)));
-    base::log::debug("AssetManager: registered material {}", id.to_string());
+    base::log::debug("[asset][manager] registered material {}", id.to_string());
     return id;
 }
 
@@ -90,31 +90,31 @@ TextureAssetID AssetManager::add_texture(vulchovy::render::TextureData texture) 
     const auto id = TextureAssetID::generate();
     auto data     = std::make_shared<const vulchovy::render::TextureData>(std::move(texture));
     textures_.store(id, data);
-    base::log::debug("AssetManager: registered procedural texture {} ({}x{})", id.to_string(), data->width_, data->height_);
+    base::log::debug("[asset][manager] registered procedural texture {} ({}x{})", id.to_string(), data->width_, data->height_);
     return id;
 }
 
 void AssetManager::invalidate(MeshAssetID id) {
     if (meshes_.erase(id)) {
-        base::log::debug("AssetManager: invalidated mesh {}", id.to_string());
+        base::log::debug("[asset][manager] invalidated mesh {}", id.to_string());
     }
 }
 
 void AssetManager::invalidate(MaterialAssetID id) {
     if (materials_.erase(id)) {
-        base::log::debug("AssetManager: invalidated material {}", id.to_string());
+        base::log::debug("[asset][manager] invalidated material {}", id.to_string());
     }
 }
 
 void AssetManager::invalidate(TextureAssetID id) {
     if (textures_.erase(id)) {
-        base::log::debug("AssetManager: invalidated texture {}", id.to_string());
+        base::log::debug("[asset][manager] invalidated texture {}", id.to_string());
     }
 }
 
 void AssetManager::clear() {
     if (!meshes_.empty() || !materials_.empty() || !textures_.empty()) {
-        base::log::debug("AssetManager: clearing CPU cache ({} meshes, {} materials, {} textures, {} cached failures)", meshes_.size(),
+        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} cached failures)", meshes_.size(),
                          materials_.size(), textures_.size(),
                          meshes_.failure_count() + materials_.failure_count() + textures_.failure_count());
     }
@@ -129,14 +129,14 @@ void AssetManager::set_library(std::filesystem::path assets_lib_dir) {
     clear();
     library_ = std::move(library);
 
-    base::log::info("AssetManager: assets cooked library directory set to {}", directory);
+    base::log::info("[asset][manager] assets cooked library directory set to {}", directory);
 }
 
 void AssetManager::set_provider(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib) {
     clear();
     library_ = AssetLibrary{ std::move(provider), std::move(logical_dir_for_lib) };
 
-    base::log::info("AssetManager: assets cooked library directory set to {}",
+    base::log::info("[asset][manager] assets cooked library directory set to {}",
                     library_.directory().empty() ? "<resource provider>" : library_.directory().string());
 }
 

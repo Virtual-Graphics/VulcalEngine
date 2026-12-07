@@ -26,7 +26,7 @@ inline ImageData load_image(const std::filesystem::path& path, int desired_chann
     stbi_uc* data = stbi_load(path.string().c_str(), &width, &height, &channels, desired_channels);
     if (!data) {
         const char* reason = stbi_failure_reason();
-        base::log::error("failed to load image: {} ({})", path.string(), reason ? reason : "unknown");
+        base::log::error("[asset][image] failed to load image: {} ({})", path.string(), reason ? reason : "unknown");
         throw std::runtime_error("Image load failed: " + path.string());
     }
 
@@ -44,7 +44,7 @@ inline ImageData load_image(const std::filesystem::path& path, int desired_chann
 
     stbi_image_free(data);
 
-    base::log::info("loaded image: {} ({}x{}, {} channels)", path.string(), width, height, channels);
+    base::log::info("[asset][image] loaded image: {} ({}x{}, {} channels)", path.string(), width, height, channels);
     return image;
 }
 

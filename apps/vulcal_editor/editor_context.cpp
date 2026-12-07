@@ -64,7 +64,7 @@ void EditorContext::set_scene(std::unique_ptr<vulcal::scene::Scene> scene) {
 void EditorContext::new_scene() {
     require_edit_mode();
     set_scene(project_manager_.create_scene());
-    base::log::debug("EditorContext: created a new scene and cleared selection");
+    base::log::debug("[editor] created a new scene and cleared selection");
 }
 
 void EditorContext::open_scene(const std::filesystem::path& scene_file) {
@@ -77,7 +77,7 @@ EditorContext::SaveResult EditorContext::save_scene() {
     require_edit_mode();
     if (!project_manager_.has_scene()) throw std::logic_error("No scene is currently open");
     if (project_manager_.current_scene_file().empty()) {
-        base::log::debug("EditorContext: scene has no file path; Save As is required");
+        base::log::debug("[editor] scene has no file path; Save As is required");
         return SaveResult::NeedsPath;
     }
     project_manager_.save_scene();
@@ -142,10 +142,10 @@ void EditorContext::select(vulcal::scene::Entity entity) {
     const auto selection = entity ? entity : vulcal::scene::Entity{};
     if (selection != selected_) {
         if (selection) {
-            base::log::trace("EditorContext: selected entity '{}' ({})", selection.get_component<vulcal::scene::TagComponent>().name_,
+            base::log::trace("[editor] selected entity '{}' ({})", selection.get_component<vulcal::scene::TagComponent>().name_,
                              selection.get_component<vulcal::scene::IDComponent>().id_.to_string());
         } else {
-            base::log::trace("EditorContext: cleared selection");
+            base::log::trace("[editor] cleared selection");
         }
     }
     selected_ = selection;
