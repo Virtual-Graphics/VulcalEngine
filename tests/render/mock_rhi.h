@@ -152,6 +152,7 @@ public:
     void bind_sampled_image(std::uint32_t, const rhi::ImageView&, const rhi::Sampler&) override {}
     void bind_vertex_buffer(std::uint32_t, std::shared_ptr<rhi::Buffer>, std::size_t) override {}
     void bind_index_buffer(std::shared_ptr<rhi::Buffer>, rhi::IndexType, std::size_t) override {}
+    void draw(std::uint32_t, std::uint32_t = 0) override {}
     void draw_indexed(std::uint32_t, std::uint32_t, std::int32_t) override {}
 
     void reset_log() { commands.clear(); }

@@ -1,6 +1,7 @@
 #include "script/lua/lua_bindings.h"
 
 #include "script/lua/lua_components.h"
+#include "script/lua/lua_debug.h"
 #include "script/lua/lua_entity.h"
 #include "script/lua/lua_input.h"
 #include "script/lua/lua_log.h"
@@ -198,6 +199,7 @@ void bind_all(LuaBindingContext& context) {
 
     bind_input(lua);
     bind_log(lua);
+    bind_debug(lua);
 }
 // clang-format on
 } // namespace vulcal::script::lua
