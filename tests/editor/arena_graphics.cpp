@@ -3,7 +3,8 @@
 #include "base/window.h"
 #include "scene/scene_serializer.h"
 #include "engine/gl_context.h"
-#include "rhi/render_target.h"
+#include "rhi/opengl/device.h"
+#include "rhi/opengl/image_view.h"
 #include "render/renderer.h"
 #include "scene/components.h"
 #include "scene/scene.h"
@@ -18,6 +19,7 @@
 #include <glad/glad.h>
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -32,7 +34,10 @@ protected:
         graphics_      = std::make_unique<engine::GLContext>(window_->handle());
         renderer_      = std::make_unique<vulchovy::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-        target_        = graphics_->device().create_render_target({ .width = 960, .height = 720 });
+        using namespace vulchovy::rhi;
+        target_.emplace(graphics_->device(), vulchovy::render::RenderTarget::Spec{
+            .width = 960, .height = 720, .depth_format = ImageFormat::D32Float,
+        });
         const auto project = std::filesystem::path{ VULCAL_TEST_SOURCE_DIR } / "projects" / "arena";
         scene_             = vulcal::scene::SceneSerializer::deserialize(project / "assets" / "scenes" / "arena.vscene");
         ASSERT_TRUE(scene_);
@@ -89,10 +94,18 @@ protected:
 
     void render(const char* name) {
         vulcal::scene::SceneExtractor extractor{ *gpu_resources_ };
-        renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), target_.get());
-        target_->bind();
+        const auto& output = target_->attachments();
+        renderer_->begin_frame();
+        try {
+            renderer_->render(extractor.extract(*scene_, 4.0f / 3.0f), output);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
         std::vector<unsigned char> pixels(960 * 720 * 4);
-        glReadPixels(0, 0, 960, 720, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*output.color).native_texture();
+        glGetTextureImage(texture, 0, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(pixels.size()), pixels.data());
         EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
         // A life block outside the field proves the HUD is rendered and not clipped.
         const int x      = static_cast<int>((-15.2f + 26.0f * (4.0f / 3.0f) / 2.0f) / (26.0f * (4.0f / 3.0f)) * 960);
@@ -100,7 +113,7 @@ protected:
         const auto pixel = static_cast<std::size_t>((y * 960 + x) * 4);
         EXPECT_GT(pixels[pixel + 1], pixels[pixel]);
         EXPECT_GT(pixels[pixel + 2], pixels[pixel]);
-        graphics_->device().bind_default_framebuffer(window_->width(), window_->height());
+        static_cast<vulchovy::rhi::gl::Device&>(graphics_->device()).bind_default_framebuffer(window_->width(), window_->height());
         if (const auto* directory = std::getenv("VULCAL_ARENA_CAPTURE_DIR")) {
             std::filesystem::create_directories(directory);
             std::ofstream output(std::filesystem::path{ directory } / (std::string{ name } + ".ppm"), std::ios::binary);
@@ -119,7 +132,7 @@ protected:
     std::unique_ptr<engine::GLContext> graphics_;
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
-    std::unique_ptr<vulchovy::rhi::RenderTarget> target_;
+    std::optional<vulchovy::render::RenderTarget> target_;
     std::unique_ptr<vulcal::scene::Scene> scene_;
     vulcal::script::ScriptRuntime runtime_;
 };

@@ -30,6 +30,7 @@ public:
 
     base::Window& get_window() { return *graphics_.window; }
     vulchovy::rhi::Device& get_graphics_device() { return graphics_.context->device(); }
+    vulchovy::rhi::GraphicsAPI get_graphics_api() const { return info_.graphics_api; }
     LayerStack& get_layer_stack() { return layer_stack_; }
 
     void push_layer(std::unique_ptr<Layer> layer);

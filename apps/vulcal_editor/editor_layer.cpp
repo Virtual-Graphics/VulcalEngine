@@ -12,6 +12,7 @@
 #include "vulcal_editor/editor_actions.h"
 #include "engine/application.h"
 #include "render/renderer.h"
+#include "rhi/opengl/device.h"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -52,7 +53,8 @@ void EditorLayer::stop() {
 
 void EditorLayer::on_attach() {
     base_window_title_ = application().get_window().title();
-    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device());
+    imgui_   = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
+                                                        application().get_graphics_api());
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";
@@ -193,7 +195,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     draw_workspace();
     hierarchy_.draw(context_, hierarchy_open_);
     inspector_.draw(context_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device());
+    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer());
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!context_.playing()) {
@@ -219,17 +221,24 @@ void EditorLayer::update_window_title() {
 void EditorLayer::on_render() {
     VULCAL_PROFILE_SCOPE();
     if (viewport_.visible()) {
-        auto& target = viewport_.target();
         vulcal::scene::SceneExtractor::Options options;
         options.aspect_ = viewport_.aspect();
         if (!context_.uses_primary_camera()) {
             options.camera_override_ = viewport_.camera_data();
         }
-        renderer_->render(extractor_->extract(context_.scene(), options), &target);
+        renderer_->begin_frame();
+        try {
+            renderer_->render(extractor_->extract(context_.scene(), options), viewport_.attachments());
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
     }
     const auto& window = application().get_window();
-    application().get_graphics_device().bind_default_framebuffer(window.width(), window.height());
-    application().get_graphics_device().clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
+    auto& gl_device = static_cast<vulchovy::rhi::gl::Device&>(application().get_graphics_device());
+    gl_device.bind_default_framebuffer(window.width(), window.height());
+    gl_device.clear_default_framebuffer(glm::vec4{ 0.08f, 0.08f, 0.08f, 1.0f });
     imgui_->render();
 }
 

@@ -6,6 +6,8 @@
 
 struct SDL_Window;
 
+namespace vulchovy::rhi::gl { class Device; }
+
 namespace engine {
 
 class GLContext final : public GraphicsContext {
@@ -17,7 +19,7 @@ public:
     GLContext(const GLContext&) = delete;
     GLContext& operator=(const GLContext&) = delete;
 
-    vulchovy::rhi::Device& device() const override { return *device_; }
+    vulchovy::rhi::Device& device() const override;
     bool begin_frame(uint32_t width, uint32_t height) override;
     void end_frame() override;
     void swap_buffers() const;
@@ -25,7 +27,7 @@ public:
 private:
     SDL_Window* window_;
     void* context_ = nullptr;
-    std::unique_ptr<vulchovy::rhi::Device> device_;
+    std::unique_ptr<vulchovy::rhi::gl::Device> device_;
 };
 
 } // namespace engine

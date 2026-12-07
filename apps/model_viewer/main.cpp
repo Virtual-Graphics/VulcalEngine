@@ -115,7 +115,8 @@ public:
         camera.perspective_near_      = 0.1f;
         camera.perspective_far_       = 100.0f;
 
-        imgui_ = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device());
+        imgui_ = std::make_unique<apps::ImGuiIntegration>(application().get_window(), application().get_graphics_device(),
+                                                          application().get_graphics_api());
         base::log::info("ModelViewer: ready to render {} ({} vertices, {} triangles)", model_path_.string(), vertex_count_,
                         triangle_count_);
     }
@@ -145,9 +146,18 @@ public:
 
     void on_render() override {
         const auto& window = application().get_window();
+        if (window.width() == 0 || window.height() == 0) return;
+
         vulcal::scene::SceneExtractor::Options options;
         options.aspect_ = static_cast<float>(window.width()) / static_cast<float>(window.height());
-        renderer_->render(extractor_->extract(*scene_, options));
+        renderer_->begin_frame();
+        try {
+            renderer_->render(extractor_->extract(*scene_, options), window.width(), window.height());
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
         imgui_->render();
     }
 

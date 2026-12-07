@@ -1,0 +1,377 @@
+#include "engine/gl_context.h"
+#include "render/renderer.h"
+#include "rhi/device.h"
+#include "rhi/opengl/image_view.h"
+
+#include <SDL3/SDL.h>
+#include <array>
+#include <cstdint>
+#include <glad/glad.h>
+#include <glm/gtc/matrix_transform.hpp>
+#include <gtest/gtest.h>
+#include <memory>
+#include <optional>
+#include <span>
+#include <stdexcept>
+
+namespace {
+namespace render = vulchovy::render;
+using namespace vulchovy::rhi;
+using Pixel = std::array<std::uint8_t, 4>;
+
+class RHIRenderingTest : public testing::Test {
+protected:
+    void SetUp() override {
+        engine::GLContext::prepare_attributes();
+        window_ = SDL_CreateWindow("RHI rendering test", 128, 128, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
+        ASSERT_NE(window_, nullptr) << SDL_GetError();
+        context_  = std::make_unique<engine::GLContext>(window_);
+        renderer_ = std::make_unique<render::Renderer>(context_->device());
+        target_.emplace(context_->device(), render::RenderTarget::Spec{ .width = 128, .height = 128 });
+        ASSERT_EQ(glGetError(), GL_NO_ERROR);
+    }
+
+    void TearDown() override {
+        if (context_) EXPECT_EQ(glGetError(), GL_NO_ERROR);
+        target_.reset();
+        renderer_.reset();
+        context_.reset();
+        if (window_) SDL_DestroyWindow(window_);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    }
+
+    Pixel pixel(int x, int y) const {
+        Pixel value{};
+        const GLuint texture = gl::require_opengl_image_view(*target_->attachments().color).native_texture();
+        glGetTextureSubImage(texture, 0, x, y, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, value.data());
+        return value;
+    }
+
+    // 每次调用都是一个完整的宿主帧，测试可以紧接着读回像素。
+    template<class... Args>
+    void render_frame(const Args&... args) {
+        renderer_->begin_frame();
+        try {
+            renderer_->render(args...);
+        } catch (...) {
+            renderer_->abort_frame();
+            throw;
+        }
+        renderer_->end_frame();
+    }
+
+    static render::MeshData quad() {
+        render::MeshData mesh;
+        mesh.vertices_ = {
+            { { -1, -1, 0 }, { 0, 0, 1 } }, { { 1, -1, 0 }, { 0, 0, 1 } },
+            { { 1, 1, 0 }, { 0, 0, 1 } }, { { -1, 1, 0 }, { 0, 0, 1 } },
+        };
+        mesh.indices_ = { 0, 1, 2, 2, 3, 0 };
+        return mesh;
+    }
+
+    SDL_Window* window_ = nullptr;
+    std::unique_ptr<engine::GLContext> context_;
+    std::unique_ptr<render::Renderer> renderer_;
+    std::optional<render::RenderTarget> target_;
+};
+
+TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
+    int width = 0;
+    int height = 0;
+    ASSERT_TRUE(SDL_GetWindowSizeInPixels(window_, &width, &height));
+    ASSERT_GT(width, 8);
+    ASSERT_GT(height, 8);
+
+    render::RenderData data;
+    data.environment_.ambient_color_ = { 1, 1, 1 };
+    data.environment_.clear_color_ = { 0, 0, 1, 1 };
+    data.meshes_.push_back({
+        .mesh_ = renderer_->create_mesh(quad()),
+        .material_ = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } }),
+        .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.5f, 0.5f, 1.0f }),
+    });
+
+    glViewport(0, 0, 1, 1);
+    render_frame(data, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
+
+    Pixel value{};
+    glReadPixels(width / 2, height / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, value.data());
+    EXPECT_EQ(value, (Pixel{ 255, 0, 0, 255 }));
+    glReadPixels(2, 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, value.data());
+    EXPECT_EQ(value, (Pixel{ 0, 0, 255, 255 }));
+}
+
+TEST_F(RHIRenderingTest, IndexedDrawUsesBufferOffsetsAndRetainsRecordedBuffers) {
+    auto& device = context_->device();
+    const glm::vec2 positions[]{
+        { -0.75f, -0.75f }, { -0.75f, -0.75f },
+        { -0.75f, -0.75f }, { 0.75f, -0.75f }, { 0.0f, 0.75f },
+    };
+    const std::uint16_t indices[]{ 0, 0, 0, 0, 1, 2 };
+    auto vertices = device.create_buffer({ .size_bytes = sizeof(positions), .usage = BufferUsage::Vertex });
+    auto elements = device.create_buffer({ .size_bytes = sizeof(indices), .usage = BufferUsage::Index });
+    device.upload_buffer(*vertices, std::as_bytes(std::span{ positions }));
+    EXPECT_THROW(device.upload_buffer(*elements, std::as_bytes(std::span{ indices }), 1), std::invalid_argument);
+    device.upload_buffer(*elements, std::as_bytes(std::span{ indices }));
+    const std::weak_ptr<Buffer> vertex_lifetime = vertices;
+    const std::weak_ptr<Buffer> index_lifetime = elements;
+
+    auto pipeline = device.create_graphics_pipeline({
+        .vertex_shader = { R"(#version 460 core
+            layout(location = 0) in vec2 position;
+            void main() { gl_Position = vec4(position, 0.0, 1.0); }
+        )" },
+        .fragment_shader = { R"(#version 460 core
+            layout(location = 0) out vec4 color;
+            void main() { color = vec4(1.0, 0.0, 0.0, 1.0); }
+        )" },
+        .vertex_layout = {
+            .bindings = { { 1, sizeof(glm::vec2) } },
+            .attributes = { { 0, 1, VertexFormat::Float32x2, 0 } },
+        },
+        .debug_name = "offset draw test",
+    });
+
+    auto commands = device.create_command_buffer();
+    const auto& output = target_->attachments();
+    commands->begin();
+    commands->begin_rendering({
+        .width = output.width,
+        .height = output.height,
+        .colors = { RenderingAttachment<ColorAttachmentOps>{ output.color, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } } } },
+    });
+    commands->bind_pipeline(*pipeline);
+    EXPECT_THROW(commands->bind_vertex_buffer(1, elements), std::invalid_argument);
+    EXPECT_THROW(commands->bind_index_buffer(elements, IndexType::Uint16, 1), std::invalid_argument);
+    commands->bind_vertex_buffer(1, std::move(vertices), sizeof(glm::vec2));
+    commands->bind_index_buffer(std::move(elements), IndexType::Uint16, sizeof(std::uint16_t));
+    EXPECT_THROW(commands->draw_indexed(3, 3), std::invalid_argument);
+    commands->draw_indexed(3, 2, 1);
+    commands->end_rendering();
+    commands->end();
+    EXPECT_FALSE(vertex_lifetime.expired());
+    EXPECT_FALSE(index_lifetime.expired());
+
+    device.submit(*commands);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
+    EXPECT_EQ(pixel(2, 2), (Pixel{ 0, 0, 255, 255 }));
+    EXPECT_TRUE(vertex_lifetime.expired());
+    EXPECT_TRUE(index_lifetime.expired());
+}
+
+TEST_F(RHIRenderingTest, RenderTargetKeepsItsOutputAfterRejectedResize) {
+    const auto original = target_->attachments();
+    EXPECT_EQ(target_->sampled_color_view(), nullptr);
+    EXPECT_THROW(target_->resize(0, original.height), std::invalid_argument);
+    EXPECT_THROW(target_->resize(original.width, context_->device().limits().max_render_target_height + 1),
+                 std::invalid_argument);
+    const auto& current = target_->attachments();
+    EXPECT_EQ(current.width, original.width);
+    EXPECT_EQ(current.height, original.height);
+    EXPECT_EQ(current.color, original.color);
+    EXPECT_EQ(current.depth, original.depth);
+
+    render::RenderData data;
+    data.environment_.clear_color_ = { 0, 1, 0, 1 };
+    render_frame(data, current);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+}
+
+TEST_F(RHIRenderingTest, PackedDepthTargetExposesAttachmentAndSampledViews) {
+    render::RenderTarget target(context_->device(), { .width = 4, .height = 2, .color_format = std::nullopt, .sample_depth = true });
+    const auto initial = target.sampled_depth_view();
+    const auto& attachments = target.attachments();
+    ASSERT_NE(initial, nullptr);
+    ASSERT_NE(attachments.depth, nullptr);
+    EXPECT_EQ(attachments.color, nullptr);
+    EXPECT_EQ(initial->desc().kind, ImageViewUsage::Sampled);
+    EXPECT_EQ(initial->desc().aspect, ImageAspect::Depth);
+    EXPECT_EQ(attachments.depth->desc().aspect, ImageAspect::DepthStencil);
+    EXPECT_EQ(&initial->image(), &attachments.depth->image());
+
+    target.resize(8, 4);
+    const auto resized = target.sampled_depth_view();
+    ASSERT_NE(resized, nullptr);
+    EXPECT_EQ(&resized->image(), &target.attachments().depth->image());
+    EXPECT_NE(&resized->image(), &initial->image());
+    EXPECT_EQ(initial->image().desc().extent.width, 4u);
+}
+
+TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
+    render::TextureData image;
+    image.width_  = 2;
+    image.height_ = 2;
+    image.pixels_ = {
+        255, 0, 0, 255, 0, 255, 0, 255,
+        0, 0, 255, 255, 255, 255, 0, 255,
+    };
+    const auto texture = renderer_->create_texture(image);
+    render::RenderData data;
+    // Identity view/projection gives fixed orthographic clip coordinates.
+    data.environment_.clear_color_ = { 0, 0, 0, 1 };
+    render::SpriteItem uploaded;
+    uploaded.world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, 0 })
+                                * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
+    uploaded.texture_ = texture;
+    auto fallback = uploaded;
+    fallback.world_transform_ = glm::translate(glm::mat4{ 1 }, { 0.5f, 0, 0 })
+                                * glm::scale(glm::mat4{ 1 }, { 1, 2, 1 });
+    fallback.texture_ = {};
+    data.sprites_ = { uploaded, fallback };
+    render_frame(data, target_->attachments());
+    // These locations are inside the clamped constant region of each texel,
+    // so linear filtering produces the exact uploaded color without a tolerance.
+    EXPECT_EQ(pixel(8, 16), (Pixel{ 255, 0, 0, 255 }));
+    EXPECT_EQ(pixel(55, 16), (Pixel{ 0, 255, 0, 255 }));
+    EXPECT_EQ(pixel(8, 111), (Pixel{ 0, 0, 255, 255 }));
+    EXPECT_EQ(pixel(55, 111), (Pixel{ 255, 255, 0, 255 }));
+    EXPECT_EQ(pixel(96, 64), (Pixel{ 255, 255, 255, 255 }));
+}
+
+TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiverAfterMapResize) {
+    const auto mesh = renderer_->create_mesh(quad());
+    const auto material = renderer_->create_material({ .diffuse_ = { 1, 1, 1 }, .specular_ = { 0, 0, 0 } });
+    render::RenderData data;
+    data.camera_.position_   = { 0, 0, 4 };
+    data.camera_.view_       = glm::lookAt(data.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
+    data.camera_.projection_ = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 10.0f);
+    data.environment_.ambient_color_ = { 0.125f, 0.125f, 0.125f };
+    data.environment_.clear_color_ = { 1, 0, 1, 1 };
+    data.directional_light_ = render::DirectionalLight{};
+    auto& light = *data.directional_light_;
+    light.direction_           = { 1, 0, -1 };
+    light.intensity_           = 0.5f;
+    light.shadow_.enabled_     = false;
+    light.shadow_.extent_      = 2;
+    light.shadow_.near_        = 0.1f;
+    light.shadow_.far_         = 10;
+    light.shadow_.normal_bias_ = 0;
+    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material });
+    data.meshes_.push_back({ .mesh_            = mesh,
+                           .material_        = material,
+                           .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, 0.5f })
+                                               * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
+    // The camera sees the occluder at x=0. Light rays cast its shadow at x=0.5.
+    // Both sampled points lie on the receiver and away from every polygon edge.
+    render_frame(data, target_->attachments());
+    const auto unshadowed = pixel(96, 64);
+    EXPECT_EQ(pixel(24, 64), unshadowed);
+    ASSERT_GT(unshadowed[0], 32);
+    const Pixel ambient_only{ 32, 32, 32, 255 }; // round(0.125 * 255)
+    for (const auto size: { 128u, 256u }) {
+        SCOPED_TRACE(size);
+        light.shadow_.enabled_  = true;
+        light.shadow_.map_size_ = size;
+        render_frame(data, target_->attachments());
+        EXPECT_EQ(pixel(96, 64), ambient_only);
+        EXPECT_EQ(pixel(24, 64), unshadowed);
+    }
+    light.shadow_.enabled_ = false;
+    render_frame(data, target_->attachments());
+    EXPECT_EQ(pixel(96, 64), unshadowed);
+    EXPECT_EQ(pixel(24, 64), unshadowed);
+}
+
+TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
+    const auto mesh = renderer_->create_mesh(quad());
+    const auto material = renderer_->create_material({ .diffuse_ = { 1, 0, 0 } });
+    render::RenderData data;
+    data.environment_.ambient_color_ = { 1, 1, 1 };
+    data.environment_.clear_color_ = { 0, 0, 1, 1 };
+    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material,
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, -0.5f }) *
+                            glm::scale(glm::mat4{ 1 }, { 0.5f, 1, 1 }) });
+    render::SpriteItem sprite;
+    sprite.color_ = { 0, 1, 0, 0.5f };
+    data.sprites_.push_back(sprite);
+
+    render_frame(data, target_->attachments());
+    EXPECT_EQ(pixel(48, 64), (Pixel{ 255, 0, 0, 255 }));
+    const auto blended = pixel(80, 64);
+    EXPECT_EQ(blended[0], 0);
+    EXPECT_NEAR(blended[1], 128, 1);
+    EXPECT_NEAR(blended[2], 128, 1);
+
+    // The previous Sprite pass disabled depth writes. The next clear must still reset depth.
+    data.meshes_.clear();
+    render_frame(data, target_->attachments());
+    EXPECT_EQ(pixel(48, 64), pixel(80, 64));
+}
+
+TEST_F(RHIRenderingTest, RenderingRequiresAnActiveFrame) {
+    render::RenderData data;
+    EXPECT_THROW(renderer_->render(data, target_->attachments()), std::logic_error);
+    EXPECT_THROW(renderer_->end_frame(), std::logic_error);
+
+    // 一帧内可以渲染多次；同一帧不能重复 begin。
+    renderer_->begin_frame();
+    EXPECT_THROW(renderer_->begin_frame(), std::logic_error);
+    data.environment_.clear_color_ = { 1, 0, 0, 1 };
+    renderer_->render(data, target_->attachments());
+    data.environment_.clear_color_ = { 0, 0, 1, 1 };
+    renderer_->render(data, target_->attachments());
+    renderer_->end_frame();
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 0, 255, 255 }));
+}
+
+TEST_F(RHIRenderingTest, ExecuteGraphSupportsScenePassesHooksAndMRTOnOpenGL) {
+    // 1. Verify RenderHooks::after_scene can inject a pass on top of MainTargetData.
+    {
+        render::RenderData data;
+        data.environment_.clear_color_ = { 1, 0, 0, 1 };
+
+        render::RenderHooks hooks;
+        bool hook_executed = false;
+        hooks.after_scene = [&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+            const auto& main = bb.get<render::MainTargetData>();
+            struct Empty {};
+            fg.add_graphics_pass<Empty>("ClearGreenHook",
+                [&](render::fg::GraphicsBuilder& b, Empty&) {
+                    b.write_color(0, main.color, { .load = LoadOp::Clear, .clear = { 0, 1, 0, 1 } });
+                    b.read_depth(main.depth);
+                },
+                [&](const Empty&, const render::fg::Resources&, render::RenderContext&) { hook_executed = true; });
+        };
+
+        renderer_->begin_frame();
+        renderer_->render(data, target_->attachments(), hooks);
+        renderer_->end_frame();
+
+        EXPECT_TRUE(hook_executed);
+        EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+    }
+
+    // 2. Verify Renderer::execute_graph() with 2-slot MRT on OpenGL backend.
+    {
+        auto& device = context_->device();
+        auto rt0 = device.create_image({ .extent = { 32, 32, 1 }, .usage = ImageUsage::ColorAttachment | ImageUsage::Sampled });
+        auto rt1 = device.create_image({ .extent = { 32, 32, 1 }, .usage = ImageUsage::ColorAttachment | ImageUsage::Sampled });
+        auto rt0_view = device.create_default_image_view(rt0, ImageViewUsage::Sampled);
+        auto rt1_view = device.create_default_image_view(rt1, ImageViewUsage::Sampled);
+
+        renderer_->begin_frame();
+        renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard&) {
+            const auto h0 = fg.import_image("MRT0", rt0, ResourceUsage::Undefined, ResourceUsage::FragmentShaderRead);
+            const auto h1 = fg.import_image("MRT1", rt1, ResourceUsage::Undefined, ResourceUsage::FragmentShaderRead);
+            struct Empty {};
+            fg.add_graphics_pass<Empty>("MRTPass",
+                [&](render::fg::GraphicsBuilder& b, Empty&) {
+                    b.write_color(0, h0, { .load = LoadOp::Clear, .clear = { 1, 0, 0, 1 } });
+                    b.write_color(1, h1, { .load = LoadOp::Clear, .clear = { 0, 0, 1, 1 } });
+                },
+                [](const Empty&, const render::fg::Resources&, render::RenderContext&) {});
+        });
+        renderer_->end_frame();
+
+        Pixel p0{};
+        Pixel p1{};
+        glGetTextureSubImage(gl::require_opengl_image_view(*rt0_view).native_texture(),
+                             0, 16, 16, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, p0.data());
+        glGetTextureSubImage(gl::require_opengl_image_view(*rt1_view).native_texture(),
+                             0, 16, 16, 0, 1, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, 4, p1.data());
+        EXPECT_EQ(p0, (Pixel{ 255, 0, 0, 255 }));
+        EXPECT_EQ(p1, (Pixel{ 0, 0, 255, 255 }));
+    }
+}
+} // namespace
