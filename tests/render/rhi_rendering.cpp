@@ -620,4 +620,37 @@ TEST_F(RHIRenderingTest, SkyboxPassDrawsProceduralAndEquirectangularSky) {
 
     EXPECT_EQ(pixel(attachments.width / 2, attachments.height / 2), (Pixel{ 0, 255, 0, 255 }));
 }
+
+TEST_F(RHIRenderingTest, HDRBloomAndToneMappingSpreadsBrightGlowAndCompressesRange) {
+    render::RenderData scene;
+    scene.environment_.clear_color_     = { 0.0f, 0.0f, 0.0f, 1.0f };
+    scene.environment_.hdr_enabled_     = true;
+    scene.environment_.bloom_enabled_   = true;
+    scene.environment_.bloom_threshold_ = 1.0f;
+    scene.environment_.bloom_intensity_ = 0.25f;
+    scene.environment_.exposure_        = 1.0f;
+    scene.camera_.view_                 = glm::mat4(1.0f);
+    scene.camera_.projection_           = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f);
+    scene.camera_.position_             = { 0.0f, 0.0f, 0.0f };
+    // Small bright HDR sprite at center (width 0.3 in NDC -> ~19px wide on 128x128).
+    scene.sprites_.push_back({
+        .color_           = { 2.5f, 2.5f, 2.5f, 1.0f },
+        .world_transform_ = glm::scale(glm::mat4(1.0f), { 0.3f, 0.3f, 1.0f }),
+    });
+
+    const auto& attachments = target_->attachments();
+    renderer_->begin_frame();
+    renderer_->execute_graph([&](render::fg::FrameGraph& fg, render::fg::Blackboard& bb) {
+        bb.add<render::MainTargetData>(render::import_render_attachments(fg, "HDRTarget", attachments));
+        renderer_->add_scene_passes(fg, bb, scene);
+    });
+    renderer_->end_frame();
+
+    const auto center = pixel(attachments.width / 2, attachments.height / 2);
+    const auto halo   = pixel(attachments.width / 2 + 24, attachments.height / 2);
+    const auto corner = pixel(2, 2);
+    EXPECT_GT(center[0], 220u);
+    EXPECT_GT(halo[0], corner[0]);
+    EXPECT_LT(halo[0], center[0]);
+}
 } // namespace

@@ -205,6 +205,15 @@ bool draw_environment(vulcal::scene::EnvironmentComponent& environment, bool can
             changed = true;
         }
     }
+    changed |= ImGui::Checkbox("HDR / Tone Mapping", &environment.hdr_enabled_);
+    ImGui::BeginDisabled(!environment.hdr_enabled_);
+    changed |= bounded_drag("Exposure", environment.exposure_, 0.05f, 10.0f, 0.02f);
+    changed |= ImGui::Checkbox("Bloom", &environment.bloom_enabled_);
+    ImGui::BeginDisabled(!environment.bloom_enabled_);
+    changed |= bounded_drag("Bloom Threshold", environment.bloom_threshold_, 0.0f, 10.0f, 0.05f);
+    changed |= bounded_drag("Bloom Intensity", environment.bloom_intensity_, 0.0f, 2.0f, 0.01f);
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
     return changed;
 }
 

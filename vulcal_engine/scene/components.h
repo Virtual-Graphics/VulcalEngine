@@ -87,7 +87,12 @@ struct EnvironmentComponent {
     glm::vec3 ambient_color_{ 0.1f };
     glm::vec4 clear_color_{ 0.1f, 0.1f, 0.1f, 1.0f };
     asset::TextureAssetID skybox_texture_;
-    bool skybox_enabled_ = true;
+    bool skybox_enabled_   = true;
+    bool hdr_enabled_      = true;
+    bool bloom_enabled_    = true;
+    float bloom_threshold_ = 1.0f;
+    float bloom_intensity_ = 0.35f;
+    float exposure_        = 1.0f;
     bool operator==(const EnvironmentComponent&) const = default;
 };
 
