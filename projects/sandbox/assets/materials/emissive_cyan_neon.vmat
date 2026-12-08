@@ -1,0 +1,6 @@
+format_version: 1
+albedo: [0.1, 0.85, 0.95]
+metallic: 0.0
+roughness: 0.3
+ao: 1.0
+emissive: [0.3, 4.5, 6.0]

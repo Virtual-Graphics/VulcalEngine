@@ -24,7 +24,8 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
     }
     validate_source_file(source_file, project_directory, extension, "texture");
 
-    const auto image = load_image(source_file, 4);
+    const bool is_hdr = (extension == ".hdr");
+    const auto image  = is_hdr ? load_hdr_image(source_file, 4) : load_image(source_file, 4);
     if (image.width == 0 || image.height == 0 || image.pixels.empty()) {
         throw std::runtime_error("Texture source contains no image data");
     }
@@ -32,7 +33,7 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
     vulchovy::render::TextureData texture;
     texture.width_          = image.width;
     texture.height_         = image.height;
-    texture.format_         = vulchovy::render::TextureFormat::RGBA8;
+    texture.format_         = is_hdr ? vulchovy::render::TextureFormat::RGBA32Float : vulchovy::render::TextureFormat::RGBA8;
     texture.pixels_         = image.pixels;
 
     const auto meta         = metadata_path(source_file);

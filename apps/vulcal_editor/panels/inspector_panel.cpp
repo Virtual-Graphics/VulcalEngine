@@ -204,6 +204,7 @@ bool draw_environment(vulcal::scene::EnvironmentComponent& environment, bool can
     changed |= ImGui::ColorEdit3("Ambient", &environment.ambient_color_.x);
     changed |= ImGui::ColorEdit3("Background", &environment.clear_color_.x);
     changed |= ImGui::Checkbox("Skybox", &environment.skybox_enabled_);
+    changed |= bounded_drag("IBL Intensity", environment.ibl_intensity_, 0.0f, 10.0f, 0.02f);
     const auto skybox_id = environment.skybox_texture_.to_string();
     ImGui::Text("Texture Asset: %s", environment.skybox_texture_.is_nil() ? "None" : skybox_id.c_str());
     ImGui::SameLine();

@@ -122,6 +122,7 @@ void fields(YAML::Node n, EnvironmentComponent& c, bool load) {
         if (n["bloom_threshold"]) c.bloom_threshold_ = n["bloom_threshold"].as<float>();
         if (n["bloom_intensity"]) c.bloom_intensity_ = n["bloom_intensity"].as<float>();
         if (n["exposure"]) c.exposure_               = n["exposure"].as<float>();
+        if (n["ibl_intensity"]) c.ibl_intensity_     = n["ibl_intensity"].as<float>();
     } else {
         n["skybox_texture"]  = c.skybox_texture_.value();
         n["skybox_enabled"]  = c.skybox_enabled_;
@@ -130,6 +131,7 @@ void fields(YAML::Node n, EnvironmentComponent& c, bool load) {
         n["bloom_threshold"] = c.bloom_threshold_;
         n["bloom_intensity"] = c.bloom_intensity_;
         n["exposure"]        = c.exposure_;
+        n["ibl_intensity"]   = c.ibl_intensity_;
     }
 }
 

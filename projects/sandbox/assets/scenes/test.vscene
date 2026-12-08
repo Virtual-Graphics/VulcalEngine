@@ -1,38 +1,98 @@
 format_version: 1
 entities:
-  - id: 4703588741493806554
+  - id: 1805879382685457205
     name: Entity
     transform:
-      translation: [0.649999976, 0.300000012, 0]
+      translation: [0, 0.122380644, 0.550411701]
       rotation: [0, 0, 0]
       scale: [1, 1, 1]
-    sprite_renderer:
-      texture_asset_id: 2644633865450366458
-      color: [1, 1, 1, 1]
-      uv_rect: [0, 0, 1, 1]
-      pivot: [0, 0.5]
-      flip_x: false
-      flip_y: false
-      sorting_order: 0
-      visible: true
-  - id: 7066125730918130968
-    name: Sun
-    transform:
-      translation: [0, 0, 0]
-      rotation: [-0.615479648, 0.04363323, 2.10734239e-08]
-      scale: [1, 1, 1]
     light:
-      type: directional
-      color: [1, 1, 1]
-      intensity: 0.99000001
+      type: point
+      color: [0.141592503, 0, 1]
+      intensity: 1
+      range: 10
       shadow_enabled: true
       shadow_map_size: 2048
-      shadow_center: [0, -0.5, 0]
-      shadow_extent: 8
+      shadow_center: [0, 0, 0]
+      shadow_extent: 10
       shadow_near: 0.100000001
-      shadow_far: 40
+      shadow_far: 50
       shadow_depth_bias: 0.00150000001
       shadow_normal_bias: 0.0199999996
+  - id: 3631337532669905920
+    name: Entity
+    transform:
+      translation: [-1.09733582, 0.691697478, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    light:
+      type: point
+      color: [1, 0, 0]
+      intensity: 1
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_center: [0, 0, 0]
+      shadow_extent: 10
+      shadow_near: 0.100000001
+      shadow_far: 50
+      shadow_depth_bias: 0.00150000001
+      shadow_normal_bias: 0.0199999996
+  - id: 5910790621811651864
+    name: Entity
+    transform:
+      translation: [0.42216152, 0.162470818, 0.63306576]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    light:
+      type: point
+      color: [0, 1, 0.203539848]
+      intensity: 1
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_center: [0, 0, 0]
+      shadow_extent: 10
+      shadow_near: 0.100000001
+      shadow_far: 50
+      shadow_depth_bias: 0.00150000001
+      shadow_normal_bias: 0.0199999996
+  - id: 1838377709232359917
+    name: Entity
+    transform:
+      translation: [0.0500000007, 0.449999988, 0.300000012]
+      rotation: [0, 0.0261799395, 0]
+      scale: [1, 1, 1]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000016
+      visible: true
+  - id: 8912122927174721280
+    name: Entity
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [4, 4, 4]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 0
+      visible: true
+  - id: 3950411888081444643
+    name: Environment
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+    environment:
+      ambient_color: [0.150000006, 0.150000006, 0.150000006]
+      clear_color: [0.187716275, 0.308823526, 0.248269856, 1]
+      skybox_texture: 0
+      skybox_enabled: true
+      hdr_enabled: true
+      bloom_enabled: true
+      bloom_threshold: 1
+      bloom_intensity: 0.349999994
+      exposure: 1
   - id: 6826384270445376577
     name: Camera
     transform:
@@ -51,32 +111,107 @@ entities:
       orthographic_top: 1
       orthographic_near: 0.100000001
       orthographic_far: 100
-  - id: 3950411888081444643
-    name: Environment
+  - id: 7066125730918130968
+    name: Sun
     transform:
       translation: [0, 0, 0]
-      rotation: [0, 0, 0]
+      rotation: [-0.615479648, 0.04363323, 2.10734239e-08]
       scale: [1, 1, 1]
-    environment:
-      ambient_color: [0.150000006, 0.150000006, 0.150000006]
-      clear_color: [0.187716275, 0.308823526, 0.248269856, 1]
-  - id: 8912122927174721280
+    light:
+      type: directional
+      color: [1, 1, 1]
+      intensity: 0.99000001
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_center: [0, -0.5, 0]
+      shadow_extent: 8
+      shadow_near: 0.100000001
+      shadow_far: 40
+      shadow_depth_bias: 0.00150000001
+      shadow_normal_bias: 0.0199999996
+  - id: 4703588741493806554
     name: Entity
     transform:
-      translation: [0, 0, 0]
+      translation: [0.649999976, 0.300000012, 0]
       rotation: [0, 0, 0]
-      scale: [4, 4, 4]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 0
+      scale: [1, 1, 1]
+    sprite_renderer:
+      texture_asset_id: 2644633865450366458
+      color: [1, 1, 1, 1]
+      uv_rect: [0, 0, 1, 1]
+      pivot: [0, 0.5]
+      flip_x: false
+      flip_y: false
+      sorting_order: 0
       visible: true
-  - id: 1838377709232359917
-    name: Entity
+  - id: 9100000000000000001
+    name: Bunny_ChromeMirror
     transform:
-      translation: [0.0500000007, 0.449999988, 0.300000012]
-      rotation: [0, 0.0261799395, 0]
-      scale: [1, 1, 1]
+      translation: [-3, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
     mesh_renderer:
       mesh_asset_id: 11559153236028480115
-      material_asset_id: 11102779953852357662
+      material_asset_id: 18053712841094000021
+      visible: true
+  - id: 9100000000000000002
+    name: Bunny_GoldPolished
+    transform:
+      translation: [-2, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000022
+      visible: true
+  - id: 9100000000000000003
+    name: Bunny_CopperBrushed
+    transform:
+      translation: [-1, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000023
+      visible: true
+  - id: 9100000000000000004
+    name: Bunny_PlasticRed
+    transform:
+      translation: [0, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000024
+      visible: true
+  - id: 9100000000000000005
+    name: Bunny_ClayMatte
+    transform:
+      translation: [1, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000025
+      visible: true
+  - id: 9100000000000000006
+    name: Bunny_CyanNeon
+    transform:
+      translation: [2, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000026
+      visible: true
+  - id: 9100000000000000007
+    name: Bunny_WarmLava
+    transform:
+      translation: [3, 0, -1.2]
+      rotation: [0, 0, 0]
+      scale: [3, 3, 3]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000027
       visible: true

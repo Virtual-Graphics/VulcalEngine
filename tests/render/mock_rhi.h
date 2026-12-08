@@ -97,6 +97,15 @@ private:
     rhi::GraphicsPipelineDesc desc_;
 };
 
+class MockComputePipeline final : public rhi::ComputePipeline {
+public:
+    explicit MockComputePipeline(rhi::ComputePipelineDesc desc) : desc_(std::move(desc)) {}
+    const rhi::ComputePipelineDesc& desc() const noexcept override { return desc_; }
+
+private:
+    rhi::ComputePipelineDesc desc_;
+};
+
 struct RecordedBarrier {
     std::vector<rhi::ImageBarrier>  images;
     std::vector<rhi::BufferBarrier> buffers;
@@ -146,14 +155,17 @@ public:
     }
 
     void bind_pipeline(rhi::GraphicsPipeline&) override {}
+    void bind_compute_pipeline(rhi::ComputePipeline&) override {}
     void set_scissor(std::int32_t, std::int32_t, std::uint32_t, std::uint32_t) override {}
     void bind_uniform_buffer(std::uint32_t, rhi::Buffer&, std::size_t, std::size_t) override {}
     void update_buffer(rhi::Buffer&, std::span<const std::byte>, std::size_t) override {}
     void bind_sampled_image(std::uint32_t, const rhi::ImageView&, const rhi::Sampler&) override {}
+    void bind_storage_image(std::uint32_t, const rhi::ImageView&) override {}
     void bind_vertex_buffer(std::uint32_t, std::shared_ptr<rhi::Buffer>, std::size_t) override {}
     void bind_index_buffer(std::shared_ptr<rhi::Buffer>, rhi::IndexType, std::size_t) override {}
     void draw(std::uint32_t, std::uint32_t = 0) override {}
     void draw_indexed(std::uint32_t, std::uint32_t, std::int32_t) override {}
+    void dispatch(std::uint32_t, std::uint32_t, std::uint32_t) override {}
 
     void reset_log() { commands.clear(); }
 
@@ -189,6 +201,10 @@ public:
 
     std::shared_ptr<rhi::GraphicsPipeline> create_graphics_pipeline(const rhi::GraphicsPipelineDesc& desc) override {
         return std::make_shared<MockPipeline>(desc);
+    }
+
+    std::shared_ptr<rhi::ComputePipeline> create_compute_pipeline(const rhi::ComputePipelineDesc& desc) override {
+        return std::make_shared<MockComputePipeline>(desc);
     }
 
     std::shared_ptr<rhi::Buffer> create_buffer(const rhi::BufferDesc& desc) override {

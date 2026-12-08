@@ -684,4 +684,95 @@ TEST_F(RHIRenderingTest, DeferredPBRPointLightIlluminatesLocallyByRange) {
     EXPECT_GT(lit[0], lit[2]);
     EXPECT_LT(dark[0], 5u);
 }
+
+TEST_F(RHIRenderingTest, ComputeShaderWritesCubeMapFacesAndReadsBack) {
+    static constexpr const char* kCubeFillComp = R"glsl(
+#version 460 core
+layout (local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
+layout (rgba8, binding = 0) uniform writeonly imageCube o_cube;
+void main() {
+    ivec3 coord = ivec3(gl_GlobalInvocationID.xyz);
+    imageStore(o_cube, coord, vec4(float(coord.z) / 5.0, 1.0, 0.0, 1.0));
+}
+)glsl";
+
+    auto& device = context_->device();
+    auto cube = device.create_image({
+        .format          = ImageFormat::RGBA8UNorm,
+        .extent          = { 4, 4, 1 },
+        .mip_levels      = 1,
+        .array_layers    = 6,
+        .usage           = ImageUsage::Storage | ImageUsage::Sampled | ImageUsage::TransferSource,
+        .cube_compatible = true,
+        .debug_name      = "TestCubeMap",
+    });
+    auto storage_view = device.create_default_image_view(cube, ImageViewUsage::Storage);
+    auto pipeline     = device.create_compute_pipeline({
+        .compute_shader = { kCubeFillComp },
+        .debug_name     = "TestCubeFill",
+    });
+    auto readback = device.create_buffer({
+        .size_bytes = 4 * 4 * 4 * 2,
+        .usage      = BufferUsage::TransferDst,
+        .memory     = BufferMemory::HostVisible,
+    });
+
+    auto cmd   = device.create_command_buffer();
+    auto fence = device.create_fence();
+    cmd->begin();
+    cmd->bind_compute_pipeline(*pipeline);
+    cmd->bind_storage_image(0, *storage_view);
+    cmd->dispatch(4, 4, 6);
+    const ImageBarrier barrier{
+        .image  = cube.get(),
+        .before = ResourceUsage::ComputeShaderWrite,
+        .after  = ResourceUsage::TransferSrc,
+    };
+    cmd->pipeline_barrier({ .images = std::span{ &barrier, 1 } });
+    cmd->copy_image_to_buffer(*cube, *readback, { .array_layer = 0, .width = 4, .height = 4, .buffer_offset_bytes = 0 });
+    cmd->copy_image_to_buffer(*cube, *readback, { .array_layer = 5, .width = 4, .height = 4, .buffer_offset_bytes = 64 });
+    cmd->end();
+    device.submit(*cmd, fence.get());
+    device.wait(*fence);
+
+    const auto* bytes = reinterpret_cast<const std::uint8_t*>(readback->mapped().data());
+    ASSERT_NE(bytes, nullptr);
+    EXPECT_EQ(bytes[0], 0u);
+    EXPECT_EQ(bytes[1], 255u);
+    EXPECT_EQ(bytes[64], 255u);
+    EXPECT_EQ(bytes[65], 255u);
+}
+
+TEST_F(RHIRenderingTest, DeferredPBRIBLIlluminatesMetallicSurfaceFromEnvironmentWithoutDirectLights) {
+    const auto mesh     = renderer_->create_mesh(quad());
+    const auto material = renderer_->create_material({
+        .albedo_    = { 1.0f, 0.85f, 0.6f },
+        .metallic_  = 1.0f,
+        .roughness_ = 0.15f,
+    });
+    render::RenderData scene;
+    scene.camera_.position_   = { 0.0f, 0.0f, 2.0f };
+    scene.camera_.view_       = glm::lookAt(scene.camera_.position_, glm::vec3{ 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
+    scene.camera_.projection_ = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 10.0f);
+    scene.environment_.ambient_color_  = { 0.0f, 0.0f, 0.0f };
+    scene.environment_.clear_color_    = { 0.0f, 0.0f, 0.0f, 1.0f };
+    scene.environment_.skybox_enabled_ = true;
+    scene.environment_.hdr_enabled_    = true;
+    scene.environment_.bloom_enabled_  = false;
+    scene.environment_.ibl_intensity_  = 1.0f;
+    scene.meshes_.push_back({ .mesh_ = mesh, .material_ = material });
+
+    render_frame(scene, target_->attachments());
+    const auto lit = pixel(64, 64);
+    EXPECT_GT(lit[0], 40u);
+    EXPECT_GT(lit[1], 30u);
+    EXPECT_GT(lit[2], 20u);
+
+    scene.environment_.ibl_intensity_ = 0.0f;
+    render_frame(scene, target_->attachments());
+    const auto unlit = pixel(64, 64);
+    EXPECT_LT(unlit[0], 5u);
+    EXPECT_LT(unlit[1], 5u);
+    EXPECT_LT(unlit[2], 5u);
+}
 } // namespace

@@ -58,6 +58,7 @@ vulchovy::render::Environment SceneExtractor::make_environment(const Environment
         .bloom_threshold_ = environment.bloom_threshold_,
         .bloom_intensity_ = environment.bloom_intensity_,
         .exposure_        = environment.exposure_,
+        .ibl_intensity_   = environment.ibl_intensity_,
     };
 }
 
