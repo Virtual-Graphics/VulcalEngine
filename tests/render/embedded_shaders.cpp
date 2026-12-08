@@ -11,12 +11,13 @@
 TEST(EmbeddedShaders, MatchOriginalSources) {
     namespace shaders = vulchovy::render::shaders;
     const std::array sources{
-        std::pair{ "blinn_phong.vert", shaders::blinn_phong_vert },
-        std::pair{ "blinn_phong.frag", shaders::blinn_phong_frag },
-        std::pair{      "shadow.vert",      shaders::shadow_vert },
-        std::pair{      "shadow.frag",      shaders::shadow_frag },
-        std::pair{      "sprite.vert",      shaders::sprite_vert },
-        std::pair{      "sprite.frag",      shaders::sprite_frag },
+        std::pair{          "gbuffer.vert",          shaders::gbuffer_vert },
+        std::pair{          "gbuffer.frag",          shaders::gbuffer_frag },
+        std::pair{ "deferred_lighting.frag", shaders::deferred_lighting_frag },
+        std::pair{           "shadow.vert",           shaders::shadow_vert },
+        std::pair{           "shadow.frag",           shaders::shadow_frag },
+        std::pair{           "sprite.vert",           shaders::sprite_vert },
+        std::pair{           "sprite.frag",           shaders::sprite_frag },
     };
     for (const auto& [filename, source]: sources) {
         SCOPED_TRACE(filename);
