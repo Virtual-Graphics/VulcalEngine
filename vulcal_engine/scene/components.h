@@ -65,12 +65,13 @@ struct CameraComponent {
     bool operator==(const CameraComponent&) const = default;
 };
 
-enum class LightType { Directional };
+enum class LightType { Directional, Point };
 
 struct LightComponent {
     LightType type_ = LightType::Directional;
     glm::vec3 color_{ 1.0f };
     float intensity_ = 1.0f;
+    float range_     = 10.0f;
 
     bool shadow_enabled_ = true;
     std::uint32_t shadow_map_size_ = 2048;
@@ -93,6 +94,7 @@ struct EnvironmentComponent {
     float bloom_threshold_ = 1.0f;
     float bloom_intensity_ = 0.35f;
     float exposure_        = 1.0f;
+    float ibl_intensity_   = 1.0f;
     bool operator==(const EnvironmentComponent&) const = default;
 };
 

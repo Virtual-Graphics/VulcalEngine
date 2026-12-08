@@ -189,15 +189,14 @@ TEST_F(EditorPanels, InspectorAddsScriptComponentThroughMenu) {
     EXPECT_TRUE(entity.has_component<vulcal::scene::ScriptComponent>());
 }
 
-TEST_F(EditorPanels, InspectorDisablesSecondSceneLight) {
+TEST_F(EditorPanels, InspectorAllowsMultipleSceneLights) {
     context_.scene().create_entity("Sun").add_component<vulcal::scene::LightComponent>();
     auto entity = context_.create_entity();
     frame();
     frame();
     open_add_component();
     choose_popup_action(2);
-    EXPECT_FALSE(entity.has_component<vulcal::scene::LightComponent>());
-    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_TRUE(entity.has_component<vulcal::scene::LightComponent>());
 }
 
 TEST_F(EditorPanels, PlayingHierarchyAllowsSelectionButDisablesCreateAndDelete) {

@@ -20,24 +20,30 @@ constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'T', 'E', 'X', '\0', '\0' };
 constexpr std::uint32_t version     = 1;
 constexpr std::uint64_t header_size = magic.size() + sizeof(std::uint32_t) + 3 * sizeof(std::uint32_t) + sizeof(std::uint64_t);
 
-std::uint64_t expected_data_size(std::uint32_t width, std::uint32_t height) {
+std::uint64_t bytes_per_pixel(vulchovy::render::TextureFormat format) {
+    switch (format) {
+        case vulchovy::render::TextureFormat::RGBA8:       return 4;
+        case vulchovy::render::TextureFormat::RGBA32Float: return 16;
+    }
+    throw std::invalid_argument("Unsupported texture format");
+}
+
+std::uint64_t expected_data_size(std::uint32_t width, std::uint32_t height, vulchovy::render::TextureFormat format) {
     if (width == 0 || height == 0) {
         throw std::invalid_argument("Texture dimensions must be non-zero");
     }
 
+    const auto bpp     = bytes_per_pixel(format);
     constexpr auto max = std::numeric_limits<std::uint64_t>::max();
     const auto pixels  = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
-    if (pixels > max / 4) {
+    if (pixels > max / bpp) {
         throw std::runtime_error("Texture is too large");
     }
-    return pixels * 4;
+    return pixels * bpp;
 }
 
 void validate(const vulchovy::render::TextureData& texture) {
-    if (texture.format_ != vulchovy::render::TextureFormat::RGBA8) {
-        throw std::invalid_argument("Unsupported texture format");
-    }
-    const auto expected = expected_data_size(texture.width_, texture.height_);
+    const auto expected = expected_data_size(texture.width_, texture.height_, texture.format_);
     if (texture.pixels_.size() != expected) {
         throw std::invalid_argument("Texture pixel data has an invalid size");
     }
@@ -73,13 +79,18 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     const auto format    = base::binary::read_u32_le(input);
     const auto data_size = base::binary::read_u64_le(input);
 
-    if (format != static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8)) {
+    vulchovy::render::TextureFormat parsed_format{};
+    if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8)) {
+        parsed_format = vulchovy::render::TextureFormat::RGBA8;
+    } else if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA32Float)) {
+        parsed_format = vulchovy::render::TextureFormat::RGBA32Float;
+    } else {
         throw std::runtime_error("Unsupported runtime texture format");
     }
 
     std::uint64_t expected_size = 0;
     try {
-        expected_size = expected_data_size(width, height);
+        expected_size = expected_data_size(width, height, parsed_format);
     } catch (const std::exception& error) {
         throw std::runtime_error("Invalid runtime texture dimensions: " + std::string(error.what()));
     }
@@ -94,7 +105,7 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     vulchovy::render::TextureData texture;
     texture.width_  = width;
     texture.height_ = height;
-    texture.format_ = vulchovy::render::TextureFormat::RGBA8;
+    texture.format_ = parsed_format;
     texture.pixels_.resize(static_cast<std::size_t>(data_size));
     input.read(reinterpret_cast<char*>(texture.pixels_.data()), static_cast<std::streamsize>(data_size));
     if (!input) {

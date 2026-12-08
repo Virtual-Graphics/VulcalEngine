@@ -120,10 +120,22 @@ bool draw_camera(vulcal::scene::CameraComponent& camera) {
 
 bool draw_light(vulcal::scene::LightComponent& light) {
     bool changed = false;
-    ImGui::Text("Type: Directional");
-    ImGui::TextDisabled("Direction follows Transform rotation (local -Z).");
+    int type = static_cast<int>(light.type_);
+    if (ImGui::Combo("Type", &type, "Directional\0Point\0")) {
+        light.type_ = static_cast<vulcal::scene::LightType>(type);
+        changed = true;
+    }
+    if (light.type_ == vulcal::scene::LightType::Directional) {
+        ImGui::TextDisabled("Direction follows Transform rotation (local -Z).");
+    } else {
+        ImGui::TextDisabled("Position follows Transform translation.");
+    }
     changed |= ImGui::ColorEdit3("Color", &light.color_.x);
     changed |= bounded_drag("Intensity", light.intensity_, 0.0f, 100.0f);
+    if (light.type_ == vulcal::scene::LightType::Point) {
+        changed |= bounded_drag("Range", light.range_, 0.05f, 1000.0f, 0.1f);
+        return changed;
+    }
     changed |= ImGui::Checkbox("Shadows", &light.shadow_enabled_);
     ImGui::BeginDisabled(!light.shadow_enabled_);
     constexpr std::uint32_t sizes[]{ 512, 1024, 2048, 4096 };
@@ -192,6 +204,7 @@ bool draw_environment(vulcal::scene::EnvironmentComponent& environment, bool can
     changed |= ImGui::ColorEdit3("Ambient", &environment.ambient_color_.x);
     changed |= ImGui::ColorEdit3("Background", &environment.clear_color_.x);
     changed |= ImGui::Checkbox("Skybox", &environment.skybox_enabled_);
+    changed |= bounded_drag("IBL Intensity", environment.ibl_intensity_, 0.0f, 10.0f, 0.02f);
     const auto skybox_id = environment.skybox_texture_.to_string();
     ImGui::Text("Texture Asset: %s", environment.skybox_texture_.is_nil() ? "None" : skybox_id.c_str());
     ImGui::SameLine();
@@ -268,7 +281,7 @@ void InspectorPanel::draw(EditorContext& context, bool& open, EditorActions* act
             if (ImGui::BeginPopup("AddComponentMenu")) {
                 add_component_item<vulcal::scene::MeshRendererComponent>(context, entity, "Mesh Renderer");
                 add_component_item<vulcal::scene::CameraComponent>(context, entity, "Camera");
-                add_component_item<vulcal::scene::LightComponent>(context, entity, "Light", true);
+                add_component_item<vulcal::scene::LightComponent>(context, entity, "Light");
                 add_component_item<vulcal::scene::EnvironmentComponent>(context, entity, "Environment", true);
                 add_component_item<vulcal::scene::ScriptComponent>(context, entity, "Script");
                 add_component_item<vulcal::scene::SpriteRendererComponent>(context, entity, "Sprite Renderer");

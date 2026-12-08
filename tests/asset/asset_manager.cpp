@@ -12,9 +12,10 @@ namespace {
 void write_material_file(const std::filesystem::path& path, const vulchovy::render::Material& material) {
     std::ofstream output(path, std::ios::binary);
     output.write("VULMATC\0", 8);
-    base::binary::write_u32_le(output, 1);
-    for (float value: { material.diffuse_.x, material.diffuse_.y, material.diffuse_.z, material.specular_.x, material.specular_.y,
-                        material.specular_.z, material.shininess_ }) {
+    base::binary::write_u32_le(output, 2);
+    for (float value: { material.albedo_.x, material.albedo_.y, material.albedo_.z,
+                        material.metallic_, material.roughness_, material.ao_,
+                        material.emissive_.x, material.emissive_.y, material.emissive_.z }) {
         base::binary::write_float_le(output, value);
     }
 }
@@ -93,10 +94,10 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     write_mesh(other, loaded, 2.0f);
     write_mesh(other, missing, 3.0f);
     vulchovy::render::Material first_material;
-    first_material.shininess_ = 12.0f;
+    first_material.roughness_ = 0.25f;
     write_material_file(directory_ / (loaded_material.to_string() + ".vmatc"), first_material);
     vulchovy::render::Material second_material;
-    second_material.shininess_ = 24.0f;
+    second_material.roughness_ = 0.75f;
     write_material_file(other / (loaded_material.to_string() + ".vmatc"), second_material);
     vulcal::asset::AssetManager assets(directory_);
     const auto old = assets.load_mesh(loaded);
@@ -104,7 +105,7 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     EXPECT_FALSE(assets.load_mesh(missing));
     const auto old_material = assets.load_material(loaded_material);
     ASSERT_TRUE(old_material);
-    EXPECT_FLOAT_EQ(old_material->shininess_, 12.0f);
+    EXPECT_FLOAT_EQ(old_material->roughness_, 0.25f);
 
     assets.set_library(other);
     const auto replacement = assets.load_mesh(loaded);
@@ -113,9 +114,9 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     EXPECT_TRUE(assets.load_mesh(missing));
     const auto replacement_material = assets.load_material(loaded_material);
     ASSERT_TRUE(replacement_material);
-    EXPECT_FLOAT_EQ(replacement_material->shininess_, 24.0f);
+    EXPECT_FLOAT_EQ(replacement_material->roughness_, 0.75f);
     EXPECT_FLOAT_EQ(old->vertices_[0].position.x, 1.0f);
-    EXPECT_FLOAT_EQ(old_material->shininess_, 12.0f);
+    EXPECT_FLOAT_EQ(old_material->roughness_, 0.25f);
 }
 
 TEST_F(AssetManagerTest, InvalidatingOneCategoryKeepsOthersWithTheSameNumericId) {
@@ -192,7 +193,7 @@ TEST(AssetManager, RegistersProceduralDataWithoutRenderer) {
     mesh.indices_      = { 0 };
     const auto mesh_id = assets.add_mesh(std::move(mesh));
     vulchovy::render::Material material;
-    material.shininess_    = 17.0f;
+    material.roughness_    = 0.35f;
     const auto material_id = assets.add_material(material);
     vulchovy::render::TextureData texture;
     texture.width_        = 1;
@@ -208,7 +209,7 @@ TEST(AssetManager, RegistersProceduralDataWithoutRenderer) {
     EXPECT_FLOAT_EQ(loaded->vertices_[0].position.x, 4.0f);
     const auto loaded_material = assets.load_material(material_id);
     ASSERT_TRUE(loaded_material);
-    EXPECT_FLOAT_EQ(loaded_material->shininess_, 17.0f);
+    EXPECT_FLOAT_EQ(loaded_material->roughness_, 0.35f);
     const auto loaded_texture = assets.load_texture(texture_id);
     ASSERT_TRUE(loaded_texture);
     EXPECT_EQ(loaded_texture->pixels_, (std::vector<std::uint8_t>{ 10, 20, 30, 40 }));
@@ -240,15 +241,15 @@ TEST_F(AssetManagerTest, LoadsCompiledMaterialCachesUntilInvalidated) {
     const auto path = directory_ / (id.to_string() + ".vmatc");
 
     vulchovy::render::Material material;
-    material.diffuse_ = { 0.2f, 0.3f, 0.4f };
+    material.albedo_ = { 0.2f, 0.3f, 0.4f };
     write_material_file(path, material);
 
     vulcal::asset::AssetManager assets(directory_);
     const auto first = assets.load_material(id);
     ASSERT_TRUE(first);
-    EXPECT_EQ(first->diffuse_, material.diffuse_);
+    EXPECT_EQ(first->albedo_, material.albedo_);
 
-    material.diffuse_ = { 0.7f, 0.6f, 0.5f };
+    material.albedo_ = { 0.7f, 0.6f, 0.5f };
     write_material_file(path, material);
     EXPECT_EQ(assets.load_material(id), first);
 
@@ -256,7 +257,7 @@ TEST_F(AssetManagerTest, LoadsCompiledMaterialCachesUntilInvalidated) {
     const auto second = assets.load_material(id);
     ASSERT_TRUE(second);
     EXPECT_NE(second, first);
-    EXPECT_EQ(second->diffuse_, material.diffuse_);
+    EXPECT_EQ(second->albedo_, material.albedo_);
 }
 
 TEST_F(AssetManagerTest, MissingMaterialCanBeRetriedAfterInvalidation) {
@@ -265,14 +266,14 @@ TEST_F(AssetManagerTest, MissingMaterialCanBeRetriedAfterInvalidation) {
 
     EXPECT_FALSE(assets.load_material(id));
     vulchovy::render::Material material;
-    material.shininess_ = 24.0f;
+    material.roughness_ = 0.65f;
     write_material_file(directory_ / (id.to_string() + ".vmatc"), material);
     EXPECT_FALSE(assets.load_material(id));
 
     assets.invalidate(id);
     const auto loaded = assets.load_material(id);
     ASSERT_TRUE(loaded);
-    EXPECT_FLOAT_EQ(loaded->shininess_, 24.0f);
+    EXPECT_FLOAT_EQ(loaded->roughness_, 0.65f);
 }
 
 TEST_F(AssetManagerTest, LoadsCompiledTextureCachesUntilInvalidated) {

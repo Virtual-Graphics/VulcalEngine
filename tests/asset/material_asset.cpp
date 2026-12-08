@@ -27,30 +27,34 @@ protected:
 TEST_F(MaterialAssetTest, WritesReadableMaterialWithoutAssetPipeline) {
     const auto path = directory_ / "generated" / "surface.vmatc";
     vulchovy::render::Material material;
-    material.diffuse_   = { 0.2f, 0.3f, 0.4f };
-    material.specular_  = { 0.05f, 0.06f, 0.07f };
-    material.shininess_ = 32.0f;
+    material.albedo_    = { 0.2f, 0.3f, 0.4f };
+    material.metallic_  = 0.8f;
+    material.roughness_ = 0.25f;
+    material.ao_        = 0.9f;
+    material.emissive_  = { 1.5f, 0.5f, 0.1f };
 
     vulcal::asset::MaterialAsset::write(path, material);
     const auto loaded = vulcal::asset::MaterialAsset::read(path);
 
-    EXPECT_EQ(loaded.diffuse_, material.diffuse_);
-    EXPECT_EQ(loaded.specular_, material.specular_);
-    EXPECT_FLOAT_EQ(loaded.shininess_, material.shininess_);
+    EXPECT_EQ(loaded.albedo_, material.albedo_);
+    EXPECT_FLOAT_EQ(loaded.metallic_, material.metallic_);
+    EXPECT_FLOAT_EQ(loaded.roughness_, material.roughness_);
+    EXPECT_FLOAT_EQ(loaded.ao_, material.ao_);
+    EXPECT_EQ(loaded.emissive_, material.emissive_);
 }
 
 TEST_F(MaterialAssetTest, ReadsMaterialFromProviderBytes) {
     const auto path = directory_ / "surface.vmatc";
     vulchovy::render::Material material;
-    material.diffuse_ = { 0.2f, 0.3f, 0.4f };
-    material.shininess_ = 32.0f;
+    material.albedo_    = { 0.2f, 0.3f, 0.4f };
+    material.roughness_ = 0.3f;
     vulcal::asset::MaterialAsset::write(path, material);
     const vulcal::resource::DirectoryProvider resources(directory_);
 
     const auto bytes = resources.read_binary("surface.vmatc");
     const auto loaded = vulcal::asset::MaterialAsset::read(bytes);
-    EXPECT_EQ(loaded.diffuse_, material.diffuse_);
-    EXPECT_FLOAT_EQ(loaded.shininess_, material.shininess_);
+    EXPECT_EQ(loaded.albedo_, material.albedo_);
+    EXPECT_FLOAT_EQ(loaded.roughness_, material.roughness_);
 }
 
 TEST_F(MaterialAssetTest, RejectsUnsupportedVersion) {
@@ -69,15 +73,15 @@ TEST_F(MaterialAssetTest, RejectsUnsupportedVersion) {
 TEST_F(MaterialAssetTest, RejectsInvalidMaterialBeforeOverwritingFile) {
     const auto path = directory_ / "surface.vmatc";
     vulchovy::render::Material material;
-    material.shininess_ = 12.0f;
+    material.roughness_ = 0.4f;
     vulcal::asset::MaterialAsset::write(path, material);
 
     auto invalid       = material;
-    invalid.shininess_ = std::numeric_limits<float>::infinity();
+    invalid.roughness_ = std::numeric_limits<float>::infinity();
     EXPECT_THROW(vulcal::asset::MaterialAsset::write(path, invalid), std::invalid_argument);
 
     const auto loaded = vulcal::asset::MaterialAsset::read(path);
-    EXPECT_FLOAT_EQ(loaded.shininess_, 12.0f);
+    EXPECT_FLOAT_EQ(loaded.roughness_, 0.4f);
 }
 
 } // namespace

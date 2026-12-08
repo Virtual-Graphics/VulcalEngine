@@ -89,10 +89,18 @@ void fields(YAML::Node n, CameraComponent& c, bool load) {
 }
 
 void fields(YAML::Node n, LightComponent& c, bool load) {
-    std::string type = "directional";
+    std::string type = c.type_ == LightType::Point ? "point" : "directional";
     field(n, "type", type, load);
+    if (load) {
+        c.type_ = (type == "point") ? LightType::Point : LightType::Directional;
+    }
     field(n, "color", c.color_, load);
     field(n, "intensity", c.intensity_, load);
+    if (load) {
+        if (n["range"]) c.range_ = n["range"].as<float>();
+    } else {
+        n["range"] = c.range_;
+    }
     field(n, "shadow_enabled", c.shadow_enabled_, load);
     field(n, "shadow_map_size", c.shadow_map_size_, load);
     field(n, "shadow_center", c.shadow_center_, load);
@@ -114,6 +122,7 @@ void fields(YAML::Node n, EnvironmentComponent& c, bool load) {
         if (n["bloom_threshold"]) c.bloom_threshold_ = n["bloom_threshold"].as<float>();
         if (n["bloom_intensity"]) c.bloom_intensity_ = n["bloom_intensity"].as<float>();
         if (n["exposure"]) c.exposure_               = n["exposure"].as<float>();
+        if (n["ibl_intensity"]) c.ibl_intensity_     = n["ibl_intensity"].as<float>();
     } else {
         n["skybox_texture"]  = c.skybox_texture_.value();
         n["skybox_enabled"]  = c.skybox_enabled_;
@@ -122,6 +131,7 @@ void fields(YAML::Node n, EnvironmentComponent& c, bool load) {
         n["bloom_threshold"] = c.bloom_threshold_;
         n["bloom_intensity"] = c.bloom_intensity_;
         n["exposure"]        = c.exposure_;
+        n["ibl_intensity"]   = c.ibl_intensity_;
     }
 }
 
