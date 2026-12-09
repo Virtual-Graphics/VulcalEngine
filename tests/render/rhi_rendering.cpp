@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <glad/glad.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <gtest/gtest.h>
