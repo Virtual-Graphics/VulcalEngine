@@ -11,8 +11,11 @@ using ImportedAssetID = std::variant<vulcal::asset::MeshAssetID, vulcal::asset::
 
 class AssetImporter {
 public:
-    static ImportedAssetID import(const std::filesystem::path& source_file, const std::filesystem::path& project_directory,
-                                  const std::filesystem::path& library_directory);
+    static ImportedAssetID import(
+        const std::filesystem::path& source_file,
+        const std::filesystem::path& project_directory,
+        const std::filesystem::path& library_directory
+    );
 };
 
 } // namespace apps::asset_import

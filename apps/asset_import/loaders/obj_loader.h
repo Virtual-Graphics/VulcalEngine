@@ -5,11 +5,10 @@
 #include <filesystem>
 #include <string>
 namespace apps::asset_import {
-using vulchovy::render::MeshData;
 
 class OBJImporter {
 public:
-    static MeshData load_obj(const std::filesystem::path& path) {
+    static vulchovy::render::MeshData load_obj(const std::filesystem::path& path) {
         tinyobj::attrib_t attrib;
         std::vector<tinyobj::shape_t> shapes;
         std::vector<tinyobj::material_t> materials;
@@ -34,7 +33,7 @@ public:
             base::log::warn("[asset][obj] {} has no normals; generating face normals", path.string());
         }
 
-        MeshData mesh;
+        vulchovy::render::MeshData mesh;
         std::uint32_t next = 0;
 
         auto push_vertex   = [&](glm::vec3 pos, glm::vec3 normal) {

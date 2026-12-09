@@ -12,17 +12,23 @@
 
 namespace apps::asset_import {
 
-vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem::path& source_file,
-                                                           const std::filesystem::path& project_directory,
-                                                           const std::filesystem::path& library_directory) {
-    base::log::debug("[asset][import][texture] importing {} (project: {}, runtime: {})", source_file.string(), project_directory.string(),
-                     library_directory.string());
+vulcal::asset::TextureAssetID TextureAssetImporter::import(
+    const std::filesystem::path& source_file,                                                
+    const std::filesystem::path& project_dir,                                   
+    const std::filesystem::path& runtime_asset_dir
+) {
+    base::log::debug(
+        "[asset][import][texture] importing {} (project: {}, runtime: {})", 
+        source_file.string(), 
+        project_dir.string(),
+        runtime_asset_dir.string()
+    );
 
     const auto extension = base::lowercase_extension(source_file);
     if (extension != ".png" && extension != ".jpg" && extension != ".jpeg" && extension != ".bmp" && extension != ".tga" && extension != ".hdr") {
         throw std::invalid_argument("Unsupported texture source extension: " + extension);
     }
-    validate_source_file(source_file, project_directory, extension, "texture");
+    validate_source_file(source_file, project_dir, extension, "texture");
 
     const bool is_hdr = (extension == ".hdr");
     const auto image  = is_hdr ? load_hdr_image(source_file, 4) : load_image(source_file, 4);
@@ -37,17 +43,27 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(const std::filesystem
     texture.pixels_         = image.pixels;
 
     const auto meta         = metadata_path(source_file);
-    const auto has_metadata = std::filesystem::exists(meta);
     const auto metadata     = metadata_for_source(source_file, vulcal::asset::AssetType::Texture);
     const vulcal::asset::TextureAssetID id{ metadata.id };
-
-    std::filesystem::create_directories(library_directory);
-    const auto runtime_file = vulcal::asset::AssetLibrary{ library_directory }.texture_path(id);
+    
+    std::filesystem::create_directories(runtime_asset_dir);
+    const auto runtime_file = vulcal::asset::AssetLibrary{ runtime_asset_dir }.texture_path(id);
     vulcal::asset::TextureAsset::write(runtime_file, texture);
-    if (!has_metadata) write_metadata(meta, metadata);
 
-    base::log::info("[asset][import][texture] {} {} as asset {} -> {} ({}x{})", has_metadata ? "reimported" : "imported", source_file.string(),
-                    id.to_string(), runtime_file.string(), texture.width_, texture.height_);
+    const auto has_metadata = std::filesystem::exists(meta);
+    if (!has_metadata) { 
+        write_metadata(meta, metadata);
+    }
+
+    base::log::info(
+        "[asset][import][texture] {} {} as asset {} -> {} ({}x{})", 
+        has_metadata ? "reimported" : "imported",
+        source_file.string(),
+        id.to_string(), 
+        runtime_file.string(),
+        texture.width_,
+        texture.height_
+    );
     return id;
 }
 

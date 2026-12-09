@@ -12,8 +12,11 @@
 
 namespace apps::asset_import {
 
-ImportedAssetID AssetImporter::import(const std::filesystem::path& source_file, const std::filesystem::path& project_directory,
-                                      const std::filesystem::path& library_directory) {
+ImportedAssetID AssetImporter::import(
+    const std::filesystem::path& source_file, 
+    const std::filesystem::path& project_directory,
+    const std::filesystem::path& library_directory
+) {
     VULCAL_PROFILE_SCOPE();
     const auto extension = base::lowercase_extension(source_file);
 

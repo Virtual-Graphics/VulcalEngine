@@ -10,7 +10,6 @@
 #include <yaml-cpp/yaml.h>
 
 namespace apps::asset_import {
-namespace {
 
 const char* type_name(vulcal::asset::AssetType type) {
     switch (type) {
@@ -24,14 +23,12 @@ const char* type_name(vulcal::asset::AssetType type) {
     throw std::invalid_argument("Unsupported asset type");
 }
 
-vulcal::asset::AssetType parse_type(const std::string& type, const std::filesystem::path& path) {
+vulcal::asset::AssetType parse_asset_type(const std::string& type, const std::filesystem::path& path) {
     if (type == "mesh") return vulcal::asset::AssetType::Mesh;
     if (type == "material") return vulcal::asset::AssetType::Material;
     if (type == "texture") return vulcal::asset::AssetType::Texture;
     throw std::runtime_error("Unsupported asset type in metadata: " + path.string());
 }
-
-} // namespace
 
 std::filesystem::path metadata_path(const std::filesystem::path& source_file) {
     auto path = source_file;
@@ -49,7 +46,7 @@ Metadata read_metadata(const std::filesystem::path& metadata_file_path) {
 
         const auto version = metadata["format_version"].as<std::uint32_t>();
         if (version != metadata_format_version) {
-            throw std::runtime_error("Unsupported asset metadata: " + metadata_file_path.string());
+            throw std::runtime_error("Unsupported asset metadata version: " + metadata_file_path.string());
         }
 
         const base::UUID id{ metadata["id"].as<std::uint64_t>() };
@@ -57,8 +54,15 @@ Metadata read_metadata(const std::filesystem::path& metadata_file_path) {
             throw std::runtime_error("Asset metadata has an empty ID: " + metadata_file_path.string());
         }
 
-        const auto type = parse_type(metadata["type"].as<std::string>(), metadata_file_path);
-        base::log::debug("[asset][metadata] read {} asset {} from {} (version {})", type_name(type), id.to_string(), metadata_file_path.string(), version);
+        const auto type = parse_asset_type(metadata["type"].as<std::string>(), metadata_file_path);
+        base::log::debug(
+            "[asset][metadata] read {} asset {} from {} (version {})",
+            type_name(type),
+            id.to_string(),
+            metadata_file_path.string(),
+            version
+        );
+
         return Metadata{ version, id, type };
     } catch (const YAML::Exception& error) {
         throw std::runtime_error("Invalid asset metadata " + metadata_file_path.string() + ": " + error.what());
@@ -70,8 +74,14 @@ void write_metadata(const std::filesystem::path& metadata_file_path, const Metad
         throw std::invalid_argument("Cannot write unsupported asset metadata version");
     }
     const auto type = type_name(metadata.type);
-    base::log::debug("[asset][metadata] writing {} asset {} to {} (version {})", type, metadata.id.to_string(), metadata_file_path.string(),
-                     metadata.format_version);
+    base::log::debug(
+        "[asset][metadata] writing {} asset {} to {} (version {})",
+        type,
+        metadata.id.to_string(), 
+        metadata_file_path.string(), 
+        metadata.format_version
+    );
+    
     YAML::Emitter output;
     output << YAML::BeginMap;
     output << YAML::Key << "format_version" << YAML::Value << metadata.format_version;
@@ -90,18 +100,24 @@ void write_metadata(const std::filesystem::path& metadata_file_path, const Metad
     }
 }
 
+// 返回源文件对应的 Metadata，如果不存在则返回一个新的 Metadata 对象
 Metadata metadata_for_source(const std::filesystem::path& source_file, vulcal::asset::AssetType expected_type) {
-    const auto meta     = metadata_path(source_file);
-    const auto metadata =
-            std::filesystem::exists(meta) ? read_metadata(meta) : Metadata{ .id = base::UUID::generate(), .type = expected_type };
+    const auto path     = metadata_path(source_file);
+    const auto metadata = std::filesystem::exists(path) ? read_metadata(path) : Metadata{ .id = base::UUID::generate(), .type = expected_type };
+    
     if (metadata.type != expected_type) {
-        throw std::invalid_argument("Asset metadata type does not match source file: " + meta.string());
+        throw std::invalid_argument("Asset metadata type does not match source file: " + path.string());
     }
+
     return metadata;
 }
 
-void validate_source_file(const std::filesystem::path& source_file, const std::filesystem::path& project_directory,
-                          const std::string& extension, const std::string& asset_name) {
+void validate_source_file(
+    const std::filesystem::path& source_file, 
+    const std::filesystem::path& project_directory,
+    const std::string& extension, 
+    const std::string& asset_name
+) {
     std::error_code error;
     if (!std::filesystem::is_regular_file(source_file, error) || error) {
         throw std::invalid_argument(asset_name + " source file does not exist: " + source_file.string());
