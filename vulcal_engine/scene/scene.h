@@ -20,6 +20,8 @@ public:
     ~Scene() = default;
 
     Entity create_entity(const std::string& name = "Entity");
+    // Creates a new entity in this scene. Environment entities cannot be duplicated.
+    Entity duplicate_entity(Entity source);
     void destroy_entity(Entity entity);
     bool contains(Entity entity) const;
 

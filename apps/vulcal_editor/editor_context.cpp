@@ -159,6 +159,16 @@ vulcal::scene::Entity EditorContext::create_entity() {
     return entity;
 }
 
+void EditorContext::duplicate_selected_entity() {
+    require_edit_mode();
+    const auto source = selected_entity();
+    if (!source) return;
+
+    auto duplicate = scene().duplicate_entity(source);
+    mark_scene_changed();
+    select(duplicate);
+}
+
 void EditorContext::destroy_entity(vulcal::scene::Entity entity) {
     require_edit_mode();
     if (!entity) return;

@@ -98,12 +98,12 @@ protected:
         frame();
     }
 
-    void new_scene_shortcut() {
+    void press_ctrl_shortcut(ImGuiKey key) {
         auto& io = ImGui::GetIO();
         io.AddKeyEvent(ImGuiMod_Ctrl, true);
-        io.AddKeyEvent(ImGuiKey_N, true);
+        io.AddKeyEvent(key, true);
         frame();
-        io.AddKeyEvent(ImGuiKey_N, false);
+        io.AddKeyEvent(key, false);
         io.AddKeyEvent(ImGuiMod_Ctrl, false);
         frame();
         frame();
@@ -122,8 +122,88 @@ TEST_F(EditorLayerTest, NewSceneShortcutReplacesScene) {
     const auto initial_height = hierarchy_height();
     add_entity();
     ASSERT_GT(hierarchy_height(), initial_height);
-    new_scene_shortcut();
+    press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_FLOAT_EQ(hierarchy_height(), initial_height);
+}
+
+TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) {
+    using namespace vulcal::scene;
+    ScriptProject project;
+    layer_->actions().create_project(project.directory, "Shortcuts");
+    auto& context = layer_->context();
+    const auto file = context.assets_directory() / "level.vscene";
+    const auto source = context.create_entity();
+    context.set_component(source, TagComponent{ .name_ = "Cube" });
+    const auto original_transform = TransformComponent{ .translation_ = { 1.0f, 2.0f, 3.0f } };
+    context.set_component(source, original_transform);
+    context.save_scene_as(file);
+    const auto entity_count = context.scene().registry().view<TagComponent>().size();
+    const auto source_id = source.get_component<IDComponent>().id_;
+    context.select({});
+    frame();
+    press_ctrl_shortcut(ImGuiKey_D);
+    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), entity_count);
+
+    context.select(source);
+    frame();
+    press_ctrl_shortcut(ImGuiKey_D);
+    const auto copy = context.selected_entity();
+    ASSERT_TRUE(copy);
+    ASSERT_NE(copy, source);
+    const auto copy_id = copy.get_component<IDComponent>().id_;
+    EXPECT_NE(copy_id, source_id);
+    EXPECT_EQ(copy.get_component<TagComponent>().name_, "Cube Copy");
+    EXPECT_EQ(copy.get_component<TransformComponent>(), original_transform);
+    EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), entity_count + 1);
+    EXPECT_TRUE(context.scene_dirty());
+
+    auto moved = original_transform;
+    moved.translation_.x = 9.0f;
+    context.set_component(copy, moved);
+    EXPECT_EQ(source.get_component<TransformComponent>(), original_transform);
+    ASSERT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
+    context.open_scene(file);
+    const auto saved_source = context.scene().find_by_id(source_id);
+    const auto saved_copy = context.scene().find_by_id(copy_id);
+    ASSERT_TRUE(saved_source);
+    ASSERT_TRUE(saved_copy);
+    EXPECT_EQ(saved_source.get_component<TransformComponent>(), original_transform);
+    EXPECT_EQ(saved_copy.get_component<TransformComponent>(), moved);
+}
+
+TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
+    ScriptProject project;
+    layer_->actions().create_project(project.directory, "Shortcuts");
+    auto& context = layer_->context();
+    const auto source = context.create_entity();
+    const auto revision = context.scene_revision();
+    frame();
+    const auto* inspector = ImGui::FindWindowByName("Inspector");
+    ASSERT_NE(inspector, nullptr);
+    click({ inspector->DC.CursorStartPos.x + 30.0f, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
+    ASSERT_TRUE(ImGui::GetIO().WantTextInput);
+    press_ctrl_shortcut(ImGuiKey_D);
+    EXPECT_TRUE(ImGui::GetIO().WantTextInput);
+    EXPECT_EQ(context.selected_entity(), source);
+    EXPECT_EQ(context.scene_revision(), revision);
+
+    auto& io = ImGui::GetIO();
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    frame();
+    ASSERT_FALSE(io.WantTextInput);
+
+    layer_->play();
+    ASSERT_TRUE(context.playing());
+    const auto runtime_selection = context.selected_entity();
+    ASSERT_TRUE(runtime_selection);
+    frame();
+    press_ctrl_shortcut(ImGuiKey_D);
+    EXPECT_EQ(context.selected_entity(), runtime_selection);
+    EXPECT_EQ(context.scene_revision(), revision);
+    layer_->stop();
 }
 
 TEST_F(EditorLayerTest, WindowTitleShowsSceneNameAndUnsavedMarker) {
@@ -155,7 +235,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWithoutProject) {
     const auto selected = layer_->context().selected_entity();
     ASSERT_TRUE(selected);
     const auto height = hierarchy_height();
-    new_scene_shortcut();
+    press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_FLOAT_EQ(hierarchy_height(), height);
     EXPECT_EQ(layer_->context().selected_entity(), selected);
 }
@@ -170,7 +250,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotInterruptTextEditing) {
     ASSERT_NE(inspector, nullptr);
     click({ inspector->DC.CursorStartPos.x + 30.0f, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     ASSERT_TRUE(ImGui::GetIO().WantTextInput);
-    new_scene_shortcut();
+    press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_FLOAT_EQ(hierarchy_height(), height);
     EXPECT_TRUE(ImGui::GetIO().WantTextInput);
 }
@@ -191,7 +271,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWhileProjectDialogIsOpen) {
     const auto* dialog = ImGui::FindWindowByName("New Project");
     ASSERT_NE(dialog, nullptr);
     ASSERT_TRUE(dialog->Active);
-    new_scene_shortcut();
+    press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_FLOAT_EQ(hierarchy_height(), height);
     EXPECT_TRUE(dialog->Active);
 }
@@ -253,7 +333,7 @@ TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene
     RuntimeSceneObserver observer;
     frame();
     EXPECT_NEAR(runtime.get_component<vulcal::scene::TransformComponent>().translation_.x, 10.0f + 1.0f / 60.0f, 1e-5f);
-    new_scene_shortcut();
+    press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_TRUE(layer_->context().playing());
     layer_->stop();
     EXPECT_FALSE(layer_->context().playing());

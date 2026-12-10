@@ -63,6 +63,7 @@ public:
     vulcal::scene::Entity selected_entity() const;
     void select(vulcal::scene::Entity entity);
     vulcal::scene::Entity create_entity();
+    void duplicate_selected_entity();
     void destroy_entity(vulcal::scene::Entity entity);
 
     // Advances for document replacement and successful edits, including edits

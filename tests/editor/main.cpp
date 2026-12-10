@@ -56,6 +56,50 @@ TEST(EditorContext, SceneRevisionTracksCommittedEditsWithoutCountingNoOps) {
     EXPECT_EQ(context.scene_revision(), initial + 5);
 }
 
+TEST(EditorContext, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) {
+    using namespace vulcal::scene;
+    editor::EditorContext context;
+    context.set_scene(std::make_unique<Scene>());
+    const auto source = context.create_entity();
+    source.add_component<MeshRendererComponent>(MeshRendererComponent{
+        .mesh_asset_id_ = vulcal::asset::MeshAssetID{ 123 },
+        .material_asset_id_ = vulcal::asset::MaterialAssetID{ 456 },
+    });
+    source.add_component<SpriteRendererComponent>(SpriteRendererComponent{ .texture_asset_id_ = vulcal::asset::TextureAssetID{ 789 } });
+    source.add_component<LightComponent>(LightComponent{ .type_ = LightType::Point, .intensity_ = 2.0f });
+    source.add_component<ScriptComponent>(ScriptComponent{ .script_path_ = "assets/behavior.lua" });
+    auto camera = CameraComponent{ .projection_type_ = CameraComponent::ProjectionType::Orthographic, .orthographic_far_ = 50.0f };
+    source.add_component<CameraComponent>(camera);
+
+    const auto revision = context.scene_revision();
+    context.duplicate_selected_entity();
+    const auto copy = context.selected_entity();
+    ASSERT_TRUE(copy);
+    ASSERT_NE(copy, source);
+    EXPECT_EQ(copy.get_component<MeshRendererComponent>(), source.get_component<MeshRendererComponent>());
+    EXPECT_EQ(copy.get_component<SpriteRendererComponent>(), source.get_component<SpriteRendererComponent>());
+    EXPECT_EQ(copy.get_component<LightComponent>(), source.get_component<LightComponent>());
+    EXPECT_EQ(copy.get_component<ScriptComponent>(), source.get_component<ScriptComponent>());
+    camera.primary_ = false;
+    EXPECT_EQ(copy.get_component<CameraComponent>(), camera);
+    EXPECT_TRUE(source.get_component<CameraComponent>().primary_);
+    EXPECT_EQ(context.scene_revision(), revision + 1);
+}
+
+TEST(EditorContext, DuplicateRejectsEnvironmentWithoutChangingTheScene) {
+    using namespace vulcal::scene;
+    editor::EditorContext context;
+    context.set_scene(std::make_unique<Scene>());
+    const auto source = context.create_entity();
+    context.add_component<EnvironmentComponent>(source);
+    const auto revision = context.scene_revision();
+
+    EXPECT_THROW(context.duplicate_selected_entity(), std::logic_error);
+    EXPECT_EQ(context.selected_entity(), source);
+    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), 1u);
+}
+
 TEST(EditorContext, SceneReplacementClearsSelectionBeforeOldSceneIsDestroyed) {
     editor::EditorContext context;
     context.set_scene(std::make_unique<vulcal::scene::Scene>());

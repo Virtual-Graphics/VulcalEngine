@@ -157,9 +157,16 @@ void EditorLayer::draw_file_menu() {
 }
 
 void EditorLayer::handle_shortcuts() {
-    if (!context_.has_project() || context_.playing() || viewport_.controlling_camera() || ImGui::GetIO().WantTextInput ||
+    if (context_.playing() || viewport_.controlling_camera() || ImGui::GetIO().WantTextInput ||
         ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         return;
+
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal)) {
+        actions_->run_guarded([this] { context_.duplicate_selected_entity(); });
+        return;
+    }
+
+    if (!context_.has_project()) return;
 
     const bool new_scene     = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, ImGuiInputFlags_RouteGlobal);
     const bool open_scene    = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal);
