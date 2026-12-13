@@ -59,8 +59,14 @@ void EditorRegistry::draw_operator_dialog() {
         open_dialog_ = title;
     }
     const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
     const bool menu = op->invoke_ == Invoke::ActionMenu;
+    if (menu) {
+        const auto center = viewport->GetCenter();
+        const float top = std::max(viewport->WorkPos.y, center.y - 12 * ImGui::GetFontSize());
+        ImGui::SetNextWindowPos({ center.x, top }, ImGuiCond_Always, { 0.5f, 0.0f });
+    } else {
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
+    }
     const auto flags = menu ? modal_flags | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove : modal_flags;
     const float width = std::min((menu ? 38 : 30) * ImGui::GetFontSize(), viewport->WorkSize.x * 0.9f);
     const float outer_width = width + 2 * ImGui::GetStyle().WindowPadding.x;

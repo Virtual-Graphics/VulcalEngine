@@ -1,5 +1,7 @@
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/plugins/builtin_plugins.h"
+#include "vulcal_editor/plugins/command_search.h"
 
 #include <gtest/gtest.h>
 
@@ -234,6 +236,69 @@ TEST(EditorRegistry, OperatorDiscoveryPublishesOnlyCompleteRegistrationsInOrder)
     EXPECT_EQ(registry.operators().back()->id_, "tools.hidden");
     registry.clear();
     EXPECT_TRUE(registry.operators().empty());
+}
+
+TEST(CommandSearch, FindsUnboundCommandsAndWindowTogglesAndRanksOneRowPerOperator) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<CommandSearchPlugin>();
+    const auto query = [&](std::string_view text) { return command_search::search(registry.context(), text); };
+    EXPECT_TRUE(query("").empty());
+    registry.add_plugin<ToolsWindow>();
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        const auto run = [](const EditorContext&) { return OperatorResult::Finished; };
+        r.add_operator({ .id_ = "extras.pack", .label_ = "Bake", .execute_ = run, .description_ = "Cache geometry" });
+        r.add_operator({ "extras.bake_maps", "Bake Textures", {}, run });
+        r.add_operator({ "extras.invisible", "Rebake", {}, run });
+        r.menu("Render", "extras.pack");
+        r.popup("viewport", "extras.pack");
+        r.bind(ImGuiKey_F5, "extras.pack");
+    });
+    EXPECT_EQ(query("   ").size(), 4u);
+    const auto matches = query("BAKE");
+    ASSERT_EQ(matches.size(), 3u);
+    EXPECT_EQ(matches[0].op_->id_, "extras.pack");
+    EXPECT_EQ(matches[1].op_->id_, "extras.bake_maps");
+    EXPECT_EQ(matches[2].op_->id_, "extras.invisible");
+    EXPECT_EQ(matches[0].category_, "Render");
+    EXPECT_EQ(query("geometry  RENDER ").size(), 1u);
+    EXPECT_EQ(query("EXTRAS.INVISIBLE").size(), 1u);
+    EXPECT_EQ(query("view.tools").size(), 1u);
+    EXPECT_TRUE(query("bake unrelated").empty());
+    ASSERT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    EXPECT_TRUE(query("bake").empty());
+}
+
+TEST(CommandSearch, RequeriesContextAndKeepsBrokenPredicatesLocalToTheirRows) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<HistoryPlugin>();
+    registry.add_plugin<ToolsWindow>();
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        const auto run = [](const EditorContext&) { return OperatorResult::Finished; };
+        r.add_operator({ "err.poll", "Bad poll", [](const auto&) -> bool { throw std::runtime_error("poll error"); }, run });
+        r.add_operator({ .id_ = "err.label", .label_ = "Bad label", .execute_ = run,
+                         .context_label_ = [](const auto&) -> std::string { throw 1; } });
+    });
+    const auto query = [&](std::string_view text) { return command_search::search(registry.context(), text); };
+    const auto broken = query("err.");
+    ASSERT_EQ(broken.size(), 2u);
+    EXPECT_FALSE(broken[0].state_.enabled_);
+    EXPECT_FALSE(broken[1].state_.enabled_);
+    EXPECT_EQ(broken[0].state_.label_, "Bad label");
+    EXPECT_EQ(broken[1].state_.failure_, "poll error");
+    ASSERT_EQ(query("undo").size(), 1u);
+    EXPECT_FALSE(query("undo")[0].state_.enabled_);
+    session.document().new_scene();
+    session.document().create_entity();
+    const auto undo = query("undo create");
+    ASSERT_EQ(undo.size(), 1u);
+    EXPECT_EQ(undo[0].state_.label_, "Undo Create Entity");
+    EXPECT_TRUE(undo[0].state_.enabled_);
+    ASSERT_EQ(query("view.tools").size(), 1u);
+    EXPECT_FALSE(query("view.tools")[0].state_.checked_);
+    registry.invoke("view.tools", registry.context());
+    EXPECT_TRUE(query("view.tools")[0].state_.checked_);
 }
 
 static_assert(!EditCallback<decltype([] { return OperatorResult::Cancelled; })>);

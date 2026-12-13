@@ -60,6 +60,8 @@ add_library(vulcal_editor_lib STATIC
     plugins/component_drawers.cpp
     plugins/entity_plugin.cpp
     plugins/builtin_plugins.cpp
+    plugins/command_search.cpp
+    plugins/command_search_plugin.cpp
     plugins/project_plugin.cpp
     plugins/build_plugin.cpp
     plugins/scene_plugin.cpp

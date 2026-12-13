@@ -10,6 +10,7 @@
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
+#include "vulcal_editor/plugins/command_search.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "vulcal_editor/ui/editor_style.h"
@@ -84,6 +85,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<BuildPlugin>();
     registry_.add_plugin<HistoryPlugin>();
+    registry_.add_plugin<CommandSearchPlugin>();
     registry_.add_plugin<ScenePlugin>();
     registry_.add_plugin<HierarchyPlugin>();
     registry_.add_plugin<InspectorPlugin>();
