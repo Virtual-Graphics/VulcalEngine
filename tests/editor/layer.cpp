@@ -277,6 +277,33 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWhileProjectDialogIsOpen) {
     EXPECT_TRUE(dialog->Active);
 }
 
+TEST_F(EditorLayerTest, NewProjectRejectsInvalidNamesAndCancelKeepsTheCurrentProject) {
+    ScriptProject project;
+    auto& session = layer_->session();
+    layer_->actions().create_project(project.directory, "Existing");
+    const auto original = session.project_file();
+    ASSERT_EQ(layer_->registry().execute("project.new", editor::EditorContext(session)), editor::OperatorResult::Finished);
+    frame();
+    frame();
+    auto* dialog = ImGui::FindWindowByName("New Project");
+    ASSERT_NE(dialog, nullptr);
+    ImGui::ActivateItemByID(dialog->GetID("##name"));
+    frame();
+    ImGui::GetIO().AddInputCharactersUTF8("invalid/name");
+    frame();
+    const auto height = dialog->Size.y;
+    ImGui::ActivateItemByID(dialog->GetID("###create"));
+    frame(); // Submit.
+    frame(); // Draw the inline error.
+    frame(); // ImGui applies the new content size on the following frame.
+    EXPECT_TRUE(dialog->Active);
+    EXPECT_GT(dialog->Size.y, height);
+    ImGui::ActivateItemByID(dialog->GetID("Cancel"));
+    frame();
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+    EXPECT_EQ(session.project_file(), original);
+}
+
 TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOnSaveFailure) {
     ScriptProject project;
     auto& context = layer_->session();

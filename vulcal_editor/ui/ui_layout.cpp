@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <utility>
 
 namespace editor {
@@ -103,6 +104,14 @@ void UILayout::enabled(bool enable, const Draw& draw) {
     ImGui::BeginDisabled(!enable);
     ui::ScopeExit end{ [&] { ImGui::EndDisabled(); enabled_ = previous; } };
     draw(*this);
+}
+
+bool UILayout::input_text(const char* id, std::string& value, float width) {
+    next();
+    ImGui::SetNextItemWidth(width);
+    const bool changed = ImGui::InputText(id, &value);
+    record(changed);
+    return changed;
 }
 
 bool UILayout::button(const char* label, const char* tooltip) {

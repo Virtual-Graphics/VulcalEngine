@@ -7,8 +7,6 @@
 #include "vulcal_editor/ui/ui_layout.h"
 
 #include <IconsLucide.h>
-#include <algorithm>
-#include <imgui.h>
 
 namespace editor {
 
@@ -25,7 +23,6 @@ void BuildSettingsDialog::open() {
 
 void BuildSettingsDialog::draw_contents() {
     UILayout ui;
-    const float width = std::min(30 * ImGui::GetFontSize(), ImGui::GetMainViewport()->WorkSize.x * 0.9f);
     ui.label(ICON_LC_MONITOR_PLAY "  Startup scene");
     ui.value_with_tools(scene_file_.empty() ? "Choose a scene" : base::path_to_utf8(scene_file_), 1, [&](UILayout& tools) {
         if (!tools.button(ICON_LC_FOLDER_OPEN "###browse_scene", "Browse scene")) return;
@@ -37,7 +34,7 @@ void BuildSettingsDialog::draw_contents() {
         } catch (const std::exception& error) {
             error_ = error.what();
         }
-    }, width);
+    }, form_width());
 
     ui.label(ICON_LC_FOLDER_OUTPUT "  Output directory");
     const auto output = output_directory_.empty() ? "Default: project/build" : base::path_to_utf8(output_directory_);
@@ -55,7 +52,7 @@ void BuildSettingsDialog::draw_contents() {
         tools.enabled(!output_directory_.empty(), [&](UILayout& reset) {
             if (reset.button(ICON_LC_ROTATE_CCW "###reset_output", "Use default output directory")) output_directory_.clear();
         });
-    }, width);
+    }, form_width());
 
     draw_inline_error(error_);
     ui.separator();

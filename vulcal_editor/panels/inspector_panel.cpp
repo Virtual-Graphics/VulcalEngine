@@ -8,7 +8,6 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
-#include <misc/cpp/imgui_stdlib.h>
 #include <utility>
 
 namespace editor {
@@ -107,8 +106,8 @@ void InspectorPanel::draw(EditorSession& context, const EditorRegistry& registry
             ImGui::AlignTextToFramePadding();
             ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
             ImGui::SameLine();
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::InputText("##name", &tag.name_)) context.document().set_component(entity, std::move(tag));
+            UILayout layout;
+            if (layout.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
             ImGui::SetItemTooltip("Entity name");
             ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
             ImGui::SetItemTooltip("Entity UUID");

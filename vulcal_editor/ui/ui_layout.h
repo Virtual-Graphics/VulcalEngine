@@ -36,6 +36,7 @@ public:
     void column(const Draw& draw);
     void group(std::string_view id, const Draw& draw);
     void enabled(bool enable, const Draw& draw);
+    bool input_text(const char* id, std::string& value, float width = -1);
     bool button(const char* label, const char* tooltip = nullptr);
     bool primary_button(const char* label);
     bool action(std::string_view id, bool icon_only = false);

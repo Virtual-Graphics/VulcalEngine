@@ -17,6 +17,7 @@ protected:
     void request_open();
     // Call from draw_contents() while the modal is active.
     void close();
+    static float form_width();
     static void draw_inline_error(const std::string& error);
 
 private:

@@ -1,5 +1,6 @@
 #include "vulcal_editor/dialogs/dialog.h"
 
+#include <algorithm>
 #include <imgui.h>
 
 namespace editor {
@@ -27,9 +28,14 @@ void Dialog::draw() {
 
 void Dialog::close() { ImGui::CloseCurrentPopup(); }
 
+float Dialog::form_width() {
+    // Auto-sizing modals need a stable content width, even with long file names.
+    return std::min(30 * ImGui::GetFontSize(), ImGui::GetMainViewport()->WorkSize.x * 0.9f);
+}
+
 void Dialog::draw_inline_error(const std::string& error) {
     if (error.empty()) return;
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 440.0f);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + form_width());
     ImGui::TextColored({ 1.0f, 0.4f, 0.3f, 1.0f }, "%s", error.c_str());
     ImGui::PopTextWrapPos();
 }
