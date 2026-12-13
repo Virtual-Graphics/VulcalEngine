@@ -9,6 +9,7 @@ class EditorActions;
 class NewProjectDialog;
 class PluginRegistration;
 class ViewportPanel;
+class Workspace;
 
 struct ProjectPlugin {
     static constexpr auto id = "vulcal.project";
@@ -37,17 +38,10 @@ struct ScenePlugin {
     void register_editor(PluginRegistration& registration);
 };
 
-struct ViewState {
-    bool hierarchy_open_ = true;
-    bool inspector_open_ = true;
-    bool viewport_open_ = true;
-    bool show_debug_lines_ = true;
-    bool reset_layout_ = false;
-};
-
 struct ViewPlugin {
     static constexpr auto id = "vulcal.view";
-    ViewState& state_;
+    Workspace& workspace_;
+    bool& show_debug_lines_;
     ViewportPanel& viewport_;
     void register_editor(PluginRegistration& registration);
 };

@@ -39,6 +39,8 @@ protected:
         io.Fonts->SetTexID(ImTextureID{ 1 });
         registry_.add_plugin<editor::EntityPlugin>();
         registry_.add_plugin<editor::ComponentDrawers>();
+        registry_.add_plugin<editor::HierarchyPlugin>();
+        registry_.add_plugin<editor::InspectorPlugin>();
         context_.document().set_scene(std::make_unique<vulcal::scene::Scene>());
     }
 
@@ -48,10 +50,10 @@ protected:
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({ 0.0f, 0.0f });
         ImGui::SetNextWindowSize({ 300.0f, 650.0f });
-        hierarchy_.draw(context_, registry_, open_);
+        registry_.workspace().draw_window("hierarchy");
         ImGui::SetNextWindowPos({ 320.0f, 0.0f });
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
-        inspector_.draw(context_, registry_, open_);
+        registry_.workspace().draw_window("inspector");
         ImGui::Render();
     }
 
@@ -66,7 +68,7 @@ protected:
     }
 
     ImVec2 first_row() {
-        const auto* window = ImGui::FindWindowByName("Hierarchy");
+        const auto* window = ImGui::FindWindowByName("###window.hierarchy");
         return { window->DC.CursorStartPos.x + 50.0f, window->DC.CursorStartPos.y + ImGui::GetFontSize() * 0.5f };
     }
 
@@ -80,13 +82,13 @@ protected:
     }
 
     void open_add_component() {
-        auto* window = ImGui::FindWindowByName("Inspector");
+        auto* window = ImGui::FindWindowByName("###window.inspector");
         click({ window->DC.CursorStartPos.x + 40.0f, window->DC.CursorPosPrevLine.y + ImGui::GetFrameHeight() * 0.5f });
     }
 
     // Inspector rows, excluding the UUID text line after Name.
     ImVec2 inspector_row(int row) {
-        const auto start = ImGui::FindWindowByName("Inspector")->DC.CursorStartPos;
+        const auto start = ImGui::FindWindowByName("###window.inspector")->DC.CursorStartPos;
         return { start.x + ImGui::GetFontSize() * 10.0f + 8.0f, start.y + ImGui::GetTextLineHeightWithSpacing() +
                                 row * ImGui::GetFrameHeightWithSpacing() + ImGui::GetFrameHeight() * 0.5f };
     }
@@ -109,9 +111,6 @@ protected:
 
     editor::EditorSession context_;
     editor::EditorRegistry registry_{ context_ };
-    editor::HierarchyPanel hierarchy_;
-    editor::InspectorPanel inspector_;
-    bool open_ = true;
 };
 
 TEST_F(EditorPanels, LeftClickSelectsEntityAndBlankClickClearsSelection) {
@@ -187,7 +186,7 @@ TEST_F(EditorPanels, InspectorEditsNameThroughTextInput) {
     frame();
     frame();
     EXPECT_EQ(context_.document().scene_revision(), revision);
-    auto* window = ImGui::FindWindowByName("Inspector");
+    auto* window = ImGui::FindWindowByName("###window.inspector");
     click({ window->DC.CursorStartPos.x + 40.0f, window->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     auto& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -229,7 +228,7 @@ TEST_F(EditorPanels, InspectorAddsAndRemovesOptionalComponentThroughMenus) {
     open_add_component();
     choose_popup_action();
     ASSERT_TRUE(entity.has_component<vulcal::scene::MeshRendererComponent>());
-    auto* window = ImGui::FindWindowByName("Inspector");
+    auto* window = ImGui::FindWindowByName("###window.inspector");
     const auto start = window->DC.CursorStartPos;
     const float y = start.y + ImGui::GetFrameHeightWithSpacing() * 5.0f + ImGui::GetTextLineHeightWithSpacing();
     click({ start.x + 40.0f, y + ImGui::GetFrameHeight() * 0.5f }, ImGuiMouseButton_Right);
@@ -244,7 +243,7 @@ TEST_F(EditorPanels, ComponentOptionsButtonOpensTheRemovalMenu) {
     entity.add_component<CameraComponent>();
     frame();
     frame();
-    const auto* window = ImGui::FindWindowByName("Inspector");
+    const auto* window = ImGui::FindWindowByName("###window.inspector");
     auto button = inspector_row(5);
     button.x = window->WorkRect.Max.x - 0.5f * ImGui::GetFrameHeight();
     click(button);
@@ -380,7 +379,7 @@ TEST_F(EditorPanels, InspectorRendersOpaqueColorSwatchesOnFirstSelectionAndInPla
     const auto swatch = ImGui::ColorConvertFloat4ToU32({ color.r, color.g, color.b, 1.0f });
     auto check = [&] {
         frame();
-        const auto& vertices = ImGui::FindWindowByName("Inspector")->DrawList->VtxBuffer;
+        const auto& vertices = ImGui::FindWindowByName("###window.inspector")->DrawList->VtxBuffer;
         EXPECT_TRUE(std::ranges::any_of(vertices, [&](const ImDrawVert& vertex) { return vertex.col == swatch; }));
     };
     check();
@@ -460,7 +459,7 @@ TEST_F(EditorPanels, PlayingInspectorDisablesNameAndAddComponent) {
     const auto runtime = context_.selected_entity();
     frame();
     frame();
-    const auto* window = ImGui::FindWindowByName("Inspector");
+    const auto* window = ImGui::FindWindowByName("###window.inspector");
     click({ window->DC.CursorStartPos.x + 40.0f, window->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     ImGui::GetIO().AddInputCharactersUTF8("Unexpected edit");
     frame();
@@ -478,7 +477,7 @@ TEST_F(EditorPanels, PlayingInspectorDisablesTransformAndComponentRemoval) {
     const auto runtime = context_.selected_entity();
     frame();
     frame();
-    const auto* window = ImGui::FindWindowByName("Inspector");
+    const auto* window = ImGui::FindWindowByName("###window.inspector");
     const auto start = window->DC.CursorStartPos;
     auto& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiMod_Ctrl, true);

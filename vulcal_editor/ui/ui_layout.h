@@ -39,6 +39,7 @@ public:
     bool input_text(const char* id, std::string& value, float width = -1);
     bool button(const char* label, const char* tooltip = nullptr);
     bool primary_button(const char* label);
+    UIActions& actions() const;
     bool action(std::string_view id, bool icon_only = false);
     void custom(const std::function<bool()>& draw);
 

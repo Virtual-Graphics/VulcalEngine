@@ -2,6 +2,7 @@
 
 #include "vulcal_editor/core/editor_context.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -14,12 +15,14 @@ public:
     UIActions(const EditorRegistry& registry, EditorContext context) : registry_(registry), context_(context) {}
     const EditorRegistry& registry() const { return registry_; }
     bool button(std::string_view id, bool icon_only = false);
+    void defer(std::string_view id, vulcal::scene::Entity target);
     void execute_pending();
 
 private:
     const EditorRegistry& registry_;
     EditorContext context_;
     std::string pending_;
+    std::optional<vulcal::scene::Entity> target_;
 };
 
 // The caller dispatches after leaving the menu or entity traversal. Returned IDs

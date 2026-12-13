@@ -135,6 +135,11 @@ bool UILayout::primary_button(const char* label) {
     return clicked;
 }
 
+UIActions& UILayout::actions() const {
+    if (!actions_) throw std::logic_error("This layout has no operator context");
+    return *actions_;
+}
+
 bool UILayout::action(std::string_view id, bool icon_only) {
     next();
     return actions_ && actions_->button(id, icon_only);

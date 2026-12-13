@@ -4,7 +4,8 @@
 #include "common/imgui/imgui_renderer.h"
 #include "rhi/device.h"
 #include "scene/components.h"
-#include "vulcal_editor/core/editor_session.h"
+#include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/core/editor_registry.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <SDL3/SDL.h>
@@ -111,128 +112,126 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
 
 } // namespace
 
-void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
-                         EditorSession* context) {
+void ViewportPlugin::register_editor(PluginRegistration& r) {
+    r.window({ .id_ = "viewport", .title_ = "Viewport", .dock_ = DockArea::Center,
+               .icon_ = ICON_LC_BOX, .canvas_ = true, .legacy_name_ = "Viewport" });
+    r.panel({ "viewport.scene", "viewport", Region::Content, [this](UILayout&, const EditorContext& context) {
+        viewport_.draw_contents(device_, renderer_, context.session());
+    } });
+}
+
+void ViewportPanel::begin_frame() {
+    visible_ = focused_ = camera_requested_ = false;
+    pending_pick_.reset();
+}
+
+void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, EditorSession& session) {
     const auto& limits = device.limits();
-    visible_          = false;
-    focused_          = false;
-    camera_requested_ = false;
-    if (!open) {
-        release_camera();
-        pending_pick_.reset();
-        return;
-    }
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0.0f, 0.0f });
-    if (ImGui::Begin("Viewport", &open, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
-        const auto size = ImGui::GetContentRegionAvail();
-        if (size.x >= 1.0f && size.y >= 1.0f) {
-            const auto scale  = ImGui::GetIO().DisplayFramebufferScale;
-            const auto pixels = [](float value, std::uint32_t maximum) {
-                return static_cast<std::uint32_t>(std::clamp(std::round(value), 1.0f, static_cast<float>(maximum)));
-            };
-            const auto width  = pixels(size.x * scale.x, limits.max_render_target_width);
-            const auto height = pixels(size.y * scale.y, limits.max_render_target_height);
-            if (target_) {
-                target_->resize(width, height);
-            } else {
-                target_.emplace(device, vulchovy::render::RenderTarget::Spec{ .width = width, .height = height, .sample_color = true });
-            }
-            const bool bottom_left = renderer.texture_origin_bottom_left();
-            ImGui::Image(renderer.texture_ref(*target_->sampled_color_view()), size, { 0.0f, bottom_left ? 1.0f : 0.0f }, { 1.0f, bottom_left ? 0.0f : 1.0f });
-            const auto image_min     = ImGui::GetItemRectMin();
-            const bool clicked_left  = ImGui::IsItemClicked(ImGuiMouseButton_Left);
-            const bool clicked_right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
-            if (clicked_left || clicked_right) {
-                ImGui::SetWindowFocus();
-            }
-
-            bool gizmo_blocking_pick = false;
-            if (context != nullptr && !context->playing() && !controlling_camera() &&
-                gizmo_op_ != GizmoOperation::None && context->has_scene()) {
-                auto selected = context->selected_entity();
-                if (selected && selected.has_component<vulcal::scene::TransformComponent>()) {
-                    ImGuizmo::OPERATION imguizmo_op = ImGuizmo::TRANSLATE;
-                    float snap_values[3]{ 0.5f, 0.5f, 0.5f };
-                    switch (gizmo_op_) {
-                        case GizmoOperation::Translate:
-                            imguizmo_op = ImGuizmo::TRANSLATE;
-                            break;
-                        case GizmoOperation::Rotate:
-                            imguizmo_op    = ImGuizmo::ROTATE;
-                            snap_values[0] = 15.0f;
-                            break;
-                        case GizmoOperation::Scale:
-                            imguizmo_op    = ImGuizmo::SCALE;
-                            snap_values[0] = snap_values[1] = snap_values[2] = 0.1f;
-                            break;
-                        case GizmoOperation::None:
-                            break;
-                    }
-                    const ImGuizmo::MODE imguizmo_mode =
-                        gizmo_mode_ == GizmoMode::Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
-
-                    const bool snap = base::Input::is_key_down(base::Key::LeftCtrl) ||
-                                      base::Input::is_key_down(base::Key::RightCtrl);
-                    const auto cam = camera_.data(static_cast<float>(width) / static_cast<float>(height));
-                    auto transform = selected.get_component<vulcal::scene::TransformComponent>();
-                    glm::mat4 model = transform.matrix();
-
-                    ImGuizmo::SetOrthographic(false);
-                    ImGuizmo::SetDrawlist();
-                    ImGuizmo::SetRect(image_min.x, image_min.y, size.x, size.y);
-
-                    const bool manipulated = ImGuizmo::Manipulate(
-                        glm::value_ptr(cam.view_), glm::value_ptr(cam.projection_),
-                        imguizmo_op, imguizmo_mode, glm::value_ptr(model), nullptr,
-                        snap ? snap_values : nullptr);
-                    gizmo_blocking_pick = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
-
-                    if (manipulated && ImGuizmo::IsUsing()) {
-                        glm::vec3 scale_out{ 1.0f };
-                        glm::quat orientation{ 1.0f, 0.0f, 0.0f, 0.0f };
-                        glm::vec3 translation_out{ 0.0f };
-                        glm::vec3 skew{ 0.0f };
-                        glm::vec4 perspective{ 0.0f };
-                        if (glm::decompose(model, scale_out, orientation, translation_out, skew, perspective)) {
-                            if (gizmo_op_ == GizmoOperation::Translate) {
-                                transform.translation_ = translation_out;
-                            } else if (gizmo_op_ == GizmoOperation::Rotate) {
-                                transform.rotation_ = glm::eulerAngles(orientation);
-                            } else if (gizmo_op_ == GizmoOperation::Scale) {
-                                transform.scale_ = scale_out;
-                            }
-                            context->document().set_component(selected, transform);
-                        }
-                    }
-                }
-            }
-
-            bool toolbar_hovered = false;
-            if (context != nullptr && !context->playing() && !controlling_camera()) {
-                toolbar_hovered = draw_floating_gizmo_toolbar(image_min, gizmo_op_, gizmo_mode_);
-            }
-
-            if (clicked_left && !controlling_camera() && !gizmo_blocking_pick && !toolbar_hovered) {
-                const auto mouse     = ImGui::GetIO().MousePos;
-                const auto clamp_px  = [](float value, std::uint32_t extent) {
-                    const auto max_coord = extent > 0 ? static_cast<float>(extent - 1) : 0.0f;
-                    return static_cast<std::uint32_t>(std::clamp(std::floor(value), 0.0f, max_coord));
-                };
-                const auto px = clamp_px((mouse.x - image_min.x) * scale.x, width);
-                auto py       = clamp_px((mouse.y - image_min.y) * scale.y, height);
-                if (bottom_left && height > 0) {
-                    py = (height - 1) - py;
-                }
-                pending_pick_ = vulchovy::render::PickRequest{ px, py };
-            }
-            camera_requested_ = clicked_right;
-            visible_          = true;
+    const auto size = ImGui::GetContentRegionAvail();
+    if (size.x >= 1.0f && size.y >= 1.0f) {
+        const auto scale  = ImGui::GetIO().DisplayFramebufferScale;
+        const auto pixels = [](float value, std::uint32_t maximum) {
+            return static_cast<std::uint32_t>(std::clamp(std::round(value), 1.0f, static_cast<float>(maximum)));
+        };
+        const auto width  = pixels(size.x * scale.x, limits.max_render_target_width);
+        const auto height = pixels(size.y * scale.y, limits.max_render_target_height);
+        if (target_) {
+            target_->resize(width, height);
+        } else {
+            target_.emplace(device, vulchovy::render::RenderTarget::Spec{ .width = width, .height = height, .sample_color = true });
         }
-        focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+        const bool bottom_left = renderer.texture_origin_bottom_left();
+        ImGui::Image(renderer.texture_ref(*target_->sampled_color_view()), size, { 0.0f, bottom_left ? 1.0f : 0.0f }, { 1.0f, bottom_left ? 0.0f : 1.0f });
+        const auto image_min     = ImGui::GetItemRectMin();
+        const bool clicked_left  = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+        const bool clicked_right = ImGui::IsItemClicked(ImGuiMouseButton_Right);
+        if (clicked_left || clicked_right) {
+            ImGui::SetWindowFocus();
+        }
+
+        bool gizmo_blocking_pick = false;
+        if (!session.playing() && !controlling_camera() &&
+            gizmo_op_ != GizmoOperation::None && session.has_scene()) {
+            auto selected = session.selected_entity();
+            if (selected && selected.has_component<vulcal::scene::TransformComponent>()) {
+                ImGuizmo::OPERATION imguizmo_op = ImGuizmo::TRANSLATE;
+                float snap_values[3]{ 0.5f, 0.5f, 0.5f };
+                switch (gizmo_op_) {
+                    case GizmoOperation::Translate:
+                        imguizmo_op = ImGuizmo::TRANSLATE;
+                        break;
+                    case GizmoOperation::Rotate:
+                        imguizmo_op    = ImGuizmo::ROTATE;
+                        snap_values[0] = 15.0f;
+                        break;
+                    case GizmoOperation::Scale:
+                        imguizmo_op    = ImGuizmo::SCALE;
+                        snap_values[0] = snap_values[1] = snap_values[2] = 0.1f;
+                        break;
+                    case GizmoOperation::None:
+                        break;
+                }
+                const ImGuizmo::MODE imguizmo_mode =
+                    gizmo_mode_ == GizmoMode::Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+
+                const bool snap = base::Input::is_key_down(base::Key::LeftCtrl) ||
+                                  base::Input::is_key_down(base::Key::RightCtrl);
+                const auto cam = camera_.data(static_cast<float>(width) / static_cast<float>(height));
+                auto transform = selected.get_component<vulcal::scene::TransformComponent>();
+                glm::mat4 model = transform.matrix();
+
+                ImGuizmo::SetOrthographic(false);
+                ImGuizmo::SetDrawlist();
+                ImGuizmo::SetRect(image_min.x, image_min.y, size.x, size.y);
+
+                const bool manipulated = ImGuizmo::Manipulate(
+                    glm::value_ptr(cam.view_), glm::value_ptr(cam.projection_),
+                    imguizmo_op, imguizmo_mode, glm::value_ptr(model), nullptr,
+                    snap ? snap_values : nullptr);
+                gizmo_blocking_pick = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
+
+                if (manipulated && ImGuizmo::IsUsing()) {
+                    glm::vec3 scale_out{ 1.0f };
+                    glm::quat orientation{ 1.0f, 0.0f, 0.0f, 0.0f };
+                    glm::vec3 translation_out{ 0.0f };
+                    glm::vec3 skew{ 0.0f };
+                    glm::vec4 perspective{ 0.0f };
+                    if (glm::decompose(model, scale_out, orientation, translation_out, skew, perspective)) {
+                        if (gizmo_op_ == GizmoOperation::Translate) {
+                            transform.translation_ = translation_out;
+                        } else if (gizmo_op_ == GizmoOperation::Rotate) {
+                            transform.rotation_ = glm::eulerAngles(orientation);
+                        } else if (gizmo_op_ == GizmoOperation::Scale) {
+                            transform.scale_ = scale_out;
+                        }
+                        session.document().set_component(selected, transform);
+                    }
+                }
+            }
+        }
+
+        bool toolbar_hovered = false;
+        if (!session.playing() && !controlling_camera()) {
+            toolbar_hovered = draw_floating_gizmo_toolbar(image_min, gizmo_op_, gizmo_mode_);
+        }
+
+        if (clicked_left && !controlling_camera() && !gizmo_blocking_pick && !toolbar_hovered) {
+            const auto mouse     = ImGui::GetIO().MousePos;
+            const auto clamp_px  = [](float value, std::uint32_t extent) {
+                const auto max_coord = extent > 0 ? static_cast<float>(extent - 1) : 0.0f;
+                return static_cast<std::uint32_t>(std::clamp(std::floor(value), 0.0f, max_coord));
+            };
+            const auto px = clamp_px((mouse.x - image_min.x) * scale.x, width);
+            auto py       = clamp_px((mouse.y - image_min.y) * scale.y, height);
+            if (bottom_left && height > 0) {
+                py = (height - 1) - py;
+            }
+            pending_pick_ = vulchovy::render::PickRequest{ px, py };
+        }
+        camera_requested_ = clicked_right;
+        visible_          = true;
     }
-    ImGui::End();
-    ImGui::PopStyleVar();
-    if (!visible_) release_camera();
+    focused_ = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 }
 
 void ViewportPanel::update_camera(float seconds, SDL_Window* window) {

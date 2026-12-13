@@ -37,7 +37,10 @@ bool UIActions::button(std::string_view id, bool icon_only) {
     if (checked) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     const float size = icon_only && !op->icon_.empty() ? ImGui::GetFrameHeight() : 0.0f;
     const bool clicked = ImGui::Button(label.c_str(), { size, size });
-    if (clicked) pending_ = op->id_;
+    if (clicked) {
+        pending_ = op->id_;
+        target_.reset();
+    }
     if (checked) ImGui::PopStyleColor();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -50,8 +53,16 @@ bool UIActions::button(std::string_view id, bool icon_only) {
     return clicked;
 }
 
+void UIActions::defer(std::string_view id, vulcal::scene::Entity target) {
+    if (id.empty()) return;
+    pending_ = id;
+    target_ = target;
+}
+
 void UIActions::execute_pending() {
-    if (!pending_.empty()) registry_.execute(std::exchange(pending_, {}), context_);
+    if (pending_.empty()) return;
+    const auto target = std::exchange(target_, {});
+    registry_.execute(std::exchange(pending_, {}), target ? EditorContext(context_.session(), target) : context_);
 }
 
 std::string_view draw_operator_menu(const EditorRegistry& registry, const EditorContext& context,

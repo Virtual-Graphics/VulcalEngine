@@ -90,20 +90,13 @@ void ScenePlugin::register_editor(PluginRegistration& r) {
 }
 
 void ViewPlugin::register_editor(PluginRegistration& r) {
-    const auto toggle = [&](const char* id, const char* label, bool& flag, bool separate = false) {
-        r.add_operator({ id, label, {}, [&flag](const EditorContext&) {
-            flag = !flag;
-            return OperatorResult::Finished;
-        }, [&flag](const EditorContext&) { return flag; } });
-        r.menu("View", id, separate);
-    };
-    toggle("view.hierarchy", "Hierarchy", state_.hierarchy_open_);
-    toggle("view.inspector", "Inspector", state_.inspector_open_);
-    toggle("view.viewport", "Viewport", state_.viewport_open_);
-    toggle("view.debug_lines", "Debug Lines", state_.show_debug_lines_, true);
+    r.add_operator({ "view.debug_lines", "Debug Lines", {}, [this](const EditorContext&) {
+        show_debug_lines_ = !show_debug_lines_;
+        return OperatorResult::Finished;
+    }, [this](const EditorContext&) { return show_debug_lines_; } });
+    r.menu("View", "view.debug_lines", true);
     r.add_operator({ "view.reset_layout", "Reset Layout", {}, [this](const EditorContext&) {
-        state_.reset_layout_ = true;
-        state_.hierarchy_open_ = state_.inspector_open_ = state_.viewport_open_ = true;
+        workspace_.reset_layout();
         return OperatorResult::Finished;
     } });
     r.menu("View", "view.reset_layout", true);

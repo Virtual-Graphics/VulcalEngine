@@ -2,12 +2,11 @@
 
 namespace editor {
 
-class EditorSession;
-class EditorRegistry;
+class PluginRegistration;
 
-class HierarchyPanel {
-public:
-    void draw(EditorSession& session, const EditorRegistry& registry, bool& open) const;
+struct HierarchyPlugin {
+    static constexpr auto id = "vulcal.hierarchy";
+    void register_editor(PluginRegistration& registration);
 };
 
 } // namespace editor

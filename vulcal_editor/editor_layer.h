@@ -3,10 +3,7 @@
 #include "asset/asset_manager.h"
 #include "vulcal_editor/core/editor_session.h"
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/panels/hierarchy_panel.h"
-#include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/panels/viewport_panel.h"
-#include "vulcal_editor/plugins/builtin_plugins.h"
 #include "engine/layer.h"
 #include "scene/scene_extractor.h"
 
@@ -49,10 +46,7 @@ public:
     void stop();
 
 private:
-    void draw_workspace();
     void update_window_title();
-
-    std::unique_ptr<apps::ImGuiIntegration> imgui_;
 
     vulcal::asset::AssetManager assets_;
 
@@ -66,13 +60,13 @@ private:
     std::unique_ptr<BuildSettingsDialog> build_settings_dialog_;
     std::unique_ptr<ErrorDialog> error_dialog_;
 
-    HierarchyPanel hierarchy_;
-    InspectorPanel inspector_;
     ViewportPanel viewport_;
 
     std::string base_window_title_;
-    ViewState view_;
+    bool show_debug_lines_ = true;
     EditorRegistry registry_{ session_ };
+    // The workspace settings handler must outlive the ImGui context.
+    std::unique_ptr<apps::ImGuiIntegration> imgui_;
 };
 
 } // namespace editor

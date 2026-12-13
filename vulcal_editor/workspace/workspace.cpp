@@ -33,14 +33,14 @@ void migrate_window(const WindowDefinition& window) {
     ImGui::ClearWindowSettings(window.legacy_name_.c_str());
 }
 
-void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIActions& requests) {
+void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIActions& requests, bool read_only) {
     if (panel.poll_ && !panel.poll_(context)) return;
     ImGui::PushID(panel.id_.c_str());
     ui::ScopeExit pop{ [] { ImGui::PopID(); } };
     if (!panel.title_.empty() && !ImGui::CollapsingHeader((panel.title_ + "###section").c_str(),
             panel.default_open_ ? ImGuiTreeNodeFlags_DefaultOpen : 0)) return;
     UILayout ui(context.session().schema().registry(), requests);
-    panel.draw_(ui, context);
+    ui.enabled(!read_only, [&](UILayout& layout) { panel.draw_(layout, context); });
 }
 
 } // namespace
@@ -156,9 +156,10 @@ void Workspace::draw_window(std::string_view id) {
         ui::ScopeExit end{ [] { ImGui::End(); } };
         if (!open) set_open(id, false);
         if (!visible || !open) return;
+        const bool read_only = window.read_only_on_play_ && context.session().playing();
         for (const auto region: { Region::Header, Region::Content, Region::Footer }) {
             for (const auto* panel: registry_.panels()) {
-                if (panel->window_ == id && panel->region_ == region) draw_panel(*panel, context, requests);
+                if (panel->window_ == id && panel->region_ == region) draw_panel(*panel, context, requests, read_only);
             }
         }
     }

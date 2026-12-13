@@ -2,6 +2,8 @@
 #include "base/window.h"
 #include "common/imgui/imgui_renderer.h"
 #include "vulcal_editor/panels/viewport_panel.h"
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/core/editor_session.h"
 #include "engine/gl_context.h"
 #include "rhi/opengl/image_view.h"
 
@@ -33,6 +35,7 @@ protected:
                 base::WindowProps{ .title = "Viewport test", .width = 640, .height = 480 }, SDL_WINDOW_OPENGL);
         graphics_ = std::make_unique<engine::GLContext>(window_->handle());
         ImGui::CreateContext();
+        registry_.add_plugin<editor::ViewportPlugin>(viewport_, graphics_->device(), renderer_);
         auto& io                        = ImGui::GetIO();
         io.IniFilename                  = nullptr;
         io.DisplaySize                  = { 640.0f, 480.0f };
@@ -55,6 +58,7 @@ protected:
     }
 
     void TearDown() override {
+        registry_.clear();
         viewport_.release_resources();
         ImGui::DestroyContext();
         graphics_.reset();
@@ -64,9 +68,12 @@ protected:
     void frame(bool popup = false, ImVec2 size = { 600.0f, 440.0f }) {
         window_->poll_events();
         ImGui::NewFrame();
-        ImGui::SetNextWindowPos({ 0.0f, 0.0f });
-        ImGui::SetNextWindowSize(size);
-        viewport_.draw(open_, graphics_->device(), renderer_);
+        viewport_.begin_frame();
+        if (registry_.workspace().is_open("viewport")) {
+            ImGui::SetNextWindowPos({ 0.0f, 0.0f });
+            ImGui::SetNextWindowSize(size);
+            registry_.workspace().draw_window("viewport");
+        }
         if (popup) {
             ImGui::OpenPopup("Test popup");
             if (ImGui::BeginPopupModal("Test popup")) ImGui::EndPopup();
@@ -106,7 +113,8 @@ protected:
     std::unique_ptr<engine::GLContext> graphics_;
     TestImGuiRenderer renderer_;
     editor::ViewportPanel viewport_;
-    bool open_ = true;
+    editor::EditorSession session_;
+    editor::EditorRegistry registry_{ session_ };
 };
 
 TEST_F(ViewportTest, CameraUsesAttachmentAspectAndMovesOnlyWhileCaptured) {
@@ -144,9 +152,19 @@ TEST_F(ViewportTest, PopupReleasesMouse) {
 
 TEST_F(ViewportTest, ClosingViewportReleasesMouse) {
     capture();
-    open_ = false;
+    registry_.workspace().set_open("viewport", false);
     frame();
     EXPECT_FALSE(viewport_.visible());
+    EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
+}
+
+TEST_F(ViewportTest, UnloadingTheViewportPluginStopsRenderingAndReleasesCamera) {
+    capture();
+    ASSERT_TRUE(registry_.remove_plugin(editor::ViewportPlugin::id));
+    frame();
+    EXPECT_FALSE(viewport_.visible());
+    EXPECT_FALSE(viewport_.controlling_camera());
+    EXPECT_FALSE(viewport_.take_pick_request());
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
 }
 

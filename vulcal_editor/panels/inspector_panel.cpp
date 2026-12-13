@@ -1,6 +1,6 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 
-#include "vulcal_editor/core/editor_session.h"
+#include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "vulcal_editor/ui/ui_layout.h"
@@ -87,39 +87,43 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
     ImGui::EndPopup();
 }
 
+void draw_identity(UILayout& ui, const EditorContext& context) {
+    const auto entity = context.target_entity();
+    if (!entity) {
+        ui.hint(ICON_LC_MOUSE_POINTER_2 "  Select an entity in Hierarchy to edit its components.");
+        return;
+    }
+    const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
+    ImGui::PushID(id.c_str());
+    ui::ScopeExit pop{ [] { ImGui::PopID(); } };
+    auto tag = entity.get_component<scene::TagComponent>();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
+    ImGui::SameLine();
+    if (ui.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
+    ImGui::SetItemTooltip("Entity name");
+    ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
+    ImGui::SetItemTooltip("Entity UUID");
+}
+
 } // namespace
 
-void InspectorPanel::draw(EditorSession& context, const EditorRegistry& registry, bool& open) const {
-    if (!open) return;
-    const auto entity = context.selected_entity();
-    UIActions requests(registry, EditorContext(context, entity));
-    {
-        const bool visible = ImGui::Begin("Inspector", &open);
-        ui::ScopeExit end{ [] { ImGui::End(); } };
-        if (!visible) return;
-        if (entity) {
-            UILayout layout;
-            layout.enabled(!context.playing(), [&](UILayout& ui) {
-                const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
-                ImGui::PushID(id.c_str());
-                ui::ScopeExit pop{ [] { ImGui::PopID(); } };
-                auto tag = entity.get_component<scene::TagComponent>();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
-                ImGui::SameLine();
-                if (ui.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
-                ImGui::SetItemTooltip("Entity name");
-                ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
-                ImGui::SetItemTooltip("Entity UUID");
-                draw_components(context, entity, requests);
-                add_component_menu(context, entity);
-            });
-        } else {
-            UILayout layout;
-            layout.hint(ICON_LC_MOUSE_POINTER_2 "  Select an entity in Hierarchy to edit its components.");
-        }
-    }
-    requests.execute_pending();
+void InspectorPlugin::register_editor(PluginRegistration& r) {
+    r.window({ .id_ = "inspector", .title_ = "Inspector", .dock_ = DockArea::Right,
+               .icon_ = ICON_LC_SLIDERS_HORIZONTAL, .read_only_on_play_ = true, .legacy_name_ = "Inspector" });
+    r.panel({ "inspector.identity", "inspector", Region::Header, draw_identity });
+    const auto selected = [](const EditorContext& context) { return static_cast<bool>(context.target_entity()); };
+    r.panel({ .id_ = "inspector.components", .window_ = "inspector", .region_ = Region::Content,
+        .draw_ = [](UILayout& ui, const EditorContext& context) {
+            const auto entity = context.target_entity();
+            const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
+            ImGui::PushID(id.c_str());
+            ui::ScopeExit pop{ [] { ImGui::PopID(); } };
+            draw_components(context.session(), entity, ui.actions());
+        }, .poll_ = selected });
+    r.panel({ .id_ = "inspector.add", .window_ = "inspector", .region_ = Region::Footer,
+        .draw_ = [](UILayout&, const EditorContext& context) { add_component_menu(context.session(), context.target_entity()); },
+        .poll_ = selected });
 }
 
 } // namespace editor

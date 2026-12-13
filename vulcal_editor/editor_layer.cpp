@@ -11,6 +11,9 @@
 #include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/panels/hierarchy_panel.h"
+#include "vulcal_editor/panels/inspector_panel.h"
+#include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
 #include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
@@ -20,7 +23,6 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
-#include <imgui_internal.h>
 #include <ImGuizmo.h>
 #include <stdexcept>
 #include <utility>
@@ -85,6 +87,7 @@ void EditorLayer::on_attach() {
                 16.0f, &icon_cfg, icon_ranges);
         });
     ui::apply_editor_style();
+    registry_.workspace().install_settings();
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";
@@ -100,7 +103,10 @@ void EditorLayer::on_attach() {
 
     registry_.add_plugin<ProjectPlugin>(*actions_, *new_project_dialog_, *build_settings_dialog_, viewport_);
     registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
-    registry_.add_plugin<ViewPlugin>(view_, viewport_);
+    registry_.add_plugin<HierarchyPlugin>();
+    registry_.add_plugin<InspectorPlugin>();
+    registry_.add_plugin<ViewportPlugin>(viewport_, application().get_graphics_device(), imgui_->renderer());
+    registry_.add_plugin<ViewPlugin>(registry_.workspace(), show_debug_lines_, viewport_);
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(*actions_);
     registry_.add_plugin<ComponentDrawers>();
@@ -125,41 +131,13 @@ void EditorLayer::on_detach() {
     application().get_window().set_title(base_window_title_);
 }
 
-void EditorLayer::draw_workspace() {
-    const EditorContext context(session_);
-    actions_->run_guarded([&] {
-        const auto id = draw_main_menu(registry_, context);
-        if (!id.empty()) registry_.execute(id, context);
-    });
-
-    const auto* viewport    = ImGui::GetMainViewport();
-    const ImGuiID dockspace = ImGui::GetID("EditorDockSpace");
-    if (view_.reset_layout_ || ImGui::DockBuilderGetNode(dockspace) == nullptr) {
-        // DockBuilder's internal API is confined to initial layout creation.
-        ImGui::DockBuilderRemoveNode(dockspace);
-        ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
-        ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
-        ImGuiID center      = dockspace;
-        const ImGuiID left  = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-        const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
-        ImGui::DockBuilderDockWindow("Hierarchy", left);
-        ImGui::DockBuilderDockWindow("Inspector", right);
-        ImGui::DockBuilderDockWindow("Viewport", center);
-        ImGui::DockBuilderFinish(dockspace);
-        view_.reset_layout_ = false;
-    }
-    ImGui::DockSpaceOverViewport(dockspace, viewport);
-}
-
 void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
     session_.update_play(dt.get_seconds());
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
-    draw_workspace();
-    actions_->run_guarded([&] { hierarchy_.draw(session_, registry_, view_.hierarchy_open_); });
-    actions_->run_guarded([&] { inspector_.draw(session_, registry_, view_.inspector_open_); });
-    viewport_.draw(view_.viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
+    viewport_.begin_frame();
+    registry_.workspace().draw(*actions_);
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!session_.playing()) {
@@ -207,7 +185,7 @@ void EditorLayer::on_render() {
                 const auto render_data = extractor_->extract(session_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
 
-                if (view_.show_debug_lines_ && !debug_lines.empty()) {
+                if (show_debug_lines_ && !debug_lines.empty()) {
                     vulchovy::render::DebugDrawData debug_data;
                     debug_data.lines = std::move(debug_lines);
                     renderer_->add_debug_pass(fg, bb, render_data.camera_, debug_data);

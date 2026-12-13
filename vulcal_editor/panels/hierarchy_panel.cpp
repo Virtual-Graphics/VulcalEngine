@@ -4,6 +4,7 @@
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
+#include "vulcal_editor/ui/ui_layout.h"
 
 #include <IconsLucide.h>
 #include <imgui.h>
@@ -20,44 +21,44 @@ const char* entity_icon(vulcal::scene::Entity entity) {
     return ICON_LC_BOX;
 }
 
-} // namespace
-
-void HierarchyPanel::draw(EditorSession& session, const EditorRegistry& registry, bool& open) const {
-    if (!open) return;
-    std::string_view pending;
-    std::optional<vulcal::scene::Entity> target;
-    if (ImGui::Begin("Hierarchy", &open)) {
-        bool over_entity = false;
-        const auto selected = session.selected_entity();
-        session.scene().each<vulcal::scene::TagComponent>([&](vulcal::scene::Entity entity, const auto& tag) {
-            const auto id = entity.get_component<vulcal::scene::IDComponent>().id_.to_string();
-            ImGui::PushID(id.c_str());
-            // A fixed hidden ID keeps duplicate names and names containing ## independent.
-            auto position = ImGui::GetCursorScreenPos();
-            if (ImGui::Selectable("##entity", entity == selected, 0, { 0, ImGui::GetFrameHeight() })) session.select(entity);
-            position.y += ImGui::GetStyle().FramePadding.y;
-            auto* draw = ImGui::GetWindowDrawList();
-            draw->AddText(position, ImGui::GetColorU32(entity == selected ? ImGuiCol_Text : ImGuiCol_CheckMark), entity_icon(entity));
-            position.x += ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.x;
-            draw->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
-            over_entity |= ImGui::IsItemHovered();
-            if (ImGui::BeginPopupContextItem("EntityMenu")) {
-                target = entity;
-                pending = draw_operator_menu(registry, EditorContext(session, target), "hierarchy.entity", true);
-                ImGui::EndPopup();
-            }
-            ImGui::PopID();
-        });
-        if (ImGui::BeginPopupContextWindow("CreateEntityMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-            target = vulcal::scene::Entity{};
-            pending = draw_operator_menu(registry, EditorContext(session, target), "hierarchy.blank", true);
+void draw_hierarchy(UILayout& ui, const EditorContext& context) {
+    auto& session = context.session();
+    auto& requests = ui.actions();
+    const auto& registry = requests.registry();
+    bool over_entity = false;
+    const auto selected = session.selected_entity();
+    session.scene().each<vulcal::scene::TagComponent>([&](vulcal::scene::Entity entity, const auto& tag) {
+        const auto id = entity.get_component<vulcal::scene::IDComponent>().id_.to_string();
+        ImGui::PushID(id.c_str());
+        // A fixed hidden ID keeps duplicate names and names containing ## independent.
+        auto position = ImGui::GetCursorScreenPos();
+        if (ImGui::Selectable("##entity", entity == selected, 0, { 0, ImGui::GetFrameHeight() })) session.select(entity);
+        position.y += ImGui::GetStyle().FramePadding.y;
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddText(position, ImGui::GetColorU32(entity == selected ? ImGuiCol_Text : ImGuiCol_CheckMark), entity_icon(entity));
+        position.x += ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.x;
+        draw->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
+        over_entity |= ImGui::IsItemHovered();
+        if (ImGui::BeginPopupContextItem("EntityMenu")) {
+            requests.defer(draw_operator_menu(registry, EditorContext(session, entity), "hierarchy.entity", true), entity);
             ImGui::EndPopup();
         }
-        if (!over_entity && ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) session.select({});
+        ImGui::PopID();
+    });
+    if (ImGui::BeginPopupContextWindow("CreateEntityMenu", ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        const vulcal::scene::Entity blank{};
+        requests.defer(draw_operator_menu(registry, EditorContext(session, blank), "hierarchy.blank", true), blank);
+        ImGui::EndPopup();
     }
-    ImGui::End();
-    // Finish traversal and close ImGui scopes before any structural edit or exception.
-    if (!pending.empty()) registry.execute(pending, EditorContext(session, target));
+    if (!over_entity && ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) session.select({});
+}
+
+} // namespace
+
+void HierarchyPlugin::register_editor(PluginRegistration& r) {
+    r.window({ .id_ = "hierarchy", .title_ = "Hierarchy", .dock_ = DockArea::Left,
+               .icon_ = ICON_LC_LAYERS, .legacy_name_ = "Hierarchy" });
+    r.panel({ "hierarchy.entities", "hierarchy", Region::Content, draw_hierarchy });
 }
 
 } // namespace editor

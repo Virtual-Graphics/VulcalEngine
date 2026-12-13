@@ -15,14 +15,16 @@ class ImGuiRenderer;
 namespace editor {
 
 class EditorSession;
+class PluginRegistration;
 
 enum class GizmoOperation { None, Translate, Rotate, Scale };
 enum class GizmoMode { Local, World };
 
 class ViewportPanel {
 public:
-    void draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
-              EditorSession* context = nullptr);
+    // Reset per-frame submission even if the window is closed, covered or unregistered.
+    void begin_frame();
+    void draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, EditorSession& session);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.
@@ -52,6 +54,14 @@ private:
     GizmoOperation gizmo_op_     = GizmoOperation::Translate;
     GizmoMode gizmo_mode_        = GizmoMode::Local;
     std::optional<vulchovy::render::PickRequest> pending_pick_;
+};
+
+struct ViewportPlugin {
+    static constexpr auto id = "vulcal.viewport";
+    ViewportPanel& viewport_;
+    vulchovy::rhi::Device& device_;
+    apps::ImGuiRenderer& renderer_;
+    void register_editor(PluginRegistration& registration);
 };
 
 } // namespace editor

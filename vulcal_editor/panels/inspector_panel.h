@@ -2,12 +2,11 @@
 
 namespace editor {
 
-class EditorRegistry;
-class EditorSession;
+class PluginRegistration;
 
-class InspectorPanel {
-public:
-    void draw(EditorSession& context, const EditorRegistry& registry, bool& open) const;
+struct InspectorPlugin {
+    static constexpr auto id = "vulcal.inspector";
+    void register_editor(PluginRegistration& registration);
 };
 
 } // namespace editor

@@ -87,7 +87,7 @@ protected:
     }
 
     void add_entity() {
-        const auto* hierarchy = ImGui::FindWindowByName("Hierarchy");
+        const auto* hierarchy = ImGui::FindWindowByName("###window.hierarchy");
         ASSERT_NE(hierarchy, nullptr);
         click({ hierarchy->Pos.x + 40.0f, hierarchy->Pos.y + 300.0f }, ImGuiMouseButton_Right);
         frame();
@@ -110,7 +110,7 @@ protected:
         frame();
     }
 
-    float hierarchy_height() const { return ImGui::FindWindowByName("Hierarchy")->ContentSize.y; }
+    float hierarchy_height() const { return ImGui::FindWindowByName("###window.hierarchy")->ContentSize.y; }
 
     std::unique_ptr<engine::Application> application_;
     editor::EditorLayer* layer_ = nullptr;
@@ -180,7 +180,7 @@ TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
     const auto source = context.document().create_entity();
     const auto revision = context.document().scene_revision();
     frame();
-    const auto* inspector = ImGui::FindWindowByName("Inspector");
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
     ASSERT_NE(inspector, nullptr);
     click({ inspector->DC.CursorStartPos.x + 30.0f, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     ASSERT_TRUE(ImGui::GetIO().WantTextInput);
@@ -247,7 +247,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotInterruptTextEditing) {
     frame();
     add_entity();
     const auto height     = hierarchy_height();
-    const auto* inspector = ImGui::FindWindowByName("Inspector");
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
     ASSERT_NE(inspector, nullptr);
     click({ inspector->DC.CursorStartPos.x + 30.0f, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     ASSERT_TRUE(ImGui::GetIO().WantTextInput);

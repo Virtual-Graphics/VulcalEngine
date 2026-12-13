@@ -23,6 +23,7 @@ struct WindowDefinition {
     bool default_open_ = true;
     // A canvas owns the remaining area, with no window padding or scrolling.
     bool canvas_ = false;
+    bool read_only_on_play_ = false;
     std::string legacy_name_;
 
     std::string name() const;
