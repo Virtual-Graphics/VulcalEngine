@@ -10,6 +10,9 @@
 #include "vulcal_editor/dialogs/error_dialog.h"
 #include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/ui/operator_ui.h"
 #include "engine/application.h"
 #include "render/debug_draw.h"
 #include "render/renderer.h"
@@ -92,6 +95,7 @@ void EditorLayer::on_attach() {
     build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(session_, *actions_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
+    registry_.add_plugin<EntityPlugin>();
     actions_->new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);
@@ -99,6 +103,7 @@ void EditorLayer::on_attach() {
 
 void EditorLayer::on_detach() {
     stop();
+    registry_.clear();
     viewport_.release_resources();
     error_dialog_.reset();
     build_settings_dialog_.reset();
@@ -152,8 +157,8 @@ void EditorLayer::handle_shortcuts() {
         ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         return;
 
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal) && session_.selected_entity()) {
-        actions_->run_guarded([this] { session_.document().duplicate_entity(session_.selected_entity()); });
+    if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
+        actions_->run_guarded([&] { registry_.execute(id, EditorContext(session_)); });
         return;
     }
 
@@ -235,7 +240,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
     draw_workspace();
-    hierarchy_.draw(session_, hierarchy_open_);
+    actions_->run_guarded([&] { hierarchy_.draw(session_, registry_, hierarchy_open_); });
     inspector_.draw(session_, inspector_open_, actions_.get());
     viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
     new_project_dialog_->draw();

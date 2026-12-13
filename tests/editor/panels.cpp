@@ -1,4 +1,6 @@
 #include "vulcal_editor/core/editor_session.h"
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/plugins/entity_plugin.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "scene/components.h"
@@ -24,6 +26,7 @@ protected:
         int width = 0, height = 0;
         io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
         io.Fonts->SetTexID(ImTextureID{ 1 });
+        registry_.add_plugin<editor::EntityPlugin>();
         context_.document().set_scene(std::make_unique<vulcal::scene::Scene>());
     }
 
@@ -33,7 +36,7 @@ protected:
         ImGui::NewFrame();
         ImGui::SetNextWindowPos({ 0.0f, 0.0f });
         ImGui::SetNextWindowSize({ 300.0f, 650.0f });
-        hierarchy_.draw(context_, open_);
+        hierarchy_.draw(context_, registry_, open_);
         ImGui::SetNextWindowPos({ 320.0f, 0.0f });
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
         inspector_.draw(context_, open_);
@@ -93,6 +96,7 @@ protected:
     }
 
     editor::EditorSession context_;
+    editor::EditorRegistry registry_;
     editor::HierarchyPanel hierarchy_;
     editor::InspectorPanel inspector_;
     bool open_ = true;
@@ -125,6 +129,28 @@ TEST_F(EditorPanels, EntityContextMenuDeletesEntityAndClearsInspectorSelection) 
     choose_popup_action();
     EXPECT_FALSE(entity);
     EXPECT_FALSE(context_.selected_entity());
+}
+
+TEST_F(EditorPanels, DuplicateMenuTargetsTheClickedRowWithoutChangingSelectionOnOpen) {
+    using namespace vulcal::scene;
+    auto a = context_.scene().create_entity("A");
+    auto b = context_.scene().create_entity("B");
+    frame();
+    frame();
+    click(first_row());
+    const auto clicked = context_.selected_entity();
+    ASSERT_TRUE(clicked);
+    const auto other = clicked == a ? b : a;
+    context_.select(other);
+    const auto revision = context_.document().scene_revision();
+    click(first_row(), ImGuiMouseButton_Right);
+    EXPECT_EQ(context_.selected_entity(), other);
+    choose_popup_action(1);
+    const auto copy = context_.selected_entity();
+    ASSERT_TRUE(copy);
+    EXPECT_NE(copy, clicked);
+    EXPECT_EQ(copy.get_component<TagComponent>().name_, clicked.get_component<TagComponent>().name_ + " Copy");
+    EXPECT_EQ(context_.document().scene_revision(), revision + 1);
 }
 
 TEST_F(EditorPanels, DuplicateNamesRemainIndependentlySelectable) {

@@ -46,6 +46,8 @@ add_custom_command(
 
 add_library(vulcal_editor_lib STATIC
     core/editor_registry.cpp
+    ui/operator_ui.cpp
+    plugins/entity_plugin.cpp
     editor_layer.cpp
     editor_actions.cpp
     dialogs/dialog.cpp

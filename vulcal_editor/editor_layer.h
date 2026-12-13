@@ -2,6 +2,7 @@
 
 #include "asset/asset_manager.h"
 #include "vulcal_editor/core/editor_session.h"
+#include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/panels/viewport_panel.h"
@@ -41,6 +42,7 @@ public:
 
     EditorSession& session() { return session_; }
     const EditorSession& session() const { return session_; }
+    EditorRegistry& registry() { return registry_; }
     EditorActions& actions();
     PropertyEditor& property_editor() { return inspector_.properties(); }
     void play();
@@ -71,6 +73,7 @@ private:
     InspectorPanel inspector_;
     ViewportPanel viewport_;
 
+    EditorRegistry registry_;
     std::string base_window_title_;
     bool hierarchy_open_        = true;
     bool inspector_open_        = true;

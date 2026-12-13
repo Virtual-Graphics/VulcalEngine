@@ -3,10 +3,11 @@
 namespace editor {
 
 class EditorSession;
+class EditorRegistry;
 
 class HierarchyPanel {
 public:
-    void draw(EditorSession& context, bool& open) const;
+    void draw(EditorSession& session, const EditorRegistry& registry, bool& open) const;
 };
 
 } // namespace editor
