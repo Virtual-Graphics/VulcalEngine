@@ -100,6 +100,10 @@ void draw_status_bar(const EditorContext& context) {
     auto& session = context.session();
     const auto font = ImGui::GetFontSize();
     const auto width = ImGui::GetContentRegionAvail().x;
+    if (context.document().history_faulted()) {
+        ImGui::TextColored({ 1, 0.5f, 0.42f, 1 }, ICON_LC_TRIANGLE_ALERT "  Edit recovery failed. Reopen the scene or start a new one.");
+        return;
+    }
     if (session.playing()) ImGui::TextColored(green, ICON_LC_PLAY "  Playing");
     else if (context.document().scene_dirty()) ImGui::TextColored({ 1, 0.76f, 0.38f, 1 }, ICON_LC_FILE_PEN_LINE "  Unsaved");
     else ImGui::TextDisabled(ICON_LC_CIRCLE_CHECK "  Ready");

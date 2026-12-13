@@ -57,7 +57,7 @@ void draw_components(EditorSession& context, scene::Entity entity, UIActions& ac
         const bool expanded = ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
         ImGui::PopStyleColor();
         const bool remove = !binding.required_ && binding.supports_snapshot() && component_menu();
-        if (remove && !context.playing()) {
+        if (remove && context.can_edit_scene()) {
             context.document().remove_component(entity, binding);
         } else if (expanded) {
             EditInteraction gesture;
@@ -67,7 +67,7 @@ void draw_components(EditorSession& context, scene::Entity entity, UIActions& ac
                 gesture = interaction(context.document(), layout);
                 return layout.changed();
             };
-            if (context.playing() || !binding.supports_snapshot()) {
+            if (!context.can_edit_scene() || !binding.supports_snapshot()) {
                 draw(*component);
                 if (!binding.supports_snapshot()) ImGui::TextDisabled("Read-only: no component snapshot policy.");
             } else {
@@ -90,7 +90,7 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
         const bool attached = binding.find_(context.scene().registry(), entity.handle()).has_value();
         const bool occupied = context.document().component_occupied(binding);
         ImGui::PushID(binding.key_.c_str());
-        if (ImGui::MenuItem(label.c_str(), nullptr, false, !attached && !occupied && binding.supports_snapshot() && !context.playing())) {
+        if (ImGui::MenuItem(label.c_str(), nullptr, false, !attached && !occupied && binding.supports_snapshot() && context.can_edit_scene())) {
             context.document().add_component(entity, binding);
         }
         if (!binding.supports_snapshot() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -117,7 +117,7 @@ void draw_identity(UILayout& ui, const EditorContext& context) {
     ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
     ImGui::SameLine();
     ui.input_text("##name", tag.name_);
-    if (!context.session().playing()) context.document().set_component(entity, std::move(tag), interaction(context.document(), ui));
+    if (context.session().can_edit_scene()) context.document().set_component(entity, std::move(tag), interaction(context.document(), ui));
     ImGui::SetItemTooltip("Entity name");
     ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
     ImGui::SetItemTooltip("Entity UUID");

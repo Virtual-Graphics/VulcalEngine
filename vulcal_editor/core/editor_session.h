@@ -31,6 +31,7 @@ public:
         selection_.set(active_scene(), entity);
     }
 
+    bool can_edit_scene() const { return has_scene() && !playing() && !document_.history_faulted(); }
     bool playing() const { return play_.scene() != nullptr; }
     bool uses_primary_camera() const { return play_.uses_primary_camera(); }
     void begin_play();

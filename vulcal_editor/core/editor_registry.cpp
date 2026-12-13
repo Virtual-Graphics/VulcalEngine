@@ -10,8 +10,7 @@ namespace editor {
 namespace {
 
 bool enabled(const Operator& op, const EditorContext& context) {
-    if (op.transaction_ == TransactionPolicy::Scene &&
-        (!context.session().has_scene() || context.session().playing() || context.document().history_faulted())) return false;
+    if (op.transaction_ == TransactionPolicy::Scene && !context.session().can_edit_scene()) return false;
     return !op.poll_ || op.poll_(context);
 }
 

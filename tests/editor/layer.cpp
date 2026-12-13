@@ -2,6 +2,7 @@
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/plugins/builtin_plugins.h"
 #include "engine/application.h"
 #include "scene/components.h"
 
@@ -230,6 +231,33 @@ TEST_F(EditorLayerTest, WindowTitleShowsSceneNameAndUnsavedMarker) {
     frame();
     EXPECT_STREQ(SDL_GetWindowTitle(window.handle()), "Editor input test - level.vscene *");
     EXPECT_EQ(window.title(), "Editor input test - level.vscene *");
+}
+
+TEST_F(EditorLayerTest, FailedRestoreLeavesTheEditorUsableForRecoveryWithoutRepeatedErrors) {
+    ScriptProject project;
+    layer_->actions().create_project(project.directory, "Recovery");
+    auto& session = layer_->session();
+    auto& doc = session.document();
+    const editor::EditorContext ctx(session);
+    struct Unknown { int value_; };
+    // Simulate a plugin bypassing the document. Undo refuses to silently drop unknown data.
+    EXPECT_THROW(doc.transaction("Bad plugin", [&] {
+        doc.create_entity().add_component<Unknown>();
+        return editor::EditDecision::Cancel;
+    }), std::logic_error);
+    ASSERT_TRUE(doc.history_faulted());
+    frame();
+    frame();
+    EXPECT_TRUE(application_->get_window().title().ends_with(" *"));
+    EXPECT_FALSE(ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupLevel | ImGuiPopupFlags_AnyPopupId));
+    for (const auto* id: { "entity.create", "entity.delete", "scene.save", "scene.play", "edit.undo", "edit.redo" }) {
+        EXPECT_FALSE(layer_->registry().poll(id, ctx)) << id;
+    }
+    EXPECT_TRUE(layer_->registry().poll("scene.open", ctx));
+    press_ctrl_shortcut(ImGuiKey_N);
+    EXPECT_FALSE(doc.history_faulted());
+    EXPECT_FALSE(doc.scene_dirty());
+    EXPECT_TRUE(layer_->registry().poll("entity.create", ctx));
 }
 
 TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWithoutProject) {
@@ -540,6 +568,9 @@ TEST_F(EditorLayerTest, GizmoDragCommitsOnceAndEscapeWhileHeldPreservesRedo) {
     const auto moved = entity.get_component<TransformComponent>();
     ASSERT_NE(moved, TransformComponent{});
     EXPECT_TRUE(doc.interacting());
+    ASSERT_TRUE(layer_->registry().remove_plugin(editor::HistoryPlugin::id));
+    EXPECT_TRUE(doc.interacting());
+    layer_->registry().add_plugin<editor::HistoryPlugin>();
     io.AddMouseButtonEvent(0, false);
     frame();
     EXPECT_EQ(doc.undo_label(), "Move Entity");

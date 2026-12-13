@@ -47,7 +47,7 @@ void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIAc
 
 void draw_regions(const EditorRegistry& registry, const WindowDefinition& window,
                   const EditorContext& context, UIActions& requests) {
-    const bool read_only = window.read_only_on_play_ && context.session().playing();
+    const bool read_only = window.read_only_on_play_ && (context.session().playing() || context.document().history_faulted());
     for (const auto region: { Region::Header, Region::Content, Region::Footer }) {
         for (const auto* panel: registry.panels()) {
             if (panel->window_ == window.id_ && panel->region_ == region) draw_panel(*panel, context, requests, read_only);

@@ -14,13 +14,13 @@ namespace {
 
 bool editing(const EditorContext& ctx) { return !ctx.session().playing(); }
 bool project_open(const EditorContext& ctx) { return editing(ctx) && ctx.session().has_project(); }
-bool can_save(const EditorContext& ctx) { return project_open(ctx) && ctx.session().has_scene(); }
+bool editable_project_scene(const EditorContext& ctx) { return ctx.session().has_project() && ctx.session().can_edit_scene(); }
 OperatorResult operator_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
 
 template<typename Component>
 bool selected_with(const EditorContext& ctx) {
     const auto target = ctx.target_entity();
-    return project_open(ctx) && target && target == ctx.session().selected_entity() && target.has_component<Component>();
+    return editable_project_scene(ctx) && target && target == ctx.session().selected_entity() && target.has_component<Component>();
 }
 
 } // namespace
@@ -95,11 +95,11 @@ void ScenePlugin::register_editor(PluginRegistration& r) {
     } });
     r.add_operator({ "scene.open", "Open Scene...", project_open,
                      [this](const EditorContext&) { return operator_result(actions_.open_scene()); } });
-    r.add_operator({ "scene.save", "Save Scene", can_save,
+    r.add_operator({ "scene.save", "Save Scene", editable_project_scene,
                      [this](const EditorContext&) { return operator_result(actions_.save_scene()); }, {}, {}, ICON_LC_SAVE });
-    r.add_operator({ "scene.save_as", "Save Scene As...", can_save,
+    r.add_operator({ "scene.save_as", "Save Scene As...", editable_project_scene,
                      [this](const EditorContext&) { return operator_result(actions_.save_scene_as()); } });
-    r.add_operator({ "scene.play", "Play", [](const EditorContext& ctx) { return editing(ctx) && ctx.session().has_scene(); },
+    r.add_operator({ "scene.play", "Play", [](const EditorContext& ctx) { return ctx.session().can_edit_scene(); },
                      [this](const EditorContext&) { play_(); return OperatorResult::Finished; }, {}, {}, ICON_LC_PLAY });
     r.add_operator({ "scene.stop", "Stop", [](const EditorContext& ctx) { return ctx.session().playing(); },
                      [](const EditorContext& ctx) { ctx.session().end_play(); return OperatorResult::Finished; }, {}, {}, ICON_LC_SQUARE });

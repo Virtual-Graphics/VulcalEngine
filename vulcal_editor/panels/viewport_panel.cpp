@@ -136,8 +136,7 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
         }
 
         bool gizmo_blocking_pick = false;
-        if (!session.playing() && !controlling_camera() &&
-            gizmo_op_ != GizmoOperation::None && session.has_scene()) {
+        if (session.can_edit_scene() && !controlling_camera() && gizmo_op_ != GizmoOperation::None) {
             auto selected = session.selected_entity();
             if (selected && selected.has_component<vulcal::scene::TransformComponent>()) {
                 ImGuizmo::OPERATION imguizmo_op = ImGuizmo::TRANSLATE;
