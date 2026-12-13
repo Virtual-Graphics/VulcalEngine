@@ -19,6 +19,12 @@ struct ProjectPlugin {
     void register_editor(PluginRegistration& registration);
 };
 
+struct AssetPlugin {
+    static constexpr auto id = "vulcal.asset";
+    EditorActions& actions_;
+    void register_editor(PluginRegistration& registration);
+};
+
 struct ScenePlugin {
     static constexpr auto id = "vulcal.scene";
     EditorActions& actions_;

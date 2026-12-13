@@ -7,6 +7,8 @@
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 
+#include <IconsLucide.h>
+
 namespace editor {
 namespace {
 
@@ -14,6 +16,12 @@ bool editing(const EditorContext& ctx) { return !ctx.session().playing(); }
 bool project_open(const EditorContext& ctx) { return editing(ctx) && ctx.session().has_project(); }
 bool can_save(const EditorContext& ctx) { return project_open(ctx) && ctx.session().has_scene(); }
 OperatorResult dialog_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
+
+template<typename Component>
+bool selected_with(const EditorContext& ctx) {
+    const auto target = ctx.target_entity();
+    return project_open(ctx) && target && target == ctx.session().selected_entity() && target.has_component<Component>();
+}
 
 } // namespace
 
@@ -37,6 +45,20 @@ void ProjectPlugin::register_editor(PluginRegistration& r) {
     r.menu("File", "project.open");
     r.menu("File", "project.build_settings", true);
     r.menu("File", "project.build");
+}
+
+void AssetPlugin::register_editor(PluginRegistration& r) {
+    using namespace vulcal::scene;
+    const auto picker = [&](const char* id, const char* label, Operator::Predicate poll, bool (EditorActions::*choose)()) {
+        r.add_operator({ .id_ = id, .label_ = label, .poll_ = std::move(poll),
+            .execute_ = [this, choose](const EditorContext&) { return dialog_result((actions_.*choose)()); },
+            .icon_ = ICON_LC_FOLDER_OPEN });
+    };
+    picker("asset.import_mesh", "Import mesh", selected_with<MeshRendererComponent>, &EditorActions::import_mesh_asset);
+    picker("asset.import_material", "Import material", selected_with<MeshRendererComponent>, &EditorActions::import_material_asset);
+    picker("asset.import_texture", "Import texture", selected_with<SpriteRendererComponent>, &EditorActions::import_texture_asset);
+    picker("asset.import_skybox", "Import skybox", selected_with<EnvironmentComponent>, &EditorActions::import_skybox_texture_asset);
+    picker("script.assign", "Choose script", selected_with<ScriptComponent>, &EditorActions::assign_script);
 }
 
 void ScenePlugin::register_editor(PluginRegistration& r) {

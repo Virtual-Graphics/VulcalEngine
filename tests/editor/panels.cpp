@@ -39,7 +39,7 @@ protected:
         hierarchy_.draw(context_, registry_, open_);
         ImGui::SetNextWindowPos({ 320.0f, 0.0f });
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
-        inspector_.draw(context_, open_);
+        inspector_.draw(context_, registry_, open_);
         ImGui::Render();
     }
 

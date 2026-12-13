@@ -1,7 +1,7 @@
 #include "vulcal_editor/inspector/property_editor.h"
 
 #include "scene/components.h"
-#include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/ui/operator_ui.h"
 
 #include <cmath>
 #include <imgui.h>
@@ -95,11 +95,9 @@ bool environment(const InspectorGroup& group) {
     return changed;
 }
 
-void import_button(const InspectorField& field, void (EditorActions::*action)()) {
+void import_button(const InspectorField& field, std::string_view id) {
     ImGui::SameLine();
-    ImGui::BeginDisabled(!field.actions_.can_import_);
-    if (ImGui::Button("...##Import")) field.actions_.pending_ = action;
-    ImGui::EndDisabled();
+    field.actions_.button(id, true);
 }
 
 } // namespace
@@ -130,7 +128,7 @@ void register_builtin_drawers(PropertyEditor& editor) {
     editor.component<EnvironmentComponent>(environment);
     editor.field<EnvironmentComponent>("skybox_texture", [](const InspectorField& field) {
         field.draw_default();
-        import_button(field, &EditorActions::import_skybox_texture_asset);
+        import_button(field, "asset.import_skybox");
         if (field.value_.get<vulcal::asset::TextureAssetID>().is_nil()) return false;
         ImGui::SameLine();
         if (!ImGui::Button("Clear##ClearSkyboxTexture")) return false;
@@ -139,24 +137,24 @@ void register_builtin_drawers(PropertyEditor& editor) {
     });
     editor.field<MeshRendererComponent>("mesh_asset_id", [](const InspectorField& field) {
         field.draw_default();
-        import_button(field, &EditorActions::import_mesh_asset);
+        import_button(field, "asset.import_mesh");
         if (field.value_.get<vulcal::asset::MeshAssetID>().is_nil()) ImGui::TextDisabled("Assign a mesh asset to render this entity.");
         return false;
     });
     editor.field<MeshRendererComponent>("material_asset_id", [](const InspectorField& field) {
         field.draw_default();
-        import_button(field, &EditorActions::import_material_asset);
+        import_button(field, "asset.import_material");
         return false;
     });
     editor.field<SpriteRendererComponent>("texture_asset_id", [](const InspectorField& field) {
         field.draw_default();
-        import_button(field, &EditorActions::import_texture_asset);
+        import_button(field, "asset.import_texture");
         return false;
     });
     editor.field<ScriptComponent>("path", [](const InspectorField& field) {
         const auto& path = field.value_.get<std::string>();
         ImGui::Text("%s: %s", field.label_.c_str(), path.empty() ? "None" : path.c_str());
-        import_button(field, &EditorActions::assign_script);
+        import_button(field, "script.assign");
         return false;
     });
 }

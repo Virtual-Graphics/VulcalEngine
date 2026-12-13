@@ -170,7 +170,7 @@ vulcal::scene::Entity EditorActions::require_selected_script() const {
     return target;
 }
 
-void EditorActions::assign_script() {
+bool EditorActions::assign_script() {
     const auto target = require_selected_script();
     if (auto path = dialogs_.open_file(script_filter, context_.assets_directory())) {
         if (context_.selected_entity() != target) throw std::runtime_error("The selected entity changed during script assignment");
@@ -184,10 +184,12 @@ void EditorActions::assign_script() {
             throw std::invalid_argument("The selected script is outside the project directory");
         }
         context_.document().set_component(target, vulcal::scene::ScriptComponent{ .script_path_ = base::path_to_utf8(relative) });
+        return true;
     }
+    return false;
 }
 
-void EditorActions::import_mesh_asset() {
+bool EditorActions::import_mesh_asset() {
     const auto target = require_selected_mesh_renderer("mesh");
     if (auto path = dialogs_.open_file(obj_filter, context_.assets_directory())) {
         if (context_.selected_entity() != target) throw std::runtime_error("The selected entity changed during mesh import");
@@ -200,10 +202,12 @@ void EditorActions::import_mesh_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+        return true;
     }
+    return false;
 }
 
-void EditorActions::import_material_asset() {
+bool EditorActions::import_material_asset() {
     const auto target = require_selected_mesh_renderer("material");
     if (auto path = dialogs_.open_file(material_filter, context_.assets_directory())) {
         if (context_.selected_entity() != target) throw std::runtime_error("The selected entity changed during material import");
@@ -217,10 +221,12 @@ void EditorActions::import_material_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+        return true;
     }
+    return false;
 }
 
-void EditorActions::import_texture_asset() {
+bool EditorActions::import_texture_asset() {
     const auto target = require_selected_sprite_renderer("texture");
     if (auto path = dialogs_.open_file(texture_filter, context_.assets_directory())) {
         if (context_.selected_entity() != target) throw std::runtime_error("The selected entity changed during texture import");
@@ -233,10 +239,12 @@ void EditorActions::import_texture_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+        return true;
     }
+    return false;
 }
 
-void EditorActions::import_skybox_texture_asset() {
+bool EditorActions::import_skybox_texture_asset() {
     context_.require_edit_mode();
     const auto target = context_.selected_entity();
     if (!target || !target.has_component<vulcal::scene::EnvironmentComponent>()) {
@@ -255,7 +263,9 @@ void EditorActions::import_skybox_texture_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+        return true;
     }
+    return false;
 }
 
 } // namespace editor

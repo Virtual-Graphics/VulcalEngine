@@ -3,6 +3,9 @@
 #include "asset/gpu_resource_registry.h"
 #include "common/nfd/file_dialog.h"
 #include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/core/editor_session.h"
 #include "scene/scene_serializer.h"
 #include "engine/gl_context.h"
@@ -446,6 +449,27 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
     const auto replacement = gpu_resources_->resolve(id);
     EXPECT_NE(replacement, gpu);
     EXPECT_NO_THROW(draw(mesh, replacement));
+}
+
+TEST_F(EditorActionsTest, PickerOperatorsRevalidateSelectionAndReportCancellation) {
+    using namespace editor;
+    EditorRegistry registry(context_);
+    registry.add_plugin<AssetPlugin>(*actions_);
+    const auto target = context_.document().create_entity();
+    const EditorContext request(context_, target);
+    EXPECT_FALSE(registry.poll("script.assign", request));
+    target.add_component<vulcal::scene::ScriptComponent>();
+    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Cancelled);
+    EXPECT_EQ(last_filter_, "lua");
+    const auto other = context_.document().create_entity();
+    other.add_component<vulcal::scene::ScriptComponent>();
+    open_path_ = context_.assets_directory() / "selected.lua";
+    std::ofstream(*open_path_) << "return {}";
+    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Disabled);
+    EXPECT_TRUE(other.get_component<vulcal::scene::ScriptComponent>().script_path_.empty());
+    context_.select(target);
+    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Finished);
+    EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "assets/selected.lua");
 }
 
 TEST_F(EditorActionsTest, AssignsProjectRelativeScriptPathFromProject) {

@@ -50,11 +50,11 @@ public:
     bool open_scene();
     bool save_scene();
     bool save_scene_as();
-    void import_mesh_asset();
-    void import_material_asset();
-    void import_texture_asset();
-    void import_skybox_texture_asset();
-    void assign_script();
+    bool import_mesh_asset();
+    bool import_material_asset();
+    bool import_texture_asset();
+    bool import_skybox_texture_asset();
+    bool assign_script();
 
     template<typename Operation>
     void run_guarded(Operation&& operation) noexcept {

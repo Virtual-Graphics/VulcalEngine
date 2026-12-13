@@ -4,14 +4,14 @@
 
 namespace editor {
 
-class EditorActions;
+class EditorRegistry;
 class EditorSession;
 
 class InspectorPanel {
 public:
     InspectorPanel();
     PropertyEditor& properties() { return properties_; }
-    void draw(EditorSession& context, bool& open, EditorActions* actions = nullptr) const;
+    void draw(EditorSession& context, const EditorRegistry& registry, bool& open) const;
 
 private:
     PropertyEditor properties_;

@@ -12,14 +12,8 @@
 
 namespace editor {
 
-class EditorActions;
+class UIActions;
 class PropertyEditor;
-
-// Bound to a single draw call. File dialogs must run after committing the draft.
-struct InspectorActions {
-    bool can_import_ = false;
-    void (EditorActions::*pending_)() = nullptr;
-};
 
 struct InspectorField {
     const vulcal::reflect::Registry& types_;
@@ -27,7 +21,7 @@ struct InspectorField {
     vulcal::reflect::ValueRef value_;
     std::string label_;
     std::optional<vulcal::reflect::Range> range_;
-    InspectorActions& actions_;
+    UIActions& actions_;
 
     bool draw_default() const;
     float step(float fallback = 0.01f) const;
@@ -38,7 +32,7 @@ struct InspectorGroup {
     const vulcal::reflect::Registry& types_;
     const vulcal::reflect::TypeInfo& type_;
     vulcal::reflect::ValueRef object_;
-    InspectorActions& actions_;
+    UIActions& actions_;
 
     bool draw_all() const;
     bool draw(std::string_view name, std::optional<vulcal::reflect::Range> range = {}) const;
@@ -61,7 +55,7 @@ public:
         overrides_[typeid(T)].component_ = std::move(drawer);
     }
 
-    bool draw(const vulcal::reflect::Registry& types, vulcal::reflect::ValueRef object, InspectorActions& actions) const;
+    bool draw(const vulcal::reflect::Registry& types, vulcal::reflect::ValueRef object, UIActions& actions) const;
 
 private:
     friend struct InspectorGroup;

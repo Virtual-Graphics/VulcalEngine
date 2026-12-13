@@ -99,6 +99,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
     registry_.add_plugin<ViewPlugin>(view_, viewport_);
     registry_.add_plugin<EntityPlugin>();
+    registry_.add_plugin<AssetPlugin>(*actions_);
     actions_->new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);
@@ -153,7 +154,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     ImGuizmo::BeginFrame();
     draw_workspace();
     actions_->run_guarded([&] { hierarchy_.draw(session_, registry_, view_.hierarchy_open_); });
-    inspector_.draw(session_, view_.inspector_open_, actions_.get());
+    actions_->run_guarded([&] { inspector_.draw(session_, registry_, view_.inspector_open_); });
     viewport_.draw(view_.viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
     new_project_dialog_->draw();
     build_settings_dialog_->draw();

@@ -188,7 +188,7 @@ bool PropertyEditor::draw_field(const InspectorGroup& group, const reflect::Prop
     return changed && !field.value_.read_only();
 }
 
-bool PropertyEditor::draw(const reflect::Registry& types, reflect::ValueRef object, InspectorActions& actions) const {
+bool PropertyEditor::draw(const reflect::Registry& types, reflect::ValueRef object, UIActions& actions) const {
     const InspectorGroup group{ *this, types, types.get(object.type()), object, actions };
     const auto it = overrides_.find(object.type());
     if (it != overrides_.end() && it->second.component_) return it->second.component_(group);

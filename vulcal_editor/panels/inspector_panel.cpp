@@ -1,6 +1,6 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 
-#include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/ui/operator_ui.h"
 #include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
@@ -11,7 +11,7 @@ namespace editor {
 namespace {
 using namespace vulcal;
 
-void draw_components(EditorSession& context, scene::Entity entity, const PropertyEditor& properties, InspectorActions& actions) {
+void draw_components(EditorSession& context, scene::Entity entity, const PropertyEditor& properties, UIActions& actions) {
     const auto& schema = context.schema();
     const auto& registry = context.scene().registry();
     for (const auto& binding: schema.components()) {
@@ -66,11 +66,12 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
 
 InspectorPanel::InspectorPanel() { register_builtin_drawers(properties_); }
 
-void InspectorPanel::draw(EditorSession& context, bool& open, EditorActions* actions) const {
+void InspectorPanel::draw(EditorSession& context, const EditorRegistry& registry, bool& open) const {
     if (!open) return;
-    InspectorActions requests{ context.has_project() && actions && !context.playing() };
+    const auto entity = context.selected_entity();
+    UIActions requests(registry, EditorContext(context, entity));
     if (ImGui::Begin("Inspector", &open)) {
-        if (const auto entity = context.selected_entity()) {
+        if (entity) {
             ImGui::BeginDisabled(context.playing());
             const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
             ImGui::PushID(id.c_str());
@@ -86,7 +87,7 @@ void InspectorPanel::draw(EditorSession& context, bool& open, EditorActions* act
         }
     }
     ImGui::End();
-    if (requests.can_import_ && requests.pending_) actions->run_guarded([&] { (actions->*requests.pending_)(); });
+    requests.execute_pending();
 }
 
 } // namespace editor

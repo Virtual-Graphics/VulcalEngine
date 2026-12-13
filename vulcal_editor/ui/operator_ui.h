@@ -1,10 +1,26 @@
 #pragma once
 
+#include "vulcal_editor/core/editor_context.h"
+
+#include <string>
 #include <string_view>
 
 namespace editor {
 class EditorRegistry;
-class EditorContext;
+
+// One draw pass, one explicit target. Do not run structural actions inside a draft edit.
+class UIActions {
+public:
+    UIActions(const EditorRegistry& registry, EditorContext context) : registry_(registry), context_(context) {}
+    const EditorRegistry& registry() const { return registry_; }
+    void button(std::string_view id, bool icon_only = false);
+    void execute_pending();
+
+private:
+    const EditorRegistry& registry_;
+    EditorContext context_;
+    std::string pending_;
+};
 
 // The caller dispatches after leaving the menu or entity traversal. Returned IDs
 // borrow the registry and are only valid until the next registration change.
