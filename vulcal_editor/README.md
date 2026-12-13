@@ -8,7 +8,7 @@
 2. [HierarchyPlugin](panels/hierarchy_panel.cpp) 将右键行对应的实体传给 [EditorContext](core/editor_context.h)。快捷键不传显式目标，使用当前选择。右键打开菜单本身不改变选择。
 3. [菜单和快捷键](ui/operator_ui.cpp) 查询同一份注册数据。相机捕获、文本输入、活动控件和弹窗会阻止全局快捷键。菜单使用 Operator ID 建立 ImGui 控件 ID，显示名可以独立修改。
 4. [Workspace](workspace/workspace.cpp) 在 Hierarchy 窗口绘制结束后执行操作。[EditorRegistry](core/editor_registry.cpp) 在执行前再次检查 `poll`。Play 期间、目标失效或存在 Environment 组件时禁止复制。显式目标失效时不会退回到选中项。
-5. [SceneDocument](services/scene_document.cpp) 使用会话的 Schema 复制实体，成功后增加修订号并选中副本。失败时原选择和修订号保持不变。
+5. `entity.duplicate` 声明了 `TransactionPolicy::Scene`。[SceneDocument](editing/scene_structure.cpp) 使用会话的 Schema 复制实体并选中副本。成功后 **Edit** 菜单显示 `Undo Duplicate Entity`。重做按 UUID 恢复副本，不会重新执行插件。
 
 ## 新增一个静态插件
 
@@ -142,23 +142,38 @@ bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs
 
 一次 `SceneDocument` 调用通常就是一步历史。创建、删除、复制实体，增删组件，使用 `set_component` 替换值（包括 `TagComponent` 改名），或用 `edit_component` 编辑独立草稿，都不需要手写撤销逻辑。直接写 `Scene`、`Entity` 或 EnTT 不会被跟踪，不能和文档操作混用来实现可撤销编辑。
 
-要把多个操作合成一步，用 `transaction` 包住文档调用。例如在 Operator 的 `execute_` 中：
+**同步的场景操作**可以声明 `TransactionPolicy::Scene`，由注册表统一管理事务。比如在 `register_editor` 中注册一次创建三盏灯的操作：
 
 ```cpp
+using namespace editor;
 using namespace vulcal::scene;
-auto& doc = ctx.document();
-doc.transaction("Create Lights", [&] {
-    for (const char* name : { "Key", "Fill", "Rim" }) {
-        auto entity = doc.create_entity();
-        doc.set_component(entity, TagComponent{ name });
-        doc.add_component<LightComponent>(entity);
-    }
+r.add_operator({
+    .id_ = "tools.create_lights",
+    .label_ = "Create Lights",
+    .execute_ = [](const EditorContext& ctx) {
+        auto& doc = ctx.document();
+        for (const char* name : { "Key", "Fill", "Rim" }) {
+            auto entity = doc.create_entity();
+            doc.set_component(entity, TagComponent{ name });
+            doc.add_component<LightComponent>(entity);
+        }
+        return OperatorResult::Finished;
+    },
+    .transaction_ = TransactionPolicy::Scene,
 });
+r.menu("Scene", "tools.create_lights");
 ```
 
-- 嵌套事务使用最外层名称。异常退出时逆序回滚该层已完成的操作。批量事务内不能保存、替换文档、进入 Play 或开启跨帧预览。空操作、取消和成功回滚不截断重做分支。撤销后提交新操作才会丢弃原分支。
+- 在 `poll` 和实际派发时都要求 `session.can_edit_scene()`。`Finished` 提交所有文档修改，以 `label_` 命名；`Cancelled`、`Disabled` 和异常都回滚本次修改。异常仍交给上层报告。重做只回放记录，即使卸载该操作插件也不需要它的回调或参数。**重新执行**与**重做**是两件事。
+- 默认 `TransactionPolicy::None` 不加外层事务，单次文档调用仍有自己的历史。打开文件、构建、Play、Undo/Redo、切换窗口等不要声明场景事务。它不负责回滚磁盘、副进程、插件私有状态或单独的选择变化。
+- 非 Operator 代码可用 `doc.transaction("Create Lights", [&] { /* 文档调用 */ });`。无返回值表示正常退出就提交；需要主动取消时返回 `editor::EditDecision::Cancel`，成功路径返回 `editor::EditDecision::Commit`。不接受 `bool` 或 `OperatorResult` 等其他回调结果，避免静默丢失取消信号。
+- 嵌套事务使用最外层名称。取消或异常退出只逆序回滚该层的修改，外层可继续。事务内不能保存、替换文档、进入 Play 或开启跨帧预览。空操作、取消和成功回滚不截断重做分支。撤销后提交新操作才会丢弃原分支。
 - 每个会话独立保留最近 100 个事务，可用 `editor::EditorSession session{ 250 };` 调整。`scene_revision()` 只增不减，预览和回放也会使它变化；`scene_dirty()` 比较当前历史状态和最近一次成功保存的状态，并计入尚未提交的预览。撤销到保存点会清除星号，分支相同深度不代表同一个状态。
 - 切换场景或项目成功后清空历史；Play 使用独立副本，期间不能编辑或回放，Stop 后保留编辑历史。选择本身不入栈，创建、复制、删除会按 UUID 恢复选择和实体身份。重建后的 EnTT 句柄可能改变。撤销导入或脚本选择只恢复组件引用，不回滚磁盘文件。
+
+### 恢复失败时怎么办
+
+撤销或重做失败时，历史会尝试补偿本次已执行的记录。补偿成功则游标不动，可修复原因后再试。**事务回滚失败或补偿自身失败**时，不能假定场景与历史仍一致：`doc.history_faulted()` 为真，保留未保存标记，禁止编辑、保存、Play 和历史回放。状态栏提示重新打开或新建场景。只有成功替换场景或项目后才恢复正常；这会放弃原文档中未保存的内容。独立使用 `EditHistory` 时，须先恢复数据，再用 `clear()` 建立新基线。
 
 ### 连续编辑
 
@@ -166,10 +181,36 @@ Inspector 已将 `UILayout::edit_state()` 接到文档。普通 Drawer 只需要
 
 ```cpp
 doc.set_component(entity, transform, { .source_ = "tools.move", .active_ = dragging,
-    .cancelled_ = escape_pressed, .label_ = "Move Entity" });
+    .cancelled_ = escape_pressed, .label_ = "Move Entity", .owner_ = "tools.viewport" });
 ```
 
-文档仅保留起点和最新快照。松开时提交一步，Esc 恢复起点且不入栈；工具应在松开鼠标前忽略取消后的移动。能比较相等时，拖回原值不入栈。切换选择、保存、进入 Play 或卸载插件会结束预览。`EditorLayer` 每帧调用 `end_edit_frame()`，控件消失或窗口关闭也能收尾。工具也可显式调用 `finish_interaction()` 或 `cancel_interaction()`。
+松开时提交一步，Esc 恢复起点且不入栈；工具应在松开鼠标前忽略取消后的移动。`EditorLayer` 每帧调用 `end_edit_frame()`，控件消失或窗口关闭时自动结束这种手势。`source_` 区分控件，`owner_` 填插件 ID。卸载该插件或本次编辑实际用到的 Inspector Drawer 时默认提交；卸载无关插件、依赖校验失败均不打断编辑。
+
+**多实体、多组件或等待输入的工具**可在插件中保存一个可移动、不可复制的 `editor::SceneInteraction`。下面的 `a`、`b` 是在当前场景按 UUID 重新解析的实体；它们、`EditorContext`、`ValueRef` 都不要跨帧保存。
+
+```cpp
+// 插件成员；id 是该插件的静态 ID。
+editor::SceneInteraction move_;
+
+void begin_move(const editor::EditorContext& ctx) {
+    move_ = ctx.document().begin_interaction("Move Pair", id);
+}
+
+void update_move(vulcal::scene::Entity a, vulcal::scene::Entity b,
+                 const vulcal::scene::TransformComponent& transform_a,
+                 const vulcal::scene::TransformComponent& transform_b,
+                 bool escape_pressed, bool released) {
+    if (!move_.active()) return;
+    if (escape_pressed) return move_.cancel();
+    move_.set_component(a, transform_a);
+    move_.set_component(b, transform_b);
+    if (released) move_.commit();
+}
+```
+
+- 文档同一时间只持有一个预览。每个 UUID 和组件键只保存起点和最新快照；能比较时，回到原值的目标不入栈。`move_.edit_component(...)` 也可用于独立草稿。工具内只修改已有组件，增删实体或组件请使用同步事务。
+- 显式工具可以跨越没有输入的帧，不会跨帧持有事务。提交只生成一步；取消、更新失败或放弃句柄会恢复整组修改。所属插件卸载时默认取消；需要保留结果时给 `begin_interaction` 的第三个参数传 `editor::EditDecision::Commit`。不要把交互启动放进 `TransactionPolicy::Scene` 的回调。
+- 切换选择、写盘、进入 Play、开始其他编辑会提交当前预览。成功替换场景时丢弃旧预览。旧句柄的 `active()` 返回假，`commit()` / `cancel()` 不会影响新工具，继续写入会报错。
 
 ### 快照与所有权
 
@@ -194,6 +235,7 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | --- | --- |
 | [EditorSession](core/editor_session.h) | 持有项目、Schema、选择、编辑文档与 Play 会话，提供当前活动场景 |
 | [SceneDocument](services/scene_document.h) | 创建、打开、保存场景，修改实体和组件，管理交互预览、修订号、撤销历史和保存点 |
+| [SceneInteraction](editing/scene_interaction.h) | 工具持有弱句柄，[文档](editing/scene_interaction.cpp) 管理预览、来源、快照和收尾 |
 | [EditHistory](history/edit_history.h) | 合并事务，管理撤销、重做和保存点；不依赖 Scene、ECS、反射或 ImGui |
 | [Selection](services/selection.h) | 验证当前场景中的实体句柄，在编辑场景与 Play 副本之间按 UUID 恢复选择 |
 | [PlaySession](services/play_session.cpp) | 创建播放副本，项目有脚本根目录时启动脚本，退出时在释放场景前停止脚本 |
@@ -224,7 +266,7 @@ SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug -E '^RHIRend
 ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 ```
 
-历史相关测试覆盖[独立 C++ 事务](../tests/editor/history.cpp)、[组件快照](../tests/ecs/main.cpp)、[文档保存点和结构恢复](../tests/editor/document_history.cpp)、[连续编辑与取消](../tests/editor/panels.cpp)以及[资源引用回放](../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
+历史相关测试覆盖[嵌套取消与回滚失败](../tests/editor/history.cpp)、[Operator 事务与插件卸载](../tests/editor/registry.cpp)、[多目标交互](../tests/editor/document_history.cpp)、[组件快照](../tests/ecs/main.cpp)、[文档保存点和结构恢复](../tests/editor/document_history.cpp)、[连续编辑与取消](../tests/editor/panels.cpp)以及[资源引用回放](../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
 
 建议优先检查[注册回滚与隔离](../tests/editor/registry.cpp)、[右键目标与选择](../tests/editor/panels.cpp)、[脚本启动失败](../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
 
