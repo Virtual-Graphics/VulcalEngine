@@ -89,6 +89,8 @@ void EditorRegistry::clear() {
     panels_.clear();
     toolbar_.clear();
     drawers_.clear();
+    ++revision_;
+    operator_list_.clear();
     operators_.clear();
     main_menus_.clear();
     menus_.clear();
@@ -103,6 +105,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     decltype(toolbar_) toolbar;
     std::unordered_set<std::string_view> panel_ids, toolbar_ids, canvas_contents;
     decltype(drawers_) drawers;
+    decltype(operator_list_) operator_list;
     decltype(operators_) operators;
     std::unordered_set<ImGuiKeyChord> chords;
     std::vector<std::string> main_menus;
@@ -142,6 +145,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
                 throw std::invalid_argument("Invalid or duplicate editor operator: " + op->id_);
             if (op->invoke_ == Invoke::PropertiesDialog && !op->custom_draw_ && !registration.types_.find(op->parameter_type_))
                 throw std::invalid_argument("Missing operator properties or custom draw: " + op->id_);
+            operator_list.push_back(op.get());
         }
         for (const auto& item: registration.toolbar_) {
             if (!operators.contains(item.operator_id_) || !toolbar_ids.insert(item.operator_id_).second)
@@ -178,6 +182,8 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     panels_.swap(panels);
     toolbar_.swap(toolbar);
     drawers_.swap(drawers);
+    ++revision_;
+    operator_list_.swap(operator_list);
     operators_.swap(operators);
     main_menus_.swap(main_menus);
     menus_.swap(menus);

@@ -9,17 +9,9 @@
 #include <utility>
 
 namespace editor {
-namespace {
 
-struct OperatorState {
-    bool enabled_;
-    bool checked_;
-    std::string label_;
-    std::string failure_;
-};
-
-// Never unwind a plugin predicate through an open menu or a property drawer.
-OperatorState state(const EditorRegistry& registry, const EditorContext& context, const OperatorInfo& op) {
+// Keep a failed plugin predicate local to its control, menu item or search result.
+OperatorState operator_state(const EditorRegistry& registry, const EditorContext& context, const OperatorInfo& op) {
     try {
         return { registry.poll(op.id_, context), registry.checked(op.id_, context), registry.label(op.id_, context), {} };
     } catch (const std::exception& e) {
@@ -29,12 +21,10 @@ OperatorState state(const EditorRegistry& registry, const EditorContext& context
     }
 }
 
-} // namespace
-
 bool UIActions::button(std::string_view id, bool icon_only, OperatorPreset preset) {
     const auto* op = registry_.find(id);
     if (!op) return false;
-    const auto [enabled, checked, title, failure] = state(registry_, context_, *op);
+    const auto [enabled, checked, title, failure] = operator_state(registry_, context_, *op);
     auto label = op->icon_.empty() ? op->label_ : icon_only ? op->icon_ : op->icon_ + " " + op->label_;
     label += "###" + op->id_;
     ImGui::BeginDisabled(!enabled);
@@ -79,7 +69,7 @@ std::string_view draw_operator_menu(const EditorRegistry& registry, const Editor
         if (entry.popup_ != popup || entry.menu_ != name) continue;
         const auto& op = *registry.find(entry.operator_id_);
         const auto chord = registry.shortcut(op.id_);
-        const auto [enabled, checked, title, failure] = state(registry, context, op);
+        const auto [enabled, checked, title, failure] = operator_state(registry, context, op);
         if (entry.separator_before_) ImGui::Separator();
         const auto label = (op.icon_.empty() ? title : op.icon_ + " " + title) + "###" + op.id_;
         if (ImGui::MenuItem(label.c_str(), chord ? ImGui::GetKeyChordName(chord) : nullptr, checked, enabled)) clicked = op.id_;

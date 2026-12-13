@@ -9,6 +9,16 @@
 
 namespace editor {
 class EditorRegistry;
+struct OperatorInfo;
+
+struct OperatorState {
+    bool enabled_;
+    bool checked_;
+    std::string label_;
+    std::string failure_;
+};
+
+OperatorState operator_state(const EditorRegistry& registry, const EditorContext& context, const OperatorInfo& op);
 
 // One draw pass, one explicit target. Do not run structural actions inside a draft edit.
 class UIActions {

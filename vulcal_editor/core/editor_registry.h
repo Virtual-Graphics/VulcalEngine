@@ -6,6 +6,7 @@
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
 
+#include <cstdint>
 #include <imgui.h>
 #include <memory>
 #include <span>
@@ -119,6 +120,9 @@ public:
 
     EditorInteraction& interaction() const { return interaction_; }
     EditorContext context(std::optional<vulcal::scene::Entity> target = {}) const;
+    // All published views are borrowed until the next successful registration change.
+    std::uint64_t revision() const { return revision_; }
+    std::span<const OperatorInfo* const> operators() const { return operator_list_; }
     const OperatorInfo* find(std::string_view id) const;
     std::string label(std::string_view id, const EditorContext& context) const;
     bool poll(std::string_view id, const EditorContext& context) const;
@@ -209,6 +213,8 @@ private:
     std::vector<ToolbarEntry> toolbar_;
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
     std::unordered_map<std::type_index, Drawers> drawers_;
+    std::uint64_t revision_ = 0;
+    std::vector<const OperatorInfo*> operator_list_;
     std::unordered_map<std::string_view, Binding> operators_;
     mutable EditorInteraction interaction_;
     mutable std::optional<Pending> pending_;

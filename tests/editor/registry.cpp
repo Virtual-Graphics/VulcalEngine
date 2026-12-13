@@ -210,6 +210,32 @@ struct ToolsExtension {
     void register_editor(PluginRegistration& r) { install_(r); }
 };
 
+TEST(EditorRegistry, OperatorDiscoveryPublishesOnlyCompleteRegistrationsInOrder) {
+    std::vector<int> events;
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<TestPlugin>(events);
+    registry.add_plugin<ToolsWindow>();
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        r.add_operator({ "tools.hidden", "No Menu", {}, [](const auto&) { return OperatorResult::Finished; } });
+    });
+    const auto view = registry.operators();
+    const auto revision = registry.revision();
+    ASSERT_EQ(view.size(), 3u);
+    EXPECT_EQ(view[0], registry.find("test.run"));
+    EXPECT_EQ(view[1], registry.find("view.tools"));
+    EXPECT_EQ(view[2], registry.find("tools.hidden"));
+    EXPECT_THROW(registry.add_plugin<BadPlugin>(BadPlugin::KeyConflict), std::invalid_argument);
+    EXPECT_EQ(registry.revision(), revision);
+    EXPECT_EQ(registry.operators().data(), view.data());
+    ASSERT_TRUE(registry.remove_plugin(ToolsWindow::id));
+    EXPECT_GT(registry.revision(), revision);
+    ASSERT_EQ(registry.operators().size(), 2u);
+    EXPECT_EQ(registry.operators().back()->id_, "tools.hidden");
+    registry.clear();
+    EXPECT_TRUE(registry.operators().empty());
+}
+
 static_assert(!EditCallback<decltype([] { return OperatorResult::Cancelled; })>);
 
 TEST(EditorRegistry, ScenePolicyGroupsNestedEditsAndReplaysDataAfterPluginRemoval) {
