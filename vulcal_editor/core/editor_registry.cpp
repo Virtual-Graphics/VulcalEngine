@@ -9,7 +9,7 @@
 namespace editor {
 namespace {
 
-bool enabled(const Operator& op, const EditorContext& context) {
+bool enabled(const OperatorInfo& op, const EditorContext& context) {
     if (op.transaction_ == TransactionPolicy::Scene && !context.session().can_edit_scene()) return false;
     return !op.poll_ || op.poll_(context);
 }
@@ -38,6 +38,7 @@ EditorRegistry::~EditorRegistry() {
         clear();
     } catch (...) {
         base::log::error("[editor] Failed to resolve an interaction during plugin teardown");
+        pending_.reset();
         while (!plugins_.empty()) plugins_.pop_back();
     }
 }
@@ -87,6 +88,7 @@ void EditorRegistry::clear() {
     require_idle();
     DispatchScope scope(dispatch_depth_);
     for (const auto& plugin: plugins_) session_.document().release_interaction(plugin->id_);
+    pending_.reset();
     windows_.clear();
     panels_.clear();
     toolbar_.clear();
@@ -138,8 +140,10 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
                 throw std::invalid_argument("Invalid or duplicate property drawer: " + field.name_);
         }
         for (const auto& op: registration.operators_) {
-            if (op.id_.empty() || op.label_.empty() || !op.execute_ || !operators.emplace(op.id_, &op).second)
-                throw std::invalid_argument("Invalid or duplicate editor operator: " + op.id_);
+            if (op->id_.empty() || op->label_.empty() || !operators.emplace(op->id_, Binding{ op.get(), &registration.types_ }).second)
+                throw std::invalid_argument("Invalid or duplicate editor operator: " + op->id_);
+            if (op->invoke_ == Invoke::PropertiesDialog && !op->custom_draw_ && !registration.types_.find(op->parameter_type_))
+                throw std::invalid_argument("Missing operator properties or custom draw: " + op->id_);
         }
         for (const auto& item: registration.toolbar_) {
             if (!operators.contains(item.operator_id_) || !toolbar_ids.insert(item.operator_id_).second)
@@ -169,6 +173,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     if (exclude) {
         DispatchScope scope(dispatch_depth_);
         session_.document().release_interaction(exclude->id_);
+        if (pending_ && !operators.contains(pending_->id_)) pending_.reset();
     }
     windows_.swap(windows);
     panels_.swap(panels);
@@ -209,9 +214,9 @@ const WindowDefinition* EditorRegistry::find_window(std::string_view id) const {
     return it != windows_.end() ? *it : nullptr;
 }
 
-const Operator* EditorRegistry::find(std::string_view id) const {
+const OperatorInfo* EditorRegistry::find(std::string_view id) const {
     auto it = operators_.find(id);
-    return it == operators_.end() ? nullptr : it->second;
+    return it == operators_.end() ? nullptr : it->second.op_;
 }
 
 ImGuiKeyChord EditorRegistry::shortcut(std::string_view id) const {
@@ -223,35 +228,109 @@ std::string EditorRegistry::label(std::string_view id, const EditorContext& cont
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
     if (!op) return {};
-    if (op->context_label_ && &context.session() == &session_) return op->context_label_(context);
+    if (op->context_label_ && &context.session() == &session_) return op->context_label_(this->context(context.target_));
     return op->label_;
 }
 
 bool EditorRegistry::poll(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
-    return &context.session() == &session_ && op && enabled(*op, context);
+    return &context.session() == &session_ && op && enabled(*op, this->context(context.target_));
 }
 
 bool EditorRegistry::checked(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
-    return &context.session() == &session_ && op && op->checked_ && op->checked_(context);
+    return &context.session() == &session_ && op && op->checked_ && op->checked_(this->context(context.target_));
 }
 
-OperatorResult EditorRegistry::execute(std::string_view id, const EditorContext& context) const {
+const EditorRegistry& EditorContext::operators() const {
+    if (!operators_) throw std::logic_error("A standalone editor context has no operator host");
+    return *operators_;
+}
+
+EditorInteraction& EditorContext::interaction() const { return operators().interaction(); }
+
+EditorContext EditorRegistry::context(std::optional<vulcal::scene::Entity> target) const {
+    EditorContext ctx(session_, target);
+    ctx.operators_ = this;
+    return ctx;
+}
+
+OperatorResult EditorRegistry::execute(std::string_view id, const EditorContext& ctx) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
     if (!op) throw std::invalid_argument("Unknown editor operator: " + std::string(id));
-    if (&context.session() != &session_ || !enabled(*op, context)) return OperatorResult::Disabled;
-    if (op->transaction_ == TransactionPolicy::None) return op->execute_(context);
+    if (&ctx.session() != &session_) return OperatorResult::Disabled;
+    return run(*op, context(ctx.target_), *op->create());
+}
+
+OperatorResult EditorRegistry::run(const OperatorInfo& op, const EditorContext& ctx, const OperatorInvocation& call) const {
+    if (!enabled(op, ctx) || !call.ready(ctx)) return OperatorResult::Disabled;
+    if (op.transaction_ == TransactionPolicy::None) return call.execute(ctx);
 
     // Record data, not this callback: redo works even after plugin removal.
     OperatorResult result = OperatorResult::Cancelled;
-    context.document().transaction(op->label_, [&] {
-        result = op->execute_(context);
+    ctx.document().transaction(op.label_, [&] {
+        result = call.execute(ctx);
         return result == OperatorResult::Finished ? EditDecision::Commit : EditDecision::Cancel;
     });
+    return result;
+}
+
+std::optional<EditorContext> EditorRegistry::resolve(const Pending& pending) const {
+    if (pending.generation_ != session_.document().generation()) return {};
+    vulcal::scene::Entity target;
+    if (pending.target_) {
+        target = session_.scene().find_by_id(*pending.target_);
+        if (!target) return {};
+    }
+    // Even an empty target is frozen: never redirect a call to a later selection.
+    return context(target);
+}
+
+OperatorResult EditorRegistry::invoke(std::string_view id, const EditorContext& ctx) const {
+    DispatchScope scope(dispatch_depth_);
+    const auto* op = find(id);
+    if (!op) throw std::invalid_argument("Unknown editor operator: " + std::string(id));
+    if (&ctx.session() != &session_) return OperatorResult::Disabled;
+    if (op->invoke_ == Invoke::Execute && !op->prepare_) return run(*op, context(ctx.target_), *op->create());
+    const auto current = context(ctx.target_);
+    if (!enabled(*op, current)) return OperatorResult::Disabled;
+    if (dispatch_depth_ == 1 && pending_ && !resolve(*pending_)) pending_.reset();
+    if (op->invoke_ != Invoke::Execute && pending_) return OperatorResult::Disabled;
+    const auto target = current.target_entity();
+    if (!target && ctx.target_ && *ctx.target_ != vulcal::scene::Entity{}) return OperatorResult::Disabled;
+    Pending pending{ op->id_, session_.document().generation(), {}, op->create() };
+    if (target) pending.target_ = target.get_component<vulcal::scene::IDComponent>().id_;
+    if (!pending.call_->prepare(current)) return OperatorResult::Cancelled;
+    // A native picker may pump platform events and invalidate the original context.
+    const auto resolved = resolve(pending);
+    if (!resolved) return OperatorResult::Disabled;
+    if (op->invoke_ == Invoke::Execute) return run(*op, *resolved, *pending.call_);
+    if (pending_ || !enabled(*op, *resolved)) return OperatorResult::Disabled;
+    pending_ = std::move(pending);
+    return OperatorResult::Pending;
+}
+
+std::string_view EditorRegistry::pending_operator() const {
+    if (!dispatch_depth_ && pending_ && !resolve(*pending_)) pending_.reset();
+    return pending_ ? std::string_view(pending_->id_) : std::string_view{};
+}
+
+void EditorRegistry::cancel_operator() const {
+    require_idle();
+    pending_.reset();
+}
+
+OperatorResult EditorRegistry::confirm_operator() const {
+    require_idle();
+    DispatchScope scope(dispatch_depth_);
+    if (!pending_) return OperatorResult::Disabled;
+    const auto ctx = resolve(*pending_);
+    // Retain the native draft on exceptions so the user can correct and retry.
+    const auto result = ctx ? run(*find(pending_->id_), *ctx, *pending_->call_) : OperatorResult::Disabled;
+    pending_.reset();
     return result;
 }
 

@@ -49,6 +49,8 @@ public:
 
     // Revisions invalidate caches, including during preview and replay. Only
     // history states (not revision numbers) identify the saved document.
+    // A new editing context invalidates deferred calls, ordinary edits do not.
+    std::uint64_t generation() const { return generation_; }
     std::uint64_t scene_revision() const { return scene_revision_; }
     bool scene_dirty() const;
     bool history_faulted() const { return history_.faulted(); }
@@ -142,6 +144,7 @@ private:
     Selection& selection_;
     const PlaySession& play_;
     const vulcal::scene::SceneSchema& schema_;
+    std::uint64_t generation_ = 0;
     std::uint64_t scene_revision_ = 0;
     EditHistory history_;
     std::shared_ptr<ScenePreview> preview_;

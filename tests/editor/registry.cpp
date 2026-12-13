@@ -332,4 +332,119 @@ TEST(EditorRegistry, InvalidWorkspaceContributionsDoNotPublishPartialWindowsOrOp
     attempt([](auto& r) { r.toolbar("view.tools"); r.toolbar("view.tools"); });
 }
 
+struct RenameParams { std::string name_ = "Default"; };
+
+TEST(EditorRegistry, TypedCallsIsolateDraftsAndOnlyTransactOnExecution) {
+    using vulcal::scene::TagComponent;
+    EditorSession session, foreign;
+    EditorRegistry registry(session);
+    auto& doc = session.document();
+    doc.new_scene();
+    const auto target = doc.create_entity();
+    const auto original = target.get_component<TagComponent>().name_;
+    const auto ctx = registry.context(target);
+    bool fail = true;
+    int prepared = 0;
+    registry.add_plugin<ToolsExtension>([&](PluginRegistration& r) {
+        r.parameter_types().type<RenameParams>("Rename").property("name", &RenameParams::name_);
+        r.add_operator<RenameParams>({ .id_ = "tools.rename", .label_ = "Rename",
+            .execute_ = [&](const EditorContext& c, const RenameParams& p) {
+                EXPECT_EQ(&c.operators(), &registry);
+                EXPECT_EQ(&c.interaction(), &registry.interaction());
+                c.document().set_component(c.target_entity(), TagComponent{ p.name_ });
+                if (fail) throw std::runtime_error("retry");
+                return OperatorResult::Finished;
+            }, .transaction_ = TransactionPolicy::Scene, .invoke_ = Invoke::PropertiesDialog,
+            .prepare_ = [&](const EditorContext&, RenameParams& p) {
+                EXPECT_EQ(p.name_, "Default");
+                p.name_ = "Draft " + std::to_string(++prepared);
+                return true;
+            } });
+    });
+    EXPECT_FALSE(session.schema().registry().find<RenameParams>());
+    EXPECT_THROW(registry.execute("tools.rename", ctx, 3), std::invalid_argument);
+    EXPECT_EQ(registry.execute("tools.rename", EditorContext(foreign), RenameParams{}), OperatorResult::Disabled);
+    EXPECT_EQ(registry.invoke("tools.rename", ctx), OperatorResult::Pending);
+    EXPECT_EQ(registry.invoke("tools.rename", ctx), OperatorResult::Disabled);
+    registry.cancel_operator();
+    EXPECT_EQ(registry.invoke("tools.rename", ctx), OperatorResult::Pending);
+    EXPECT_THROW(registry.confirm_operator(), std::runtime_error);
+    EXPECT_EQ(registry.pending_operator(), "tools.rename");
+    EXPECT_EQ(target.get_component<TagComponent>().name_, original);
+    fail = false;
+    EXPECT_EQ(registry.execute("tools.rename", ctx, RenameParams{ "Preset" }), OperatorResult::Finished);
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Preset");
+    session.select({});
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Finished);
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Draft 2");
+    EXPECT_EQ(doc.undo_label(), "Rename");
+    EXPECT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Preset");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(target.get_component<TagComponent>().name_, original);
+    ASSERT_TRUE(doc.redo());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Draft 2");
+}
+
+TEST(EditorRegistry, DeferredCallsRejectLostTargetsChangedDocumentsPlayAndDisabledPoll) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& doc = session.document();
+    doc.new_scene();
+    bool enabled = true;
+    int executed = 0;
+    registry.add_plugin<ToolsExtension>([&](PluginRegistration& r) {
+        r.add_operator({ .id_ = "tools.confirm", .label_ = "Confirm",
+            .poll_ = [&](const auto&) { return enabled; },
+            .execute_ = [&](const auto&) { ++executed; return OperatorResult::Finished; }, .invoke_ = Invoke::Confirm });
+    });
+    const auto other = doc.create_entity();
+    const auto target = doc.create_entity();
+    const auto start = [&] { EXPECT_EQ(registry.invoke("tools.confirm", registry.context()), OperatorResult::Pending); };
+    start();
+    session.select(other);
+    doc.destroy_entity(target);
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Disabled);
+    start();
+    enabled = false;
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Disabled);
+    enabled = true;
+    start();
+    session.begin_play();
+    session.end_play();
+    EXPECT_TRUE(registry.pending_operator().empty());
+    start();
+    doc.new_scene();
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Disabled);
+    start();
+    registry.add_plugin<ToolsWindow>();
+    EXPECT_TRUE(registry.remove_plugin(ToolsWindow::id));
+    EXPECT_EQ(registry.pending_operator(), "tools.confirm");
+    EXPECT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_EQ(executed, 0);
+}
+
+TEST(EditorRegistry, InvalidParameterRegistrationAndRejectedUnloadDoNotDisturbTheDraft) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    EXPECT_THROW(registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        r.add_operator<RenameParams>({ .id_ = "tools.bad", .label_ = "Bad",
+            .execute_ = [](const auto&, const auto&) { return OperatorResult::Finished; }, .invoke_ = Invoke::PropertiesDialog });
+    }), std::invalid_argument);
+    EXPECT_FALSE(registry.find("tools.bad"));
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        r.add_operator({ .id_ = "test.run", .label_ = "Run",
+            .execute_ = [](const auto&) { return OperatorResult::Finished; }, .invoke_ = Invoke::Confirm });
+    });
+    std::vector<int> events;
+    registry.add_plugin<Extension>(events);
+    ASSERT_EQ(registry.invoke("test.run", registry.context()), OperatorResult::Pending);
+    EXPECT_THROW(registry.remove_plugin(ToolsExtension::id), std::invalid_argument);
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Finished);
+    registry.clear();
+}
+
 } // namespace

@@ -7,10 +7,13 @@ void EditorSession::begin_play() {
     document_.require_idle();
     document_.prepare_edit();
     play_.start(scene(), selection_, project_directory());
+    ++document_.generation_;
 }
 
 void EditorSession::end_play() {
-    if (playing()) play_.stop(*project_manager_.current_scene(), selection_);
+    if (!playing()) return;
+    play_.stop(*project_manager_.current_scene(), selection_);
+    ++document_.generation_;
 }
 
 vulcal::scene::Scene& EditorSession::scene() {

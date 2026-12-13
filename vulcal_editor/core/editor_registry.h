@@ -1,6 +1,7 @@
 #pragma once
 
-#include "vulcal_editor/operators/operator.h"
+#include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/operators/operator_invocation.h"
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
 
@@ -32,7 +33,12 @@ struct KeyBinding {
 // Temporary builder. The registry validates all contributions before publishing any of them.
 class PluginRegistration {
 public:
-    void add_operator(Operator op) { operators_.push_back(std::move(op)); }
+    template<typename... Params>
+    void add_operator(OperatorDefinition<Params...> op) {
+        operators_.push_back(std::make_unique<detail::RegisteredOperator<Params...>>(std::move(op)));
+    }
+    // Plugin-local reflection descriptors never enter the scene schema.
+    vulcal::reflect::Registry& parameter_types() { return types_; }
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
@@ -64,7 +70,8 @@ private:
     std::vector<ToolbarEntry> toolbar_;
     std::vector<Field> fields_;
     std::vector<std::pair<std::type_index, ObjectDrawer>> objects_;
-    std::vector<Operator> operators_;
+    vulcal::reflect::Registry types_;
+    std::vector<std::unique_ptr<OperatorInfo>> operators_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;
 };
@@ -100,11 +107,25 @@ public:
     std::span<const PanelDefinition* const> panels() const { return panels_; }
     std::span<const ToolbarEntry> toolbar() const { return toolbar_; }
 
-    const Operator* find(std::string_view id) const;
+    EditorInteraction& interaction() const { return interaction_; }
+    EditorContext context(std::optional<vulcal::scene::Entity> target = {}) const;
+    const OperatorInfo* find(std::string_view id) const;
     std::string label(std::string_view id, const EditorContext& context) const;
     bool poll(std::string_view id, const EditorContext& context) const;
     bool checked(std::string_view id, const EditorContext& context) const;
     OperatorResult execute(std::string_view id, const EditorContext& context) const;
+    template<typename Params>
+    OperatorResult execute(std::string_view id, const EditorContext& ctx, Params params) const {
+        DispatchScope scope(dispatch_depth_);
+        const auto* op = dynamic_cast<const detail::RegisteredOperator<Params>*>(find(id));
+        if (!op) throw std::invalid_argument("Unknown operator or parameter type mismatch: " + std::string(id));
+        if (&ctx.session() != &session_) return OperatorResult::Disabled;
+        return run(*op, context(ctx.target_), *op->with_params(std::move(params)));
+    }
+    OperatorResult invoke(std::string_view id, const EditorContext& context) const;
+    std::string_view pending_operator() const;
+    OperatorResult confirm_operator() const;
+    void cancel_operator() const;
     ImGuiKeyChord shortcut(std::string_view id) const;
     std::span<const std::string> main_menus() const { return main_menus_; }
     std::span<const MenuEntry> menus() const { return menus_; }
@@ -135,6 +156,19 @@ private:
         std::shared_ptr<void> instance_;
         PluginRegistration registration_;
     };
+    struct Pending {
+        std::string id_;
+        std::uint64_t generation_;
+        std::optional<base::UUID> target_;
+        std::unique_ptr<OperatorInvocation> call_;
+        std::string error_;
+    };
+    struct Binding {
+        const OperatorInfo* op_;
+        const vulcal::reflect::Registry* types_;
+    };
+    std::optional<EditorContext> resolve(const Pending& pending) const;
+    OperatorResult run(const OperatorInfo& op, const EditorContext& context, const OperatorInvocation& call) const;
     void install(std::string id, std::shared_ptr<void> instance, PluginRegistration registration);
     void rebuild_bindings(const PluginEntry* exclude = nullptr);
     void require_idle() const;
@@ -146,7 +180,9 @@ private:
     std::vector<ToolbarEntry> toolbar_;
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
     std::unordered_map<std::type_index, Drawers> drawers_;
-    std::unordered_map<std::string_view, const Operator*> operators_;
+    std::unordered_map<std::string_view, Binding> operators_;
+    mutable EditorInteraction interaction_;
+    mutable std::optional<Pending> pending_;
     std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;

@@ -56,6 +56,7 @@ void SceneDocument::save_scene_as(std::filesystem::path scene_file) {
 }
 
 void SceneDocument::reset_scene_document() noexcept {
+    ++generation_;
     preview_.reset();
     history_.clear();
     selection_.clear();

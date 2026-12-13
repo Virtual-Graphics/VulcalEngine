@@ -19,7 +19,7 @@ constexpr auto bar_flags = ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_N
 constexpr ImVec4 green{ 0.39f, 0.86f, 0.63f, 1 };
 constexpr ImVec4 red{ 1.0f, 0.49f, 0.47f, 1 };
 
-float button_width(const Operator& op, ToolbarStyle style, bool compact) {
+float button_width(const OperatorInfo& op, ToolbarStyle style, bool compact) {
     if (!op.icon_.empty() && (style == ToolbarStyle::Icon || compact)) return ImGui::GetFrameHeight();
     const auto label = op.icon_.empty() ? op.label_ : op.icon_ + " " + op.label_;
     return ImGui::CalcTextSize(label.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;

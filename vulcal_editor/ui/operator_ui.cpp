@@ -19,7 +19,7 @@ struct OperatorState {
 };
 
 // Never unwind a plugin predicate through an open menu or a property drawer.
-OperatorState state(const EditorRegistry& registry, const EditorContext& context, const Operator& op) {
+OperatorState state(const EditorRegistry& registry, const EditorContext& context, const OperatorInfo& op) {
     try {
         return { registry.poll(op.id_, context), registry.checked(op.id_, context), registry.label(op.id_, context), {} };
     } catch (const std::exception& e) {
