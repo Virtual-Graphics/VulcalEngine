@@ -16,7 +16,6 @@ namespace editor {
 
 class EditorContext;
 class PluginRegistration;
-class ViewportPanel;
 class Workspace;
 
 struct FileParams {
@@ -82,8 +81,6 @@ struct ScenePlugin {
 struct ViewPlugin {
     static constexpr auto id = "vulcal.view";
     Workspace& workspace_;
-    bool& show_debug_lines_;
-    ViewportPanel& viewport_;
     void register_editor(PluginRegistration& registration);
 };
 

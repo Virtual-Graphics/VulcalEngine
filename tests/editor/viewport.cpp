@@ -35,7 +35,7 @@ protected:
                 base::WindowProps{ .title = "Viewport test", .width = 640, .height = 480 }, SDL_WINDOW_OPENGL);
         graphics_ = std::make_unique<engine::GLContext>(window_->handle());
         ImGui::CreateContext();
-        registry_.add_plugin<editor::ViewportPlugin>(viewport_, graphics_->device(), renderer_);
+        viewport_ = &registry_.add_plugin<editor::ViewportPlugin>(graphics_->device(), renderer_).viewport_;
         auto& io                        = ImGui::GetIO();
         io.IniFilename                  = nullptr;
         io.DisplaySize                  = { 640.0f, 480.0f };
@@ -59,7 +59,6 @@ protected:
 
     void TearDown() override {
         registry_.clear();
-        viewport_.release_resources();
         ImGui::DestroyContext();
         graphics_.reset();
         window_.reset();
@@ -68,7 +67,7 @@ protected:
     void frame(bool popup = false, ImVec2 size = { 600.0f, 440.0f }) {
         window_->poll_events();
         ImGui::NewFrame();
-        viewport_.begin_frame();
+        registry_.begin_frame();
         if (registry_.workspace().is_open("viewport")) {
             ImGui::SetNextWindowPos({ 0.0f, 0.0f });
             ImGui::SetNextWindowSize(size);
@@ -78,7 +77,7 @@ protected:
             ImGui::OpenPopup("Test popup");
             if (ImGui::BeginPopupModal("Test popup")) ImGui::EndPopup();
         }
-        viewport_.update_camera(1.0f / 60.0f, window_->handle());
+        registry_.update_input(1.0f / 60.0f, window_->handle());
         ImGui::Render();
     }
 
@@ -112,28 +111,28 @@ protected:
     std::unique_ptr<base::Window> window_;
     std::unique_ptr<engine::GLContext> graphics_;
     TestImGuiRenderer renderer_;
-    editor::ViewportPanel viewport_;
+    editor::ViewportPanel* viewport_ = nullptr;
     editor::EditorSession session_;
     editor::EditorRegistry registry_{ session_ };
 };
 
 TEST_F(ViewportTest, CameraUsesAttachmentAspectAndMovesOnlyWhileCaptured) {
-    ASSERT_TRUE(viewport_.visible());
-    const auto camera  = viewport_.camera_data();
-    const auto& target = viewport_.attachments();
+    ASSERT_TRUE(viewport_->visible());
+    const auto camera  = viewport_->camera_data();
+    const auto& target = viewport_->attachments();
     EXPECT_NEAR(camera.projection_[1][1] / camera.projection_[0][0],
                 static_cast<float>(target.width) / static_cast<float>(target.height), 1e-5f);
     key(SDL_SCANCODE_W, true);
     frame();
-    EXPECT_EQ(viewport_.camera_data().position_, camera.position_);
+    EXPECT_EQ(viewport_->camera_data().position_, camera.position_);
     capture();
-    EXPECT_GT(glm::length(viewport_.camera_data().position_ - camera.position_), 0.01f);
+    EXPECT_GT(glm::length(viewport_->camera_data().position_ - camera.position_), 0.01f);
     right_button(false);
     frame();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
-    const auto stopped = viewport_.camera_data().position_;
+    const auto stopped = viewport_->camera_data().position_;
     frame();
-    EXPECT_EQ(viewport_.camera_data().position_, stopped);
+    EXPECT_EQ(viewport_->camera_data().position_, stopped);
 }
 
 TEST_F(ViewportTest, EscapeReleasesMouseAndRestoresImGuiCursorPolicy) {
@@ -154,17 +153,21 @@ TEST_F(ViewportTest, ClosingViewportReleasesMouse) {
     capture();
     registry_.workspace().set_open("viewport", false);
     frame();
-    EXPECT_FALSE(viewport_.visible());
+    EXPECT_FALSE(viewport_->visible());
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
 }
 
 TEST_F(ViewportTest, UnloadingTheViewportPluginStopsRenderingAndReleasesCamera) {
     capture();
+    std::weak_ptr view = viewport_->color_view();
     ASSERT_TRUE(registry_.remove_plugin(editor::ViewportPlugin::id));
+    viewport_ = nullptr;
+    EXPECT_TRUE(view.expired());
+    EXPECT_FALSE(registry_.find_window("viewport"));
+    EXPECT_FALSE(registry_.find("viewport.translate"));
+    EXPECT_FALSE(registry_.find("view.debug_lines"));
+    EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
     frame();
-    EXPECT_FALSE(viewport_.visible());
-    EXPECT_FALSE(viewport_.controlling_camera());
-    EXPECT_FALSE(viewport_.take_pick_request());
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
 }
 
@@ -177,13 +180,13 @@ TEST_F(ViewportTest, LosingWindowFocusReleasesMouse) {
 }
 
 TEST_F(ViewportTest, ResizeReplacesAttachmentsAndKeepsRetainedViewsAlive) {
-    auto old_view = viewport_.color_view();
+    auto old_view = viewport_->color_view();
     ASSERT_NE(old_view, nullptr);
-    const auto old_width = viewport_.attachments().width;
+    const auto old_width = viewport_->attachments().width;
     const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*old_view).native_texture();
     frame(false, { 480.0f, 320.0f });
-    ASSERT_NE(viewport_.color_view(), old_view);
-    EXPECT_LT(viewport_.attachments().width, old_width);
+    ASSERT_NE(viewport_->color_view(), old_view);
+    EXPECT_LT(viewport_->attachments().width, old_width);
     EXPECT_EQ(old_view->image().desc().extent.width, old_width);
     EXPECT_TRUE(glIsTexture(texture));
     old_view.reset();
@@ -192,13 +195,13 @@ TEST_F(ViewportTest, ResizeReplacesAttachmentsAndKeepsRetainedViewsAlive) {
 
 TEST_F(ViewportTest, ReleaseResourcesDropsViewsBeforeGraphicsShutdown) {
     capture();
-    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*viewport_.color_view()).native_texture();
+    const auto texture = vulchovy::rhi::gl::require_opengl_image_view(*viewport_->color_view()).native_texture();
     ASSERT_TRUE(glIsTexture(texture));
-    viewport_.release_resources();
+    viewport_->release_resources();
     EXPECT_FALSE(SDL_GetWindowRelativeMouseMode(window_->handle()));
-    EXPECT_FALSE(viewport_.visible());
+    EXPECT_FALSE(viewport_->visible());
     EXPECT_FALSE(glIsTexture(texture));
-    EXPECT_NO_THROW(viewport_.release_resources());
+    EXPECT_NO_THROW(viewport_->release_resources());
 }
 
 } // namespace

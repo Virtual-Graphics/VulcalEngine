@@ -3,9 +3,7 @@
 #include "asset/asset_manager.h"
 #include "vulcal_editor/core/editor_session.h"
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/panels/viewport_panel.h"
 #include "engine/layer.h"
-#include "scene/scene_extractor.h"
 
 #include <memory>
 #include <string>
@@ -48,15 +46,11 @@ private:
 
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
-    std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
 
     EditorSession session_;
     std::unique_ptr<ErrorDialog> error_dialog_;
 
-    ViewportPanel viewport_;
-
     std::string base_window_title_;
-    bool show_debug_lines_ = true;
     EditorRegistry registry_{ session_ };
     // The workspace settings handler must outlive the ImGui context.
     std::unique_ptr<apps::ImGuiIntegration> imgui_;

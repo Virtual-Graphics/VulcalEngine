@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/core/editor_frame.h"
 #include "vulcal_editor/operators/operator_invocation.h"
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
@@ -42,6 +43,7 @@ public:
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
+    void frame_hooks(FrameHooks hooks) { hooks_.push_back(std::move(hooks)); }
     void window(WindowDefinition window) { windows_.push_back(std::move(window)); }
     void panel(PanelDefinition panel) { panels_.push_back(std::move(panel)); }
     void toolbar(std::string id, ToolbarGroup group = ToolbarGroup::Left, ToolbarStyle style = ToolbarStyle::Icon) {
@@ -65,6 +67,7 @@ private:
         std::string name_;
         PropertyDrawer draw_;
     };
+    std::vector<FrameHooks> hooks_;
     std::vector<WindowDefinition> windows_;
     std::vector<PanelDefinition> panels_;
     std::vector<ToolbarEntry> toolbar_;
@@ -83,8 +86,9 @@ public:
     EditorRegistry& operator=(const EditorRegistry&) = delete;
     ~EditorRegistry();
 
+    // The returned reference is borrowed until removal or clear().
     template<typename Plugin, typename... Args>
-    void add_plugin(Args&&... args) {
+    Plugin& add_plugin(Args&&... args) {
         require_idle();
         const std::string id(Plugin::id);
         if (id.empty() || has_plugin(id)) throw std::invalid_argument("Invalid or duplicate editor plugin: " + id);
@@ -94,12 +98,18 @@ public:
             DispatchScope scope(dispatch_depth_);
             instance->register_editor(registration);
         }
-        install(id, std::move(instance), std::move(registration));
+        install(id, instance, std::move(registration));
+        return *instance;
     }
 
     bool has_plugin(std::string_view id) const;
     bool remove_plugin(std::string_view id);
     void clear();
+
+    void begin_frame();
+    bool update_input(float seconds, SDL_Window* window);
+    void render(EditorRenderFrame& frame);
+    void after_render(vulchovy::render::Renderer& renderer);
 
     Workspace& workspace() { return workspace_; }
     const WindowDefinition* find_window(std::string_view id) const;
@@ -135,6 +145,7 @@ public:
 private:
     friend class UILayout;
     friend class Workspace;
+    friend class EditorLayer;
     bool draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const;
     bool draw_property(std::type_index type, const PropertyField& field) const;
     template<typename Drawer>
@@ -176,6 +187,7 @@ private:
 
     EditorSession& session_;
     Workspace workspace_{ *this };
+    std::vector<const FrameHooks*> hooks_;
     std::vector<const WindowDefinition*> windows_;
     std::vector<const PanelDefinition*> panels_;
     std::vector<ToolbarEntry> toolbar_;

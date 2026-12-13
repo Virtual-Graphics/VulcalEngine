@@ -2,15 +2,12 @@
 
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/panels/viewport_panel.h"
 
 #include <IconsLucide.h>
 
 namespace editor {
 namespace {
 
-bool editing(const EditorContext& ctx) { return !ctx.session().playing(); }
-bool project_open(const EditorContext& ctx) { return editing(ctx) && ctx.session().has_project(); }
 OperatorResult operator_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
 
 } // namespace
@@ -41,29 +38,12 @@ void HistoryPlugin::register_editor(PluginRegistration& r) {
 }
 
 void ViewPlugin::register_editor(PluginRegistration& r) {
-    r.add_operator({ "view.debug_lines", "Debug Lines", {}, [this](const EditorContext&) {
-        show_debug_lines_ = !show_debug_lines_;
-        return OperatorResult::Finished;
-    }, [this](const EditorContext&) { return show_debug_lines_; } });
-    r.menu("View", "view.debug_lines", true);
     r.add_operator({ "view.reset_layout", "Reset Layout", {}, [this](const EditorContext&) {
         workspace_.reset_layout();
         return OperatorResult::Finished;
     }, {}, {}, ICON_LC_LAYOUT_TEMPLATE });
     r.menu("View", "view.reset_layout", true);
     r.toolbar("view.reset_layout", ToolbarGroup::Right, ToolbarStyle::Label);
-
-    const auto gizmo = [&](const char* id, const char* label, ImGuiKey key, GizmoOperation mode) {
-        r.add_operator({ id, label, project_open, [this, mode](const EditorContext&) {
-            viewport_.set_gizmo_operation(mode);
-            return OperatorResult::Finished;
-        }, [this, mode](const EditorContext&) { return viewport_.gizmo_operation() == mode; } });
-        r.bind(key, id);
-    };
-    gizmo("viewport.select", "Select", ImGuiKey_Q, GizmoOperation::None);
-    gizmo("viewport.translate", "Translate", ImGuiKey_W, GizmoOperation::Translate);
-    gizmo("viewport.rotate", "Rotate", ImGuiKey_E, GizmoOperation::Rotate);
-    gizmo("viewport.scale", "Scale", ImGuiKey_R, GizmoOperation::Scale);
 }
 
 } // namespace editor

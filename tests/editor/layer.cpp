@@ -1,9 +1,11 @@
 #include "vulcal_editor/editor_layer.h"
+#include "vulcal_editor/editor_camera.h"
 #include "vulcal_editor/project/project_session.h"
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "engine/application.h"
+#include "render/frame_graph/builder.h"
 #include "scene/components.h"
 
 #include <SDL3/SDL.h>
@@ -905,6 +907,52 @@ TEST_F(EditorLayerTest, ViewMenuStateAndGizmoKeysFollowRegisteredOperators) {
     frame();
     EXPECT_TRUE(registry.checked("viewport.rotate", ctx));
     EXPECT_FALSE(registry.checked("viewport.translate", ctx));
+}
+
+struct FrameProbe {
+    static constexpr auto id = "test.frames";
+    std::vector<int>& phases_;
+    bool& fail_;
+    void register_editor(editor::PluginRegistration& r) {
+        r.frame_hooks({
+            .begin_ = [this](const auto&) { phases_.push_back(1); },
+            .input_ = [this](const auto&, float seconds, SDL_Window* window) {
+                EXPECT_GT(seconds, 0);
+                EXPECT_NE(window, nullptr);
+                phases_.push_back(2);
+                return false;
+            },
+            .render_ = [this](const editor::EditorContext& ctx, editor::EditorRenderFrame& frame) {
+                phases_.push_back(3);
+                EXPECT_EQ(frame.sampled_.size(), ctx.operators().has_plugin("vulcal.viewport") ? 1u : 0u);
+                if (fail_) throw std::runtime_error("incomplete graph");
+            },
+            .after_render_ = [this](const auto&, auto&) { phases_.push_back(4); },
+        });
+    }
+};
+
+TEST_F(EditorLayerTest, RenderHooksAbortFailedGraphsAndUnloadIndependentlyOfTheViewport) {
+    auto& registry = layer_->registry();
+    std::vector<int> phases;
+    bool fail = true;
+    registry.add_plugin<FrameProbe>(phases, fail);
+    EXPECT_THROW(frame(), std::runtime_error);
+    EXPECT_EQ(phases, (std::vector<int>{ 1, 2, 3 }));
+    phases.clear();
+    fail = false;
+    frame();
+    EXPECT_EQ(phases, (std::vector<int>{ 1, 2, 3, 4 }));
+    phases.clear();
+    ASSERT_TRUE(registry.remove_plugin("vulcal.viewport"));
+    frame();
+    EXPECT_EQ(phases, (std::vector<int>{ 1, 2, 3, 4 }));
+    EXPECT_FALSE(registry.find("viewport.translate"));
+    EXPECT_TRUE(registry.find("view.reset_layout"));
+    phases.clear();
+    ASSERT_TRUE(registry.remove_plugin(FrameProbe::id));
+    frame();
+    EXPECT_TRUE(phases.empty());
 }
 
 } // namespace

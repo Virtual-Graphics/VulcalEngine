@@ -89,6 +89,7 @@ void EditorRegistry::clear() {
     DispatchScope scope(dispatch_depth_);
     for (const auto& plugin: plugins_) session_.document().release_interaction(plugin->id_);
     pending_.reset();
+    hooks_.clear();
     windows_.clear();
     panels_.clear();
     toolbar_.clear();
@@ -101,6 +102,7 @@ void EditorRegistry::clear() {
 }
 
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
+    decltype(hooks_) hooks;
     decltype(windows_) windows;
     decltype(panels_) panels;
     decltype(toolbar_) toolbar;
@@ -114,6 +116,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     for (const auto& plugin: plugins_) {
         if (plugin.get() == exclude) continue;
         const auto& registration = plugin->registration_;
+        for (const auto& hook: registration.hooks_) hooks.push_back(&hook);
         for (const auto& window: registration.windows_) {
             if (!valid_workspace_id(window.id_) || window.title_.empty() ||
                 std::ranges::find(windows, window.id_, &WindowDefinition::id_) != windows.end())
@@ -175,6 +178,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         session_.document().release_interaction(exclude->id_);
         if (pending_ && !operators.contains(pending_->id_)) pending_.reset();
     }
+    hooks_.swap(hooks);
     windows_.swap(windows);
     panels_.swap(panels);
     toolbar_.swap(toolbar);
@@ -207,6 +211,33 @@ bool EditorRegistry::draw_property(std::type_index type, const PropertyField& fi
         }
     }
     return field.draw_default();
+}
+
+void EditorRegistry::begin_frame() {
+    DispatchScope scope(dispatch_depth_);
+    for (const auto* hook: hooks_) {
+        if (hook->begin_) interaction_.run_guarded([&] { hook->begin_(context()); });
+    }
+}
+
+bool EditorRegistry::update_input(float seconds, SDL_Window* window) {
+    DispatchScope scope(dispatch_depth_);
+    bool captured = false;
+    for (const auto* hook: hooks_) {
+        if (hook->input_) interaction_.run_guarded([&] { captured |= hook->input_(context(), seconds, window); });
+    }
+    return captured;
+}
+
+void EditorRegistry::render(EditorRenderFrame& frame) {
+    DispatchScope scope(dispatch_depth_);
+    // A partially built graph must abort as a whole. Do not swallow exceptions here.
+    for (const auto* hook: hooks_) if (hook->render_) hook->render_(context(), frame);
+}
+
+void EditorRegistry::after_render(vulchovy::render::Renderer& renderer) {
+    DispatchScope scope(dispatch_depth_);
+    for (const auto* hook: hooks_) if (hook->after_render_) hook->after_render_(context(), renderer);
 }
 
 const WindowDefinition* EditorRegistry::find_window(std::string_view id) const {

@@ -1,0 +1,82 @@
+#include "vulcal_editor/panels/viewport_panel.h"
+#include "vulcal_editor/core/editor_registry.h"
+
+#include <IconsLucide.h>
+#include <ImGuizmo.h>
+#include <utility>
+
+namespace editor {
+namespace {
+
+void select_pick(EditorSession& session, std::uint32_t pick_id) {
+    vulcal::scene::Entity picked;
+    if (pick_id != 0 && session.has_scene()) {
+        const vulcal::scene::Entity candidate{ static_cast<entt::entity>(pick_id - 1u), session.scene() };
+        if (candidate.valid()) picked = candidate;
+    }
+    session.select(picked);
+}
+
+} // namespace
+
+void ViewportPlugin::register_editor(PluginRegistration& r) {
+    r.window({ .id_ = "viewport", .title_ = "Viewport", .dock_ = DockArea::Center,
+               .icon_ = ICON_LC_BOX, .canvas_ = true, .legacy_name_ = "Viewport" });
+    r.panel({ "viewport.scene", "viewport", Region::Content, [this](UILayout&, const EditorContext& context) {
+        viewport_.draw_contents(device_, renderer_, context.session());
+    } });
+    r.frame_hooks({
+        .begin_ = [this](const EditorContext&) {
+            ImGuizmo::BeginFrame();
+            viewport_.begin_frame();
+        },
+        .input_ = [this](const EditorContext& ctx, float seconds, SDL_Window* window) {
+            if (ctx.session().playing()) viewport_.release_camera();
+            else viewport_.update_camera(seconds, window);
+            return viewport_.controlling_camera();
+        },
+        .render_ = [this](const EditorContext& ctx, EditorRenderFrame& frame) {
+            using namespace vulchovy::render;
+            read_pick_ = false;
+            if (!viewport_.visible() || !ctx.session().has_scene()) return;
+            vulcal::scene::SceneExtractor::Options options;
+            options.aspect_ = viewport_.aspect();
+            if (!ctx.session().uses_primary_camera()) options.camera_override_ = viewport_.camera_data();
+            const auto main = import_render_attachments(frame.graph_, "Viewport", viewport_.attachments());
+            frame.blackboard_.add<MainTargetData>(main);
+            const auto data = extractor_.extract(ctx.session().scene(), options);
+            frame.renderer_.add_scene_passes(frame.graph_, frame.blackboard_, data);
+            if (show_debug_lines_ && !frame.debug_.lines.empty())
+                frame.renderer_.add_debug_pass(frame.graph_, frame.blackboard_, data.camera_, frame.debug_);
+            if (const auto pick = viewport_.take_pick_request()) {
+                frame.renderer_.add_pick_passes(frame.graph_, frame.blackboard_, data, *pick);
+                read_pick_ = true;
+            }
+            frame.sampled_.push_back(main.color);
+        },
+        .after_render_ = [this](const EditorContext& ctx, vulchovy::render::Renderer& renderer) {
+            if (std::exchange(read_pick_, false)) select_pick(ctx.session(), renderer.wait_and_read_pick_id());
+        },
+    });
+
+    r.add_operator({ "view.debug_lines", "Debug Lines", {}, [this](const EditorContext&) {
+        show_debug_lines_ = !show_debug_lines_;
+        return OperatorResult::Finished;
+    }, [this](const EditorContext&) { return show_debug_lines_; } });
+    r.menu("View", "view.debug_lines", true);
+
+    const auto project_open = [](const EditorContext& ctx) { return !ctx.session().playing() && ctx.session().has_project(); };
+    const auto gizmo = [&](const char* id, const char* label, ImGuiKey key, GizmoOperation mode) {
+        r.add_operator({ id, label, project_open, [this, mode](const EditorContext&) {
+            viewport_.set_gizmo_operation(mode);
+            return OperatorResult::Finished;
+        }, [this, mode](const EditorContext&) { return viewport_.gizmo_operation() == mode; } });
+        r.bind(key, id);
+    };
+    gizmo("viewport.select", "Select", ImGuiKey_Q, GizmoOperation::None);
+    gizmo("viewport.translate", "Translate", ImGuiKey_W, GizmoOperation::Translate);
+    gizmo("viewport.rotate", "Rotate", ImGuiKey_E, GizmoOperation::Rotate);
+    gizmo("viewport.scale", "Scale", ImGuiKey_R, GizmoOperation::Scale);
+}
+
+} // namespace editor

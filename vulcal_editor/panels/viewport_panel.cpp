@@ -98,14 +98,6 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
 
 } // namespace
 
-void ViewportPlugin::register_editor(PluginRegistration& r) {
-    r.window({ .id_ = "viewport", .title_ = "Viewport", .dock_ = DockArea::Center,
-               .icon_ = ICON_LC_BOX, .canvas_ = true, .legacy_name_ = "Viewport" });
-    r.panel({ "viewport.scene", "viewport", Region::Content, [this](UILayout&, const EditorContext& context) {
-        viewport_.draw_contents(device_, renderer_, context.session());
-    } });
-}
-
 void ViewportPanel::begin_frame() {
     visible_ = focused_ = camera_requested_ = false;
     pending_pick_.reset();

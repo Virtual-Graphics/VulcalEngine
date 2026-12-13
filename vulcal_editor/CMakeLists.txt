@@ -59,6 +59,7 @@ add_library(vulcal_editor_lib STATIC
     plugins/entity_plugin.cpp
     plugins/builtin_plugins.cpp
     editor_layer.cpp
+    plugins/viewport_plugin.cpp
     plugins/scene_plugin.cpp
     plugins/asset_plugin.cpp
     dialogs/operator_dialog.cpp

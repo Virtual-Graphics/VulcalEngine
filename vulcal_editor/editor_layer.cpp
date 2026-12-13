@@ -12,6 +12,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/panels/viewport_panel.h"
 #include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "engine/application.h"
@@ -20,7 +21,6 @@
 
 #include <IconsLucide.h>
 #include <imgui.h>
-#include <ImGuizmo.h>
 #include <utility>
 
 namespace editor {
@@ -81,7 +81,6 @@ void EditorLayer::on_attach() {
 
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-    extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
     registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
@@ -90,8 +89,9 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<ScenePlugin>();
     registry_.add_plugin<HierarchyPlugin>();
     registry_.add_plugin<InspectorPlugin>();
-    registry_.add_plugin<ViewportPlugin>(viewport_, application().get_graphics_device(), imgui_->renderer());
-    registry_.add_plugin<ViewPlugin>(registry_.workspace(), show_debug_lines_, viewport_);
+    registry_.add_plugin<ViewportPlugin>(application().get_graphics_device(), imgui_->renderer(),
+                                         vulcal::scene::SceneExtractor(*gpu_resources_));
+    registry_.add_plugin<ViewPlugin>(registry_.workspace());
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<ComponentDrawers>();
@@ -103,10 +103,8 @@ void EditorLayer::on_attach() {
 void EditorLayer::on_detach() {
     stop();
     registry_.clear();
-    viewport_.release_resources();
     error_dialog_.reset();
     imgui_.reset();
-    extractor_.reset();
     gpu_resources_.reset();
     assets_.clear();
     renderer_.reset();
@@ -117,16 +115,12 @@ void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
     session_.update_play(dt.get_seconds());
     imgui_->begin_frame();
-    ImGuizmo::BeginFrame();
-    viewport_.begin_frame();
+    registry_.begin_frame();
     registry_.workspace().draw();
     session_.document().end_edit_frame();
     registry_.draw_operator_dialog();
-    if (session_.playing()) viewport_.release_camera();
-    else {
-        viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
-    }
-    if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
+    const bool captured = registry_.update_input(dt.get_seconds(), application().get_window().handle());
+    if (const auto id = pressed_shortcut(registry_, captured); !id.empty()) {
         registry_.interaction().run_guarded([&] { registry_.invoke(id, registry_.context()); });
     }
     if (auto error = registry_.interaction().take_error()) error_dialog_->open(std::move(*error));
@@ -150,58 +144,24 @@ void EditorLayer::on_render() {
     const auto& window = application().get_window();
     if (window.width() == 0 || window.height() == 0) return;
 
-    auto pick_request = viewport_.visible() ? viewport_.take_pick_request() : std::nullopt;
-    auto debug_lines  = vulchovy::render::DebugDraw::take_lines();
-
+    // Pass callbacks may still borrow plugin state after graph construction.
+    EditorRegistry::DispatchScope guard(registry_.dispatch_depth_);
+    const vulchovy::render::DebugDrawData debug{ vulchovy::render::DebugDraw::take_lines() };
     renderer_->begin_frame();
     try {
-        renderer_->execute_graph([&](vulchovy::render::fg::FrameGraph& fg, vulchovy::render::fg::Blackboard& bb) {
-            vulchovy::render::fg::ImageHandle viewport_color{};
-            if (viewport_.visible()) {
-                vulcal::scene::SceneExtractor::Options options;
-                options.aspect_ = viewport_.aspect();
-                if (!session_.uses_primary_camera()) {
-                    options.camera_override_ = viewport_.camera_data();
-                }
-                const auto main = vulchovy::render::import_render_attachments(fg, "Viewport", viewport_.attachments());
-                bb.add<vulchovy::render::MainTargetData>(main);
-                const auto render_data = extractor_->extract(session_.scene(), options);
-                renderer_->add_scene_passes(fg, bb, render_data);
-
-                if (show_debug_lines_ && !debug_lines.empty()) {
-                    vulchovy::render::DebugDrawData debug_data;
-                    debug_data.lines = std::move(debug_lines);
-                    renderer_->add_debug_pass(fg, bb, render_data.camera_, debug_data);
-                }
-
-                if (pick_request) {
-                    renderer_->add_pick_passes(fg, bb, render_data, *pick_request);
-                }
-                viewport_color = main.color;
-            }
-
-            const auto bb_handles = fg.import_backbuffer("Window", window.width(), window.height());
-            const vulchovy::render::fg::ImageHandle sampled[]{ viewport_color };
-            imgui_->add_to_graph(fg, bb_handles.color,
-                                 viewport_color ? std::span{ sampled } : std::span<const vulchovy::render::fg::ImageHandle>{});
+        renderer_->execute_graph([&](vulchovy::render::fg::FrameGraph& graph, vulchovy::render::fg::Blackboard& bb) {
+            std::vector<vulchovy::render::fg::ImageHandle> sampled;
+            EditorRenderFrame frame{ *renderer_, graph, bb, debug, sampled };
+            registry_.render(frame);
+            const auto backbuffer = graph.import_backbuffer("Window", window.width(), window.height());
+            imgui_->add_to_graph(graph, backbuffer.color, sampled);
         });
     } catch (...) {
         renderer_->abort_frame();
         throw;
     }
     renderer_->end_frame();
-
-    if (pick_request) {
-        const std::uint32_t pick_id = renderer_->wait_and_read_pick_id();
-        vulcal::scene::Entity picked;
-        if (pick_id != 0 && session_.has_scene()) {
-            const vulcal::scene::Entity candidate{ static_cast<entt::entity>(pick_id - 1u), session_.scene() };
-            if (candidate.valid()) {
-                picked = candidate;
-            }
-        }
-        session_.select(picked);
-    }
+    registry_.after_render(*renderer_);
 }
 
 } // namespace editor

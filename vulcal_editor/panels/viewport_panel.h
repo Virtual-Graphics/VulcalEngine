@@ -3,6 +3,7 @@
 #include "vulcal_editor/editor_camera.h"
 #include "render/render_target.h"
 #include "render/renderer.h"
+#include "scene/scene_extractor.h"
 
 #include <optional>
 
@@ -59,9 +60,14 @@ private:
 
 struct ViewportPlugin {
     static constexpr auto id = "vulcal.viewport";
-    ViewportPanel& viewport_;
     vulchovy::rhi::Device& device_;
     apps::ImGuiRenderer& renderer_;
+    vulcal::scene::SceneExtractor extractor_{};
+    ViewportPanel viewport_;
+    bool show_debug_lines_ = true;
+    bool read_pick_ = false;
+
+    ~ViewportPlugin() { viewport_.release_resources(); }
     void register_editor(PluginRegistration& registration);
 };
 
