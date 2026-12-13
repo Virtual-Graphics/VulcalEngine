@@ -64,7 +64,7 @@ private:
 
     EditorContext context_;
     // Declared after context so scripts always die before their scene.
-    vulcal::script::ScriptRuntime script_runtime_;
+    vulcal::script::ScriptRuntime script_runtime_{ context_.schema() };
     std::unique_ptr<EditorActions> actions_;
     std::unique_ptr<NewProjectDialog> new_project_dialog_;
     std::unique_ptr<BuildSettingsDialog> build_settings_dialog_;

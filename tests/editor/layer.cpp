@@ -345,6 +345,32 @@ TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene
     EXPECT_EQ(observer.output(), output);
 }
 
+TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene) {
+    struct Health { float current_ = 80.0f; };
+    ScriptProject project;
+    auto& context = layer_->context();
+    context.schema().component<Health>("game.health", "health")
+            .property("current", &Health::current_, vulcal::reflect::Script{});
+    layer_->actions().create_project(project.directory, "Play");
+    const auto edit = project.prepare(context);
+    edit.add_component<Health>();
+    std::ofstream(project.directory / "assets/lifecycle.lua") << R"(
+        local hp = entity:get_component('health')
+        function on_create() hp.current = hp.current - 5 end
+        function on_update(dt) hp.current = hp.current - 1 end
+    )";
+    const auto revision = context.scene_revision();
+    layer_->play();
+    const auto runtime = context.selected_entity();
+    ASSERT_TRUE(runtime.has_component<Health>());
+    EXPECT_FLOAT_EQ(runtime.get_component<Health>().current_, 75);
+    frame();
+    EXPECT_FLOAT_EQ(runtime.get_component<Health>().current_, 74);
+    layer_->stop();
+    EXPECT_FLOAT_EQ(edit.get_component<Health>().current_, 80);
+    EXPECT_EQ(context.scene_revision(), revision);
+}
+
 TEST_F(EditorLayerTest, DetachStopsPlayBeforeRuntimeSceneDisposal) {
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Play");

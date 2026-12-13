@@ -19,7 +19,7 @@ PlayerLayer::~PlayerLayer() { on_detach(); }
 void PlayerLayer::on_attach() {
     resources_ = std::make_shared<resource::PakProvider>(pak_file_);
     manifest_  = load_manifest(*resources_);
-    scene_     = scene::SceneSerializer::deserialize(*resources_, manifest_.open_scene);
+    scene_     = scene::SceneSerializer::deserialize(*resources_, manifest_.open_scene, schema_);
     assets_.set_provider(resources_, ".vulcal_engine");
     renderer_      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_ = std::make_unique<asset::GPUResourceRegistry>(assets_, *renderer_);

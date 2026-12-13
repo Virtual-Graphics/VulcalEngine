@@ -2,6 +2,7 @@
 #include "base/path_utils.h"
 #include "vulcal_editor/project/project.h"
 #include "resource/pak_provider.h"
+#include "scene/scene_schema.h"
 #include "scene/scene_serializer.h"
 #include "script/script_runtime.h"
 
@@ -287,6 +288,38 @@ TEST(BuildPipeline, RunsSerializedSceneAndProjectRootLuaDirectlyFromPackage) {
     EXPECT_EQ(packaged_scene->registry().get<vulcal::scene::TransformComponent>(scripts.front()).translation_,
               (glm::vec3{ 11.0f, 22.0f, 33.0f }));
     runtime.stop();
+}
+
+TEST(BuildPipeline, PackagedLuaSeesCustomComponentsRegisteredByThePlayer) {
+    using namespace vulcal;
+    struct Score { std::int32_t points_ = 0; };
+    const auto register_game = [](scene::SceneSchema& schema) {
+        schema.component<Score>("game.score", "score").property("points", &Score::points_, reflect::Script{});
+    };
+    TemporaryDirectory directory;
+    Fixture fixture(directory.path());
+    scene::SceneSchema editor_schema;
+    register_game(editor_schema);
+    scene::Scene source;
+    auto entity = source.create_entity("Player");
+    entity.add_component<Score>().points_ = 73;
+    entity.add_component<scene::ScriptComponent>().script_path_ = "assets/scripts/main.lua";
+    scene::SceneSerializer::serialize(source, fixture.project_dir / "assets/scenes/main.vscene", editor_schema);
+    std::ofstream(fixture.project_dir / "assets/scripts/main.lua") << R"(
+        local score = entity:get_component('score')
+        function on_create() score.points = score.points + 4 end
+    )";
+
+    const auto result = apps::vulcal_build::build_project(fixture.project_file, fixture.player);
+    resource::PakProvider resources(result.pak_file);
+    scene::SceneSchema player_schema;
+    register_game(player_schema);
+    auto loaded = scene::SceneSerializer::deserialize(resources, "assets/scenes/main.vscene", player_schema);
+    script::ScriptRuntime runtime(player_schema);
+    runtime.start(*loaded, resources);
+    const auto player = loaded->find_by_id(entity.get_component<scene::IDComponent>().id_);
+    ASSERT_TRUE(player.has_component<Score>());
+    EXPECT_EQ(player.get_component<Score>().points_, 77);
 }
 
 TEST(BuildPipeline, BuildsUtf8ProjectNamesScenesAndOutputDirectories) {
