@@ -9,6 +9,7 @@
 #include "scene/components.h"
 
 #include <IconsLucide.h>
+#include <algorithm>
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -370,6 +371,22 @@ TEST_F(EditorPanels, TransformRotationStoresRadiansAndCameraBoundsFollowTheOther
     enter_number(near_row, "100");
     EXPECT_NEAR(camera.perspective_near_, 2.99f, 1e-5f);
     EXPECT_FLOAT_EQ(camera.perspective_far_, 3.0f);
+}
+
+TEST_F(EditorPanels, InspectorRendersOpaqueColorSwatchesOnFirstSelectionAndInPlayMode) {
+    const auto entity = context_.document().create_entity();
+    const glm::vec3 color{ 0.17f, 0.72f, 0.41f };
+    entity.add_component<vulcal::scene::LightComponent>().color_ = color;
+    const auto swatch = ImGui::ColorConvertFloat4ToU32({ color.r, color.g, color.b, 1.0f });
+    auto check = [&] {
+        frame();
+        const auto& vertices = ImGui::FindWindowByName("Inspector")->DrawList->VtxBuffer;
+        EXPECT_TRUE(std::ranges::any_of(vertices, [&](const ImDrawVert& vertex) { return vertex.col == swatch; }));
+    };
+    check();
+    context_.begin_play();
+    check();
+    context_.end_play();
 }
 
 TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {

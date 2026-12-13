@@ -102,9 +102,12 @@ void UILayout::group(std::string_view id, const Draw& draw) {
 }
 
 void UILayout::enabled(bool enable, const Draw& draw) {
-    const auto previous = std::exchange(enabled_, enabled_ && enable);
-    ImGui::BeginDisabled(!enable);
-    ui::ScopeExit end{ [&] { ImGui::EndDisabled(); enabled_ = previous; } };
+    // BeginDisabled(false) still pushes an ImGui scope. Color swatches would
+    // use the saved disabled alpha even before it has ever been initialized.
+    if (enable || !enabled_) return draw(*this);
+    enabled_ = false;
+    ImGui::BeginDisabled();
+    ui::ScopeExit end{ [&] { ImGui::EndDisabled(); enabled_ = true; } };
     draw(*this);
 }
 

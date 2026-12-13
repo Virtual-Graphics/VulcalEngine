@@ -98,21 +98,22 @@ void InspectorPanel::draw(EditorSession& context, const EditorRegistry& registry
         ui::ScopeExit end{ [] { ImGui::End(); } };
         if (!visible) return;
         if (entity) {
-            ImGui::BeginDisabled(context.playing());
-            const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
-            ImGui::PushID(id.c_str());
-            ui::ScopeExit restore{ [] { ImGui::PopID(); ImGui::EndDisabled(); } };
-            auto tag = entity.get_component<scene::TagComponent>();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
-            ImGui::SameLine();
             UILayout layout;
-            if (layout.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
-            ImGui::SetItemTooltip("Entity name");
-            ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
-            ImGui::SetItemTooltip("Entity UUID");
-            draw_components(context, entity, requests);
-            add_component_menu(context, entity);
+            layout.enabled(!context.playing(), [&](UILayout& ui) {
+                const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
+                ImGui::PushID(id.c_str());
+                ui::ScopeExit pop{ [] { ImGui::PopID(); } };
+                auto tag = entity.get_component<scene::TagComponent>();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
+                ImGui::SameLine();
+                if (ui.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
+                ImGui::SetItemTooltip("Entity name");
+                ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
+                ImGui::SetItemTooltip("Entity UUID");
+                draw_components(context, entity, requests);
+                add_component_menu(context, entity);
+            });
         } else {
             UILayout layout;
             layout.hint(ICON_LC_MOUSE_POINTER_2 "  Select an entity in Hierarchy to edit its components.");
