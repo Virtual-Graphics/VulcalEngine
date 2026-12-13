@@ -48,15 +48,75 @@ app.push_layer(std::move(layer));
 editor_layer.registry().add_plugin<SelectionTools>();
 ```
 
-`push_layer` 同步调用 `on_attach()` 并安装内置插件。引用已注册操作的扩展应在对应提供者之后注册。`menu` 和 `popup` 的第三个参数控制是否在项目前插入分隔线。现有主菜单为 `File`、`Scene` 和 `View`。传入新名称会创建主菜单。Hierarchy 已提供 `hierarchy.entity` 和 `hierarchy.blank` 两个弹出菜单。
+`push_layer` 同步调用 `on_attach()` 并安装内置插件。引用已注册操作的扩展应在对应提供者之后注册。`menu` 和 `popup` 的第三个参数控制是否在项目前插入分隔线。现有主菜单为 `File`、`Edit`、`Scene` 和 `View`。传入新名称会创建主菜单。Hierarchy 已提供 `hierarchy.entity` 和 `hierarchy.blank` 两个弹出菜单。
 
 ### 注册和调用约定
 
 - `EditorRegistry` 绑定一个 `EditorSession`。插件 ID 和操作 ID 分别唯一。同一菜单内不允许重复引用同一操作，全局按键组合也必须唯一。发生冲突或注册函数抛出异常时，注册表不会留下部分条目。
 - 插件实例地址稳定，回调可以捕获 `this`。通过构造参数借用的服务需要比插件活得更久。临时 `PluginRegistration` 只在注册期间有效。注册表回滚覆盖注册项，插件持有的资源由插件析构负责。
-- `poll_` 和 `checked_` 应当只查询状态。操作返回 `Finished`、`Cancelled` 或 `Disabled`。调用未知 ID 会抛出异常。编辑器通过 `EditorActions::run_guarded()` 将执行异常交给错误对话框。绘制菜单时遇到状态查询异常会禁用相应条目，悬停可查看错误。
+- `poll_` 和 `checked_` 应当只查询状态。`execute_` 返回 `Finished`、`Cancelled` 或 `Disabled`。调用未知 ID 会抛出异常。工作区通过 `registry.interaction().run_guarded()` 将执行异常交给标准错误界面。绘制菜单时遇到状态查询异常会禁用相应条目，悬停可查看错误。
 - 在回调之外调用 `remove_plugin(id)`。仍被其他插件引用时，先移除依赖方。编辑器关闭时按注册逆序清理。注册表变更后应重新查询 `find()`、`find_window()` 的结果和菜单、按键、窗口、面板、工具栏视图。
 - `EditorContext` 只在本次调用期间借用。需要跨帧跟踪实体的工具应在当前场景中重新解析 UUID。场景切换、进入和退出 Play 都可能改变实体所在的场景。
+
+## 参数化 Operator：交互调用与直接执行
+
+[定义](operators/operator.h)跟随插件注册一次，[调用](operators/operator_invocation.h)每次拥有一份新的原生参数。简单命令仍写 `r.add_operator({...})`。有参数时使用可默认构造、可移动的 C++ 结构体。下面的插件只声明字段，不需要编写窗口、按钮、撤销逻辑或 ImGui 代码。
+
+```cpp
+#include "vulcal_editor/core/editor_registry.h"
+
+struct RenameTools {
+    static constexpr auto id = "tools.rename";
+    struct Params { std::string name_; };
+
+    void register_editor(editor::PluginRegistration& r) {
+        using namespace editor;
+        using vulcal::scene::TagComponent;
+        r.parameter_types().type<Params>("Rename").property("name", &Params::name_);
+        r.add_operator<Params>({
+            .id_ = "tools.rename_entity",
+            .label_ = "Rename Entity",
+            .poll_ = [](const EditorContext& ctx) { return bool(ctx.target_entity()); },
+            .execute_ = [](const EditorContext& ctx, const Params& p) {
+                ctx.document().set_component(ctx.target_entity(), TagComponent{ p.name_ });
+                return OperatorResult::Finished;
+            },
+            .transaction_ = TransactionPolicy::Scene,
+            .invoke_ = Invoke::PropertiesDialog,
+            .prepare_ = [](const EditorContext& ctx, Params& p) {
+                p.name_ = ctx.target_entity().get_component<TagComponent>().name_;
+                return true;
+            },
+            .ready_ = [](const EditorContext&, const Params& p) { return !p.name_.empty(); },
+            .confirm_label_ = "Rename",
+        });
+        r.popup("hierarchy.entity", "tools.rename_entity");
+    }
+};
+```
+
+注册 `registry.add_plugin<RenameTools>()` 后，以下三种调用共用同一个 `execute_`。按需要选择**其中一种**：
+
+```cpp
+auto ctx = registry.context(entity);
+registry.invoke("tools.rename_entity", ctx);                                // 用当前名称初始化对话框
+registry.invoke("tools.rename_entity", ctx, RenameTools::Params{ "Sun" });   // 用预设替代 prepare_，仍显示对话框
+registry.execute("tools.rename_entity", ctx, RenameTools::Params{ "Sun" });  // 直接提交，不打开 UI
+```
+
+- **调用入口**：[菜单、快捷键和普通按钮](ui/operator_ui.cpp) 使用 `invoke`。默认 `Invoke::Execute` 在 `prepare_` 后立即执行；文件选择取消时让 `prepare_` 返回 `false`。`Invoke::Confirm` 显示确认提示，`Invoke::PropertiesDialog` 显示参数表单。`execute` 跳过准备和对话框，不传参数时使用默认构造的值。两条路径都检查 `poll_` 和 `ready_`，错误的参数类型抛出 `std::invalid_argument`。
+- **参数 UI**：`r.parameter_types()` 只属于当前插件，卸载后自动释放，不修改 `SceneSchema`。默认表单通过借用的 `ValueRef` 调用 `ui.properties`。自定义 `.draw_ = [](UILayout& ui, const EditorContext& ctx, Params& p) { ... }` 可替代反射布局。`prepare_` 和 `draw_` 只修改草稿；真正的文档修改放在 `execute_`。不要把 `EditorContext`、实体句柄、`ValueRef` 或临时字符串视图放入参数。
+- **等待与取消**：每个注册表同时最多一个待确认操作。`invoke` 返回 `Pending` 表示尚未执行；另一个弹窗请求返回 `Disabled`。宿主每帧调用 `draw_dialogs()`，无界面测试可调用 `pending_operator()`、`confirm_operator()` 和 `cancel_operator()`。Esc 或取消直接销毁草稿，不开启事务；确认时才进入事务。执行抛出异常时回滚场景事务，保留草稿并显示内联错误。
+- **目标与生命周期**：[派发器](operators/operator_dispatch.cpp) 在等待前记录文档代次和目标 UUID，恢复时重新解析，空目标也不会转向新选择。普通编辑和撤销不改变代次；换场景、换项目或切换 Play 使旧调用失效。卸载所属插件会在销毁定义前释放调用；被依赖关系拒绝的卸载不会打断它。
+- **标准能力**：注册表派发的回调和 `registry.context()` 提供 `ctx.operators()` 与 `ctx.interaction()`。后者提供 `files.open_file`、`files.save_file`、`files.pick_folder` 和 `report_error`。独立构造的 `EditorContext(session)` 可作为派发输入，但它本身没有宿主。资源缓存、构建工具等长期依赖通过插件构造参数传入，不放进 Context。
+
+### 内置插件的使用方式
+
+原先通过 `layer.actions()` 调用的工作流已改用 `layer.registry()`。例如包含 `plugins/builtin_plugins.h` 后，可以通过 `registry.execute("project.new", registry.context(), editor::NewProjectParams{ directory, "Demo" })` 在已有目录创建项目。打开场景、另存为、导入资源和选择脚本都接受 `editor::FileParams{ path }`。`scene.save` 在无文件名时仅通过 `invoke` 询问路径，直接执行不会弹出系统窗口。
+
+- [ProjectPlugin](plugins/project_plugin.cpp) 管理项目创建与打开；[BuildPlugin](plugins/build_plugin.cpp) 使用 `BuildSettingsParams` 编辑启动场景与输出路径，并通过可替换的 `BuildPlugin::Tools` 启动外部工具。
+- [ScenePlugin](plugins/scene_plugin.cpp) 管理场景文件与 Play；[AssetPlugin](plugins/asset_plugin.cpp) 在文件选择返回后重新验证目标、选择和组件。撤销只恢复场景引用，不删除已导入文件。
+- [EntityPlugin](plugins/entity_plugin.cpp) 的默认创建命令和 `ui.action("entity.create", editor::CreateEntityParams{ "Sun" })` 共用同一事务。带参数的按钮在窗口遍历结束后直接执行；同一窗口中多次绘制同一操作时用 `ui.group` 区分 ID。
 
 ## 注册窗口、面板与工具栏
 
@@ -126,7 +186,7 @@ bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs
 3. 需要在多个窗口复用时，用 `PluginRegistration::object_drawer<T>` 注册对象布局，或用 `property_drawer<T>` 替换单个字段。传入 `UILayout ui(types, &registry)` 启用这些插件。每种对象和每个“类型 + 字段名”只能注册一个对应的 Drawer。卸载插件后自动恢复默认绘制。见[计时器示例](../vulcal_engine/reflection/README.md#局部自定义绘制)和[内置组件](plugins/component_drawers.cpp)。
 4. 只有通用控件不足时才用 `ui.custom(...)` 绘制原生 ImGui，回调返回是否实际写入。插件负责配平自己打开的 ImGui 栈。`UILayout`、`PropertyField` 和借用的 `ValueRef` 都不应跨帧保存。
 
-不涉及反射的表单直接用 `editor::UILayout ui;`。[New Project](dialogs/new_project_dialog.cpp) 和 [Build Settings](dialogs/build_settings_dialog.cpp) 自行持有草稿，复用 `input_text`、`value_with_tools`、`primary_button` 等控件。长路径会省略显示，悬停可查看全文，右侧图标按钮保留固定空间。属性默认左侧标签、右侧控件，窄面板自动改为上下排列。[主题](ui/editor_style.cpp) 统一颜色、间距和圆角。链接 `vulcal_editor_lib` 后可直接包含 `<IconsLucide.h>`，例如 `ui.button(ICON_LC_ROTATE_CCW "  Reset")`。
+不涉及反射的独立表单直接用 `editor::UILayout ui;`。[New Project](plugins/project_plugin.cpp) 和 [Build Settings](plugins/build_plugin.cpp) 使用调用持有的草稿，复用 `input_text`、`value_with_tools`、`primary_button` 等控件。长路径会省略显示，悬停可查看全文，右侧图标按钮保留固定空间。属性默认左侧标签、右侧控件，窄面板自动改为上下排列。[主题](ui/editor_style.cpp) 统一颜色、间距和圆角。链接 `vulcal_editor_lib` 后可直接包含 `<IconsLucide.h>`，例如 `ui.button(ICON_LC_ROTATE_CCW "  Reset")`。
 
 ### 编辑与操作的先后顺序
 
@@ -240,13 +300,25 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [Selection](services/selection.h) | 验证当前场景中的实体句柄，在编辑场景与 Play 副本之间按 UUID 恢复选择 |
 | [PlaySession](services/play_session.cpp) | 创建播放副本，项目有脚本根目录时启动脚本，退出时在释放场景前停止脚本 |
 | [ProjectSession](project/project_session.cpp) | 准备新项目，成功后切换资产缓存和活动文档 |
-| [内置插件](plugins/builtin_plugins.cpp) | 注册项目、编辑历史、场景、重置布局与 Gizmo 操作，以及相应的菜单和工具栏项 |
+| [EditorRegistry](core/editor_registry.h) | 原子发布插件贡献，管理操作定义、当前调用和插件生命周期 |
+| [标准交互](core/editor_interaction.h) | 可注入的文件选择与错误报告；[操作对话框](dialogs/operator_dialog.cpp) 统一绘制确认和参数 UI |
+| [HistoryPlugin 与 ViewPlugin](plugins/builtin_plugins.cpp) | 注册编辑历史、重置布局与相应的菜单和工具栏项 |
+| [ViewportPlugin](plugins/viewport_plugin.cpp) | 持有视口面板、Gizmo 操作、相机输入、场景渲染、调试线和拾取 |
 | [Workspace](workspace/workspace.h) | 组织菜单、工具栏、停靠窗口、面板区域与状态栏，保存窗口显隐，派发面板请求 |
-| [EditorLayer](editor_layer.cpp) | 装配服务和插件，驱动帧循环、渲染与拾取 |
+| [EditorLayer](editor_layer.cpp) | 装配服务和插件，调度帧循环和图形提交，将插件输出交给 ImGui |
 
 原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
 
 每个 `EditorRegistry` 持有一个工作区。目前支持静态 C++ 插件，尚不支持多套工作区预设切换、跨文档事务、历史持久化、Lua 编辑器插件或动态库加载。
+
+### 输入和渲染扩展
+
+一般插件使用窗口、面板、操作和快捷键即可。只有需要逐帧输入或图形资源时才使用 `r.frame_hooks(...)`，按插件注册顺序调用，卸载时连同其他注册项移除。参见 [FrameHooks](core/editor_frame.h) 和 [ViewportPlugin](plugins/viewport_plugin.cpp)。
+
+1. `begin_` 在 ImGui 新帧开始后、绘制工作区前调用。即使窗口隐藏也应重置上一帧的可见性与请求。
+2. `input_` 在工作区与弹窗之后运行，返回 `true` 表示占用输入、阻止全局快捷键。其他插件仍有机会释放捕获。
+3. `render_` 在 ImGui Pass 之前追加 FrameGraph Pass。把 UI 读取的图像句柄加入 `frame.sampled_`；`EditorRenderFrame` 仅在本次构图期间借用，不要跨帧保存。构图异常会中止整帧，不执行读回。
+4. `after_render_` 在成功提交后运行，可处理拾取读回。插件应在析构时释放鼠标和 GPU 资源；宿主先清空插件，再销毁 ImGui 和图形设备。
 
 ## 验证
 
