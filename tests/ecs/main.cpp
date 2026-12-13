@@ -1,6 +1,7 @@
 #include "base/uuid.h"
 #include "scene/components.h"
 #include "scene/scene.h"
+#include "scene/scene_schema.h"
 #include "scene/scene_extractor.h"
 #include "script/script_runtime.h"
 
@@ -31,6 +32,55 @@ vulcal::scene::Entity find_entity_by_id(vulcal::scene::Scene& scene, const base:
     }
 
     return {};
+}
+
+TEST(ComponentSnapshot, OwnsUnreflectedStateAndSurvivesRemoval) {
+    using namespace vulcal::scene;
+    struct Stats {
+        int level_;
+        std::string private_note_;
+        bool operator==(const Stats&) const = default;
+    };
+    SceneSchema schema;
+    schema.component<Stats>("game.stats", "stats").property("level", &Stats::level_);
+    Scene scene;
+    auto entity = scene.create_entity();
+    entity.add_component<Stats>(Stats{ 2, "original" });
+    const auto& binding = schema.binding(typeid(Stats));
+    const auto snapshot = binding.capture(binding.get_(entity));
+    entity.get_component<Stats>().private_note_ = "changed";
+    EXPECT_FALSE(snapshot->matches(entity));
+    entity.remove_component<Stats>();
+    snapshot->restore(entity);
+    EXPECT_TRUE(snapshot->matches(entity));
+    EXPECT_EQ(entity.get_component<Stats>().private_note_, "original");
+}
+
+TEST(ComponentSnapshot, CustomPolicyOwnsMoveOnlyDataAndIsolatesDrafts) {
+    using namespace vulcal::scene;
+    struct Cache { std::unique_ptr<int> data_ = std::make_unique<int>(7); };
+    struct CachePolicy {
+        static int capture(const Cache& cache) { return *cache.data_; }
+        static Cache restore(int value) { return { std::make_unique<int>(value) }; }
+    };
+    SceneSchema schema;
+    schema.component<Cache, CachePolicy>("game.cache", "cache");
+    Scene scene;
+    auto entity = scene.create_entity();
+    entity.add_component<Cache>();
+    const auto& binding = schema.binding(typeid(Cache));
+    const auto snapshot = binding.capture(binding.get_(entity));
+    auto draft = binding.draft(entity, [](vulcal::reflect::ValueRef value) {
+        *value.get<Cache>().data_ = 42;
+        return true;
+    });
+    EXPECT_EQ(*entity.get_component<Cache>().data_, 7);
+    draft->restore(entity);
+    EXPECT_EQ(*entity.get_component<Cache>().data_, 42);
+    snapshot->restore(entity);
+    EXPECT_EQ(*entity.get_component<Cache>().data_, 7);
+    auto copy = scene.duplicate_entity(entity, schema);
+    EXPECT_NE(copy.get_component<Cache>().data_, entity.get_component<Cache>().data_);
 }
 
 TEST(Uuid, DefaultIsNil) {

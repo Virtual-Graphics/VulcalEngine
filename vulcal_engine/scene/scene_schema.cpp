@@ -7,6 +7,11 @@
 
 namespace vulcal::scene {
 
+const ComponentBinding& SceneSchema::name_binding() {
+    static const auto name = make_binding<TagComponent, CopySnapshot<TagComponent>>("name");
+    return name;
+}
+
 const ComponentBinding& SceneSchema::binding(std::type_index type) const {
     const auto it = std::ranges::find(components_, type, &ComponentBinding::type_);
     if (it == components_.end()) throw std::out_of_range("Unregistered scene component");

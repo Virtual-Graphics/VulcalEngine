@@ -114,7 +114,10 @@ void SceneDocument::remove_component(vulcal::scene::Entity entity, const vulcal:
 void SceneDocument::edit_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding,
                                    const vulcal::scene::ComponentBinding::Edit& edit) {
     require_edit_entity(entity);
-    if (binding.edit_(entity, edit)) mark_scene_changed();
+    if (auto draft = binding.draft(entity, edit)) {
+        draft->restore(entity);
+        mark_scene_changed();
+    }
 }
 
 void SceneDocument::require_edit_entity(vulcal::scene::Entity entity) const {
