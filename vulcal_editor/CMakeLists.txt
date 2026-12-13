@@ -1,5 +1,6 @@
 add_library(vulcal_editor_state STATIC
     core/editor_session.cpp
+    history/edit_history.cpp
     services/play_session.cpp
     services/scene_document.cpp
     editor_camera.cpp

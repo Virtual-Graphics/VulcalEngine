@@ -1,5 +1,6 @@
 add_executable(editor_state_test
     main.cpp
+    history.cpp
     play.cpp
     assets.cpp
     snake.cpp
