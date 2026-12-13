@@ -1,5 +1,5 @@
 #include "vulcal_editor/editor_layer.h"
-#include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/project/project_session.h"
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
@@ -72,6 +72,12 @@ protected:
         frame();
     }
 
+    void create_project(const std::filesystem::path& path, std::string name) {
+        auto& registry = layer_->registry();
+        ASSERT_EQ(registry.execute("project.new", registry.context(), editor::NewProjectParams{ path, std::move(name) }),
+                  editor::OperatorResult::Finished);
+    }
+
     void frame() {
         application_->get_window().poll_events();
         layer_->on_update(base::Timestep{ 1.0f / 60.0f });
@@ -122,7 +128,7 @@ protected:
 
 TEST_F(EditorLayerTest, NewSceneShortcutReplacesScene) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Shortcuts");
+    create_project(project.directory, "Shortcuts");
     frame();
     const auto initial_height = hierarchy_height();
     add_entity();
@@ -134,7 +140,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutReplacesScene) {
 TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) {
     using namespace vulcal::scene;
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Shortcuts");
+    create_project(project.directory, "Shortcuts");
     auto& context = layer_->session();
     const auto file = context.assets_directory() / "level.vscene";
     const auto source = context.document().create_entity();
@@ -179,7 +185,7 @@ TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) 
 
 TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Shortcuts");
+    create_project(project.directory, "Shortcuts");
     auto& context = layer_->session();
     const auto source = context.document().create_entity();
     const auto revision = context.document().scene_revision();
@@ -213,7 +219,7 @@ TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
 
 TEST_F(EditorLayerTest, WindowTitleShowsSceneNameAndUnsavedMarker) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Title");
+    create_project(project.directory, "Title");
     auto& context = layer_->session();
     auto& window = application_->get_window();
     frame();
@@ -235,7 +241,7 @@ TEST_F(EditorLayerTest, WindowTitleShowsSceneNameAndUnsavedMarker) {
 
 TEST_F(EditorLayerTest, FailedRestoreLeavesTheEditorUsableForRecoveryWithoutRepeatedErrors) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Recovery");
+    create_project(project.directory, "Recovery");
     auto& session = layer_->session();
     auto& doc = session.document();
     const editor::EditorContext ctx(session);
@@ -274,7 +280,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWithoutProject) {
 
 TEST_F(EditorLayerTest, NewSceneShortcutDoesNotInterruptTextEditing) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Shortcuts");
+    create_project(project.directory, "Shortcuts");
     frame();
     add_entity();
     const auto height     = hierarchy_height();
@@ -289,7 +295,7 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotInterruptTextEditing) {
 
 TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWhileProjectDialogIsOpen) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Shortcuts");
+    create_project(project.directory, "Shortcuts");
     frame();
     add_entity();
     const auto height = hierarchy_height();
@@ -311,9 +317,9 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWhileProjectDialogIsOpen) {
 TEST_F(EditorLayerTest, NewProjectRejectsInvalidNamesAndCancelKeepsTheCurrentProject) {
     ScriptProject project;
     auto& session = layer_->session();
-    layer_->actions().create_project(project.directory, "Existing");
+    create_project(project.directory, "Existing");
     const auto original = session.project_file();
-    ASSERT_EQ(layer_->registry().execute("project.new", editor::EditorContext(session)), editor::OperatorResult::Finished);
+    ASSERT_EQ(layer_->registry().invoke("project.new", editor::EditorContext(session)), editor::OperatorResult::Pending);
     frame();
     frame();
     auto* dialog = ImGui::FindWindowByName("New Project");
@@ -338,7 +344,7 @@ TEST_F(EditorLayerTest, NewProjectRejectsInvalidNamesAndCancelKeepsTheCurrentPro
 TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOnSaveFailure) {
     ScriptProject project;
     auto& context = layer_->session();
-    layer_->actions().create_project(project.directory, "Build Settings");
+    create_project(project.directory, "Build Settings");
     const auto scene = context.assets_directory() / "main.vscene";
     const auto output = project.directory / "release";
     context.document().save_scene_as(scene);
@@ -392,10 +398,10 @@ TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOn
 TEST_F(EditorLayerTest, BuildSettingsCannotSaveWithoutASceneOrDuringPlay) {
     ScriptProject project;
     auto& session = layer_->session();
-    layer_->actions().create_project(project.directory, "Settings");
+    create_project(project.directory, "Settings");
     auto open = [&] {
         auto& registry = layer_->registry();
-        EXPECT_EQ(registry.execute("project.build_settings", editor::EditorContext(session)), editor::OperatorResult::Finished);
+        EXPECT_EQ(registry.invoke("project.build_settings", editor::EditorContext(session)), editor::OperatorResult::Pending);
         frame();
         frame();
     };
@@ -419,13 +425,14 @@ TEST_F(EditorLayerTest, BuildSettingsCannotSaveWithoutASceneOrDuringPlay) {
     layer_->play();
     ImGui::ActivateItemByID(dialog->GetID("###save"));
     frame();
-    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_TRUE(layer_->registry().pending_operator().empty());
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
     EXPECT_EQ(session.project_info().build_info->build_dir, output);
 }
 
 TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Play");
+    create_project(project.directory, "Play");
     const auto edit = project.prepare(layer_->session());
     layer_->play();
     ASSERT_TRUE(layer_->session().playing());
@@ -452,7 +459,7 @@ TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene)
     auto& context = layer_->session();
     context.schema().component<Health>("game.health", "health")
             .property("current", &Health::current_, vulcal::reflect::Script{});
-    layer_->actions().create_project(project.directory, "Play");
+    create_project(project.directory, "Play");
     const auto edit = project.prepare(context);
     edit.add_component<Health>();
     std::ofstream(project.directory / "assets/lifecycle.lua") << R"(
@@ -474,7 +481,7 @@ TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene)
 
 TEST_F(EditorLayerTest, DetachStopsPlayBeforeRuntimeSceneDisposal) {
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Play");
+    create_project(project.directory, "Play");
     project.prepare(layer_->session());
     layer_->play();
     RuntimeSceneObserver observer;
@@ -682,7 +689,7 @@ TEST_F(EditorLayerTest, SceneShortcutsUseDocumentAndRecheckPlayAndProjectState) 
     const EditorContext ctx(session);
     auto& registry = layer_->registry();
     EXPECT_EQ(registry.execute("scene.save", ctx), OperatorResult::Disabled);
-    layer_->actions().create_project(project.directory, "Operators");
+    create_project(project.directory, "Operators");
     session.document().save_scene_as(session.assets_directory() / "level.vscene");
     frame();
     session.document().create_entity();
@@ -883,7 +890,7 @@ TEST_F(EditorLayerTest, VisibilityRoundTripsInTheSameIniAsDockingAndResetRestore
 TEST_F(EditorLayerTest, ViewMenuStateAndGizmoKeysFollowRegisteredOperators) {
     using namespace editor;
     ScriptProject project;
-    layer_->actions().create_project(project.directory, "Workspace");
+    create_project(project.directory, "Workspace");
     const EditorContext ctx(layer_->session());
     auto& registry = layer_->registry();
     EXPECT_TRUE(registry.checked("view.inspector", ctx));

@@ -47,31 +47,34 @@ protected:
         graphics_      = std::make_unique<engine::GLContext>(window_);
         renderer_      = std::make_unique<vulchovy::render::Renderer>(graphics_->device());
         gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-        actions_       = std::make_unique<editor::EditorActions>(
-                context_, assets_, *gpu_resources_,
-                editor::EditorActions::Dialogs{
-                    .open_file =
-                            [this](const auto& filter, const auto& directory) {
-                                last_filter_    = filter.extension;
-                                last_directory_ = directory;
-                                return open_path_;
-                            },
-                    .save_file = [this](const auto&, const auto&, const auto&) { return save_path_; },
-                    .find_executable = [this](std::string_view name) {
-                        find_requests_.emplace_back(name);
-                        const auto it = executables_.find(std::string(name));
-                        return it == executables_.end() ? std::filesystem::path{} : it->second;
-                    },
-                    .run_process = [this](const auto& executable, const auto& arguments) {
-                        launched_executable_ = executable;
-                        launched_arguments_ = arguments;
-                        return process_exit_code_;
-                    },
-                });
-        actions_->create_project(directory_ / "project", "Test");
+        auto& files = registry_.interaction().files;
+        files.open_file = [this](const auto& filter, const auto& directory) {
+            last_filter_ = filter.extension;
+            last_directory_ = directory;
+            return open_path_;
+        };
+        files.save_file = [this](const auto&, const auto&, const auto&) { return save_path_; };
+        actions_ = std::make_unique<editor::EditorActions>(context_, assets_, *gpu_resources_,
+            editor::EditorActions::Dialogs{ files.open_file, files.save_file });
+        registry_.add_plugin<editor::ProjectPlugin>(assets_, *gpu_resources_);
+        registry_.add_plugin<editor::BuildPlugin>(editor::BuildPlugin::Tools{
+            .find_executable = [this](std::string_view name) {
+                find_requests_.emplace_back(name);
+                const auto it = executables_.find(std::string(name));
+                return it == executables_.end() ? std::filesystem::path{} : it->second;
+            },
+            .run_process = [this](const auto& executable, const auto& arguments) {
+                launched_executable_ = executable;
+                launched_arguments_ = arguments;
+                return process_exit_code_;
+            },
+        });
+        ASSERT_EQ(registry_.execute("project.new", registry_.context(), editor::NewProjectParams{ directory_ / "project", "Test" }),
+                  editor::OperatorResult::Finished);
     }
 
     void TearDown() override {
+        registry_.clear();
         actions_.reset();
         gpu_resources_.reset();
         renderer_.reset();
@@ -163,6 +166,7 @@ protected:
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     editor::EditorSession context_;
+    editor::EditorRegistry registry_{ context_ };
     std::unique_ptr<editor::EditorActions> actions_;
     std::optional<std::filesystem::path> open_path_;
     std::optional<std::filesystem::path> save_path_;
@@ -176,7 +180,7 @@ protected:
 };
 
 TEST_F(EditorActionsTest, BuildRequiresSavedBuildInfo) {
-    EXPECT_THROW(actions_->build_project(), std::logic_error);
+    EXPECT_THROW(registry_.execute("project.build", registry_.context()), std::logic_error);
     EXPECT_TRUE(find_requests_.empty());
     EXPECT_TRUE(launched_executable_.empty());
 }
@@ -189,7 +193,7 @@ TEST_F(EditorActionsTest, BuildPassesAbsoluteProjectAndPlayerPaths) {
     executables_["vulcal_build"] = directory_ / "tools" / "vulcal_build.exe";
     executables_["vulcal_player"] = directory_ / "tools" / "vulcal_player.exe";
 
-    actions_->build_project();
+    registry_.execute("project.build", registry_.context());
 
     EXPECT_EQ(find_requests_, (std::vector<std::string>{ "vulcal_build", "vulcal_player" }));
     EXPECT_EQ(launched_executable_, std::filesystem::absolute(executables_["vulcal_build"]));
@@ -203,7 +207,7 @@ TEST_F(EditorActionsTest, BuildReportsWhenBuildToolCannotBeFound) {
     std::filesystem::create_directories(scene.parent_path());
     std::ofstream(scene) << "format_version: 1\nentities: []\n";
     context_.set_build_info(editor::BuildInfo{ .open_scene = "assets/scenes/main.vscene" });
-    EXPECT_THROW(actions_->build_project(), std::runtime_error);
+    EXPECT_THROW(registry_.execute("project.build", registry_.context()), std::runtime_error);
     EXPECT_TRUE(launched_executable_.empty());
 }
 
@@ -216,7 +220,7 @@ TEST_F(EditorActionsTest, BuildReportsNonzeroExitCode) {
     executables_["vulcal_player"] = directory_ / "tools" / "vulcal_player.exe";
     process_exit_code_ = 7;
 
-    EXPECT_THROW(actions_->build_project(), std::runtime_error);
+    EXPECT_THROW(registry_.execute("project.build", registry_.context()), std::runtime_error);
     EXPECT_EQ(launched_arguments_.size(), 2u);
 }
 
@@ -225,11 +229,12 @@ TEST_F(EditorActionsTest, SavesOnlyExistingSceneWithinAssetsDirectory) {
     std::filesystem::create_directories(scene.parent_path());
     std::ofstream(scene) << "format_version: 1\nentities: []\n";
 
-    actions_->set_build_settings(scene, directory_ / "release");
+    registry_.execute("project.build_settings", registry_.context(), editor::BuildSettingsParams{ scene, directory_ / "release" });
     ASSERT_TRUE(context_.project_info().build_info);
     EXPECT_EQ(context_.project_info().build_info->open_scene, "assets/scenes/main.vscene");
     EXPECT_EQ(context_.project_info().build_info->build_dir, std::filesystem::absolute(directory_ / "release"));
-    EXPECT_THROW(actions_->set_build_settings(directory_ / "outside.vscene", {}), std::invalid_argument);
+    EXPECT_THROW(registry_.execute("project.build_settings", registry_.context(),
+                                   editor::BuildSettingsParams{ directory_ / "outside.vscene", {} }), std::invalid_argument);
 }
 
 TEST_F(EditorActionsTest, SavesUnnamedSceneThenReusesItsPath) {
@@ -261,12 +266,13 @@ TEST_F(EditorActionsTest, PlayingRejectsActionsBeforeOpeningDialogsOrChangingCac
     const auto cpu = assets_.load_mesh(id);
     const auto gpu = gpu_resources_->resolve(id);
     context_.begin_play();
-    EXPECT_THROW(actions_->open_project(), std::logic_error);
+    EXPECT_EQ(registry_.invoke("project.open", registry_.context()), editor::OperatorResult::Disabled);
     EXPECT_THROW(actions_->open_scene(), std::logic_error);
     EXPECT_THROW(actions_->save_scene_as(), std::logic_error);
     EXPECT_THROW(actions_->save_scene(), std::logic_error);
     EXPECT_THROW(actions_->new_scene(), std::logic_error);
-    EXPECT_THROW(actions_->create_project(directory_ / "blocked", "Blocked"), std::logic_error);
+    EXPECT_EQ(registry_.execute("project.new", registry_.context(), editor::NewProjectParams{ directory_ / "blocked", "Blocked" }),
+              editor::OperatorResult::Disabled);
     EXPECT_THROW(actions_->assign_script(), std::logic_error);
     EXPECT_THROW(actions_->import_mesh_asset(), std::logic_error);
     EXPECT_THROW(actions_->import_material_asset(), std::logic_error);
@@ -293,7 +299,7 @@ TEST_F(EditorActionsTest, CancelledProjectOpenPreservesSceneAndCaches) {
     const auto cpu      = assets_.load_mesh(id);
     const auto gpu      = gpu_resources_->resolve(id);
     const auto revision = context_.document().scene_revision();
-    EXPECT_FALSE(actions_->open_project());
+    EXPECT_EQ(registry_.invoke("project.open", registry_.context()), editor::OperatorResult::Cancelled);
     EXPECT_EQ(context_.document().scene_revision(), revision);
     EXPECT_EQ(context_.selected_entity(), selected);
     EXPECT_EQ(assets_.load_mesh(id), cpu);
@@ -311,7 +317,7 @@ TEST_F(EditorActionsTest, ProjectSwitchClearsCachesAndUsesNewRuntimeDirectory) {
     vulcal::asset::MeshAsset::write(other.current_library_dir() / "12.vmesh", triangle());
     const auto revision = context_.document().scene_revision();
 
-    actions_->open_project(other.current_project_file());
+    registry_.execute("project.open", registry_.context(), editor::FileParams{ other.current_project_file() });
     EXPECT_FALSE(context_.selected_entity());
     EXPECT_EQ(context_.library_directory(), other.current_library_dir());
     EXPECT_EQ(context_.document().scene_revision(), revision + 1);
@@ -327,7 +333,7 @@ TEST_F(EditorActionsTest, FailedProjectOpenPreservesSceneAndCaches) {
     const auto cpu      = assets_.load_mesh(id);
     const auto gpu      = gpu_resources_->resolve(id);
     open_path_          = directory_ / "missing.vproj";
-    EXPECT_THROW(actions_->open_project(), std::exception);
+    EXPECT_THROW(registry_.invoke("project.open", registry_.context()), std::exception);
     EXPECT_EQ(context_.selected_entity(), selected);
     EXPECT_EQ(assets_.load_mesh(id), cpu);
     EXPECT_EQ(gpu_resources_->resolve(id), gpu);

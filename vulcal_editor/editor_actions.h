@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "scene/entity.h"
-#include "vulcal_editor/project/project_session.h"
 
 namespace apps::nfd {
 struct FileFilter;
@@ -33,19 +32,12 @@ public:
         std::function<std::optional<std::filesystem::path>(const apps::nfd::FileFilter&, const std::filesystem::path&,
                                                            const std::filesystem::path&)>
                 save_file;
-        std::function<std::filesystem::path(std::string_view)> find_executable;
-        std::function<int(const std::filesystem::path&, const std::vector<std::string>&)> run_process;
     };
 
     EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources);
     EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources,
                   Dialogs dialogs);
 
-    void create_project(const std::filesystem::path& directory, const std::string& name);
-    bool open_project();
-    void open_project(const std::filesystem::path& project_file);
-    void build_project();
-    void set_build_settings(const std::filesystem::path& scene_file, const std::filesystem::path& build_dir);
     void new_scene();
     bool open_scene();
     bool save_scene();
@@ -78,7 +70,6 @@ private:
     vulcal::scene::Entity require_selected_sprite_renderer(const char* asset_name) const;
     vulcal::scene::Entity require_selected_script() const;
     EditorSession& context_;
-    ProjectSession projects_;
     vulcal::asset::AssetManager& assets_;
     vulcal::asset::GPUResourceRegistry& gpu_resources_;
     Dialogs dialogs_;

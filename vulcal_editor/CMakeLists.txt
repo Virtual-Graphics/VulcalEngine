@@ -62,8 +62,8 @@ add_library(vulcal_editor_lib STATIC
     editor_actions.cpp
     dialogs/operator_dialog.cpp
     dialogs/dialog.cpp
-    dialogs/new_project_dialog.cpp
-    dialogs/build_settings_dialog.cpp
+    plugins/project_plugin.cpp
+    plugins/build_plugin.cpp
     dialogs/error_dialog.cpp
     panels/viewport_panel.cpp
     panels/hierarchy_panel.cpp

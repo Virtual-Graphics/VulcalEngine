@@ -2,8 +2,6 @@
 
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/dialogs/build_settings_dialog.h"
-#include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 
@@ -24,30 +22,6 @@ bool selected_with(const EditorContext& ctx) {
 }
 
 } // namespace
-
-void ProjectPlugin::register_editor(PluginRegistration& r) {
-    r.add_operator({ "project.new", "New Project...", editing, [this](const EditorContext&) {
-        viewport_.release_camera();
-        new_project_.open();
-        return OperatorResult::Finished;
-    }, {}, {}, ICON_LC_FOLDER_PLUS });
-    r.add_operator({ "project.open", "Open Project...", editing,
-                     [this](const EditorContext&) { return operator_result(actions_.open_project()); }, {}, {}, ICON_LC_FOLDER_OPEN });
-    r.add_operator({ "project.build_settings", "Build Settings...", project_open, [this](const EditorContext&) {
-        settings_.open();
-        return OperatorResult::Finished;
-    } });
-    r.add_operator({ "project.build", "Build", project_open, [this](const EditorContext&) {
-        actions_.build_project();
-        return OperatorResult::Finished;
-    } });
-    r.toolbar("project.new");
-    r.toolbar("project.open");
-    r.menu("File", "project.new");
-    r.menu("File", "project.open");
-    r.menu("File", "project.build_settings", true);
-    r.menu("File", "project.build");
-}
 
 void AssetPlugin::register_editor(PluginRegistration& r) {
     using namespace vulcal::scene;

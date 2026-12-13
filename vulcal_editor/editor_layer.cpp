@@ -6,9 +6,7 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "common/imgui/imgui_integration.h"
-#include "vulcal_editor/dialogs/build_settings_dialog.h"
 #include "vulcal_editor/dialogs/error_dialog.h"
-#include "vulcal_editor/dialogs/new_project_dialog.h"
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
@@ -99,11 +97,10 @@ void EditorLayer::on_attach() {
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
     actions_                             = std::make_unique<EditorActions>(session_, assets_, *gpu_resources_);
-    new_project_dialog_                  = std::make_unique<NewProjectDialog>(session_, *actions_);
-    build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(session_, *actions_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
-    registry_.add_plugin<ProjectPlugin>(*actions_, *new_project_dialog_, *build_settings_dialog_, viewport_);
+    registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
+    registry_.add_plugin<BuildPlugin>();
     registry_.add_plugin<HistoryPlugin>();
     registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
     registry_.add_plugin<HierarchyPlugin>();
@@ -123,8 +120,6 @@ void EditorLayer::on_detach() {
     registry_.clear();
     viewport_.release_resources();
     error_dialog_.reset();
-    build_settings_dialog_.reset();
-    new_project_dialog_.reset();
     actions_.reset();
     imgui_.reset();
     extractor_.reset();
@@ -143,8 +138,6 @@ void EditorLayer::on_update(base::Timestep dt) {
     registry_.workspace().draw();
     session_.document().end_edit_frame();
     registry_.draw_operator_dialog();
-    new_project_dialog_->draw();
-    build_settings_dialog_->draw();
     if (!session_.playing()) {
         viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
     }

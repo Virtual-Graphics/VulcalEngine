@@ -22,10 +22,8 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class BuildSettingsDialog;
 class EditorActions;
 class ErrorDialog;
-class NewProjectDialog;
 
 // Assembles editor services and panels, manages their lifetime and frame order.
 class EditorLayer : public engine::Layer {
@@ -56,8 +54,6 @@ private:
 
     EditorSession session_;
     std::unique_ptr<EditorActions> actions_;
-    std::unique_ptr<NewProjectDialog> new_project_dialog_;
-    std::unique_ptr<BuildSettingsDialog> build_settings_dialog_;
     std::unique_ptr<ErrorDialog> error_dialog_;
 
     ViewportPanel viewport_;
