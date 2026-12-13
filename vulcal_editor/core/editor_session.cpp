@@ -3,7 +3,10 @@
 namespace editor {
 
 void EditorSession::begin_play() {
-    if (!playing()) play_.start(scene(), selection_, project_directory());
+    if (playing()) return;
+    document_.require_idle();
+    document_.finish_interaction();
+    play_.start(scene(), selection_, project_directory());
 }
 
 void EditorSession::end_play() {

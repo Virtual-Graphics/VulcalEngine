@@ -24,7 +24,10 @@ public:
     vulcal::scene::Scene& scene();
     const vulcal::scene::Scene& scene() const;
     vulcal::scene::Entity selected_entity() const { return selection_.get(active_scene()); }
-    void select(vulcal::scene::Entity entity) { selection_.set(active_scene(), entity); }
+    void select(vulcal::scene::Entity entity) {
+        if (selected_entity() != entity) document_.finish_interaction();
+        selection_.set(active_scene(), entity);
+    }
 
     bool playing() const { return play_.scene() != nullptr; }
     bool uses_primary_camera() const { return play_.uses_primary_camera(); }
