@@ -52,6 +52,8 @@ public:
     }
     void execute(std::string label, EditRecord record);
     void record_applied(std::string label, EditRecord record);
+    // Adopt an entire preview in one step, never a partly recorded batch.
+    void resolve_applied(std::string label, std::vector<EditRecord> records, EditDecision decision);
     bool busy() const { return depth_ || replaying_; }
     // Failed rollback/compensation makes the timeline unusable until the
     // caller replaces the data and establishes a new baseline with clear().

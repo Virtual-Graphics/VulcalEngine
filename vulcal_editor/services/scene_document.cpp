@@ -138,66 +138,6 @@ void SceneDocument::edit_component(Entity entity, const Binding& type, const Bin
     apply_edit(entity, binding, std::move(draft), interaction);
 }
 
-void SceneDocument::apply_edit(Entity entity, const Binding& binding, Snapshot after, const EditInteraction& interaction) {
-    if (!after && !preview_) return;
-    const auto id = entity.get_component<IDComponent>().id_;
-    const bool continuing = preview_ && preview_->id_ == id && preview_->key_ == binding.key_ &&
-                            preview_->source_ == interaction.source_;
-    if (interaction.cancelled_) {
-        if (continuing) cancel_interaction();
-        return;
-    }
-    if (after && after->matches(entity)) after.reset();
-    if (!after && !continuing) return;
-    if (!continuing) {
-        finish_interaction();
-        auto before = binding.capture(binding.get_(entity));
-        auto label = !interaction.label_.empty() ? std::string(interaction.label_)
-                : binding.type_ == typeid(TagComponent) ? "Rename Entity" : "Edit " + component_name(binding);
-        if (!interaction.active_) {
-            history_.execute(std::move(label), component_record(id, binding.key_, before, after));
-            return;
-        }
-        if (history_.busy() || interaction.source_.empty()) throw std::logic_error("Invalid continuous edit");
-        preview_.emplace(Preview{ id, binding.key_, std::string(interaction.source_), std::move(label), before, {} });
-    }
-    preview_->touched_ = true;
-    if (after) {
-        try {
-            after->restore(entity);
-            preview_->after_ = std::move(after);
-            preview_->changed_ = true;
-            mark_scene_changed();
-            preview_->changed_ = !preview_->before_->matches(entity);
-        } catch (...) {
-            cancel_interaction();
-            throw;
-        }
-    }
-    if (!interaction.active_) finish_interaction();
-}
-
-void SceneDocument::finish_interaction() {
-    if (preview_ && preview_->changed_) {
-        const auto& p = *preview_;
-        history_.record_applied(p.label_, component_record(p.id_, p.key_, p.before_, p.after_));
-    }
-    preview_.reset();
-}
-
-void SceneDocument::cancel_interaction() {
-    if (preview_ && preview_->changed_) {
-        preview_->before_->restore(resolve(preview_->id_));
-        mark_scene_changed();
-    }
-    preview_.reset();
-}
-
-void SceneDocument::end_edit_frame() {
-    // A hidden window, collapsed component or removed drawer stops reporting.
-    if (preview_ && !std::exchange(preview_->touched_, false)) finish_interaction();
-}
-
 void SceneDocument::require_edit_entity(Entity entity) const {
     play_.require_edit_mode();
     history_.require_healthy();

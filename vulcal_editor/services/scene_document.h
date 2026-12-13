@@ -1,5 +1,6 @@
 #pragma once
 
+#include "vulcal_editor/editing/scene_interaction.h"
 #include "vulcal_editor/history/edit_history.h"
 #include "vulcal_editor/project/project_manager.h"
 #include "scene/scene_schema.h"
@@ -7,7 +8,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -18,15 +18,6 @@ namespace editor {
 class EditorSession;
 class PlaySession;
 class Selection;
-
-// Optional gesture information for tools that preview an edit over many frames.
-// The document owns the snapshots, never the widget or the tool.
-struct EditInteraction {
-    std::string_view source_;
-    bool active_ = false;
-    bool cancelled_ = false;
-    std::string_view label_;
-};
 
 // The edit document is the only mutation path for tools, actions and inspectors.
 class SceneDocument {
@@ -59,7 +50,7 @@ public:
     // Revisions invalidate caches, including during preview and replay. Only
     // history states (not revision numbers) identify the saved document.
     std::uint64_t scene_revision() const { return scene_revision_; }
-    bool scene_dirty() const { return history_.dirty() || (preview_ && preview_->changed_); }
+    bool scene_dirty() const;
     bool history_faulted() const { return history_.faulted(); }
     template<EditCallback F>
     EditDecision transaction(std::string label, F&& edit) {
@@ -72,10 +63,11 @@ public:
     std::string_view redo_label() const;
     bool undo();
     bool redo();
+    [[nodiscard]] SceneInteraction begin_interaction(std::string label);
     void finish_interaction();
     void cancel_interaction();
     void end_edit_frame();
-    bool interacting() const { return preview_.has_value(); }
+    bool interacting() const { return preview_ != nullptr; }
 
     template<typename Component>
     void set_component(Entity entity, Component value, const EditInteraction& interaction = {}) {
@@ -104,18 +96,11 @@ public:
 
 private:
     friend class EditorSession;
+    friend class SceneInteraction;
     friend class ProjectSession;
     SceneDocument(ProjectManager& project, Selection& selection, const PlaySession& play,
                   const vulcal::scene::SceneSchema& schema, std::size_t history_limit)
         : project_manager_(project), selection_(selection), play_(play), schema_(schema), history_(history_limit) {}
-
-    struct Preview {
-        base::UUID id_;
-        std::string key_, source_, label_;
-        Snapshot before_, after_;
-        bool touched_ = false;
-        bool changed_ = false;
-    };
 
     vulcal::scene::Scene& scene() const;
     void require_edit_entity(Entity entity) const;
@@ -130,6 +115,8 @@ private:
     void select_id(base::UUID id);
     Entity record_creation(Entity entity, std::string label);
     std::string component_name(const Binding& binding) const;
+    void update_preview(Entity entity, const Binding& binding, Snapshot after);
+    void resolve_interaction(EditDecision decision);
     void apply_edit(Entity entity, const Binding& binding, Snapshot after, const EditInteraction& interaction);
     EditRecord component_record(base::UUID id, const std::string& key, Snapshot before, Snapshot after);
 
@@ -139,7 +126,7 @@ private:
     const vulcal::scene::SceneSchema& schema_;
     std::uint64_t scene_revision_ = 0;
     EditHistory history_;
-    std::optional<Preview> preview_;
+    std::shared_ptr<ScenePreview> preview_;
 };
 
 } // namespace editor

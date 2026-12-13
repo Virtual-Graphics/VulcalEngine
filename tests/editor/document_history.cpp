@@ -278,4 +278,115 @@ TEST_F(DocumentHistory, FailedCancellationBlocksEditsSaveAndPlayUntilReplacement
     EXPECT_TRUE(scene().registry().view<IDComponent>().empty());
 }
 
+TEST_F(DocumentHistory, ExplicitInteractionGroupsEntitiesComponentsAndRepeatedFrames) {
+    const auto a = scene().create_entity();
+    const auto b = scene().create_entity();
+    b.add_component<LightComponent>();
+    auto tool = doc.begin_interaction("Move Lights");
+    TransformComponent moved;
+    for (int frame = 1; frame <= 10; ++frame) {
+        moved.translation_.x = frame;
+        tool.set_component(a, moved);
+        tool.set_component(b, moved);
+        tool.edit_component(b, session.schema().binding(typeid(LightComponent)), [frame](auto draft) {
+            draft.set(LightComponent{ .intensity_ = frame * 3.0f });
+            return true;
+        });
+        EXPECT_EQ(a.get_component<TransformComponent>(), moved);
+        EXPECT_EQ(b.get_component<LightComponent>().intensity_, frame * 3);
+        EXPECT_TRUE(doc.scene_dirty());
+        EXPECT_FALSE(doc.can_undo());
+        doc.end_edit_frame();
+    }
+    doc.end_edit_frame(); // Explicit tools need not submit every frame.
+    ASSERT_TRUE(tool.active());
+    tool.commit();
+    EXPECT_FALSE(tool.active());
+    EXPECT_EQ(doc.undo_label(), "Move Lights");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(a.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_EQ(b.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_EQ(b.get_component<LightComponent>(), LightComponent{});
+    EXPECT_FALSE(doc.scene_dirty());
+    EXPECT_FALSE(doc.can_undo());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(a.get_component<TransformComponent>(), moved);
+    EXPECT_EQ(b.get_component<TransformComponent>(), moved);
+    EXPECT_EQ(b.get_component<LightComponent>().intensity_, 30);
+}
+
+TEST_F(DocumentHistory, ExplicitCancelRoundTripsAndAbandonedToolsKeepTheRedoBranch) {
+    const auto a = scene().create_entity();
+    const auto b = scene().create_entity();
+    doc.create_entity();
+    ASSERT_TRUE(doc.undo());
+    for (int action = 0; action < 3; ++action) {
+        auto tool = doc.begin_interaction("Rename Pair");
+        tool.set_component(a, TagComponent{ "A" });
+        tool.set_component(b, TagComponent{ "B" });
+        if (action == 0) tool.cancel();
+        if (action == 1) {
+            tool.set_component(a, TagComponent{});
+            tool.set_component(b, TagComponent{});
+            EXPECT_FALSE(doc.scene_dirty());
+            tool.commit();
+        }
+        // The third handle is abandoned without an explicit decision.
+    }
+    EXPECT_FALSE(doc.interacting());
+    EXPECT_EQ(a.get_component<TagComponent>(), TagComponent{});
+    EXPECT_EQ(b.get_component<TagComponent>(), TagComponent{});
+    EXPECT_FALSE(doc.scene_dirty());
+    EXPECT_TRUE(doc.redo());
+}
+
+TEST_F(DocumentHistory, FailedPreviewUpdateCancelsTheWholeToolAndInvalidatesTheHandle) {
+    const auto a = scene().create_entity();
+    const auto b = scene().create_entity();
+    auto tool = doc.begin_interaction("Preview");
+    tool.set_component(a, TagComponent{ "A" });
+    tool.set_component(b, TagComponent{ "B" });
+    EXPECT_THROW(tool.set_component(b, LightComponent{}), std::out_of_range);
+    EXPECT_FALSE(tool.active());
+    EXPECT_FALSE(doc.scene_dirty());
+    EXPECT_EQ(a.get_component<TagComponent>(), TagComponent{});
+    EXPECT_EQ(b.get_component<TagComponent>(), TagComponent{});
+    auto next = doc.begin_interaction("Next");
+    next.set_component(a, TagComponent{ "New" });
+    EXPECT_THROW(tool.set_component(b, TagComponent{}), std::logic_error);
+    tool.cancel();
+    EXPECT_TRUE(next.active());
+    EXPECT_EQ(a.get_component<TagComponent>().name_, "New");
+    session.select(a);
+    EXPECT_FALSE(next.active());
+    EXPECT_EQ(doc.undo_label(), "Next");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_FALSE(doc.scene_dirty());
+}
+
+TEST_F(DocumentHistory, ExplicitToolsDoNotOutliveDocumentTransitionsOrEnterTransactions) {
+    const auto entity = scene().create_entity();
+    doc.transaction("No preview", [&] {
+        EXPECT_THROW((void)doc.begin_interaction("Preview"), std::logic_error);
+    });
+    auto tool = doc.begin_interaction("Rename");
+    tool.set_component(entity, TagComponent{ "Player" });
+    session.begin_play();
+    EXPECT_FALSE(tool.active());
+    EXPECT_THROW((void)doc.begin_interaction("Preview"), std::logic_error);
+    session.end_play();
+    EXPECT_EQ(doc.undo_label(), "Rename");
+    tool = doc.begin_interaction("Discard");
+    doc.new_scene();
+    EXPECT_FALSE(tool.active());
+    EXPECT_FALSE(doc.scene_dirty());
+    {
+        editor::EditorSession other;
+        other.document().new_scene();
+        tool = other.document().begin_interaction("Other");
+    }
+    EXPECT_FALSE(tool.active());
+    tool.commit();
+}
+
 } // namespace

@@ -79,6 +79,17 @@ void EditHistory::record_applied(std::string label, EditRecord record) {
     transaction(std::move(label), [&] { pending_.records_.push_back(std::move(record)); });
 }
 
+void EditHistory::resolve_applied(std::string label, std::vector<EditRecord> records, EditDecision decision) {
+    require_idle();
+    for (const auto& record: records) {
+        if (!record.undo_ || !record.redo_) throw std::invalid_argument("Incomplete edit record");
+    }
+    transaction(std::move(label), [&] {
+        pending_.records_ = std::move(records);
+        return decision;
+    });
+}
+
 void EditHistory::replay(EditTransaction& entry, bool forward, std::size_t start) {
     const auto end = entry.records_.size();
     auto index = forward ? start : end;
