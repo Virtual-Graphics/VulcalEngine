@@ -3,6 +3,7 @@
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
+#include "vulcal_editor/plugins/command_search.h"
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
@@ -942,6 +943,160 @@ TEST_F(EditorPanels, ReflectedDraftAndPresetButtonShareExecutionWithoutSharingPa
     frame();
     EXPECT_EQ(results, (std::vector<bool>{ false, true }));
     EXPECT_TRUE(registry_.pending_operator().empty());
+}
+
+class CommandSearchUI : public EditorPanels {
+protected:
+    void SetUp() override {
+        EditorPanels::SetUp();
+        registry_.add_plugin<editor::CommandSearchPlugin>();
+    }
+
+    void key(ImGuiKey key) {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        frame();
+        ImGui::GetIO().AddKeyEvent(key, false);
+        frame();
+    }
+
+    void open(const char* text) {
+        ASSERT_EQ(registry_.invoke(editor::CommandSearchPlugin::command, registry_.context()), editor::OperatorResult::Pending);
+        frame();
+        frame();
+        frame();
+        ASSERT_TRUE(ImGui::GetIO().WantTextInput);
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+        frame();
+        frame();
+    }
+};
+
+TEST_F(CommandSearchUI, KeyboardWrapsPastDisabledCommandsAndScrollsToTheSelection) {
+    using namespace editor;
+    int choice = -1;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        for (int i = 0; i <= 15; ++i) {
+            r.add_operator({ "pick." + std::to_string(i), "Choice " + std::to_string(100 + i),
+                [i](const auto&) { return i != 1; },
+                [&, i](const auto&) { choice = i; return OperatorResult::Finished; } });
+        }
+    });
+    open("pick.");
+    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(choice, 2);
+    EXPECT_TRUE(registry_.pending_operator().empty());
+    open("pick.");
+    key(ImGuiKey_UpArrow);
+    auto* popup = ImGui::FindWindowByName("Command Search");
+    ASSERT_NE(popup, nullptr);
+    ASSERT_EQ(popup->DC.ChildWindows.Size, 1);
+    EXPECT_GT(popup->DC.ChildWindows[0]->Scroll.y, 0);
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(choice, 15);
+    EXPECT_FALSE(context_.document().can_undo());
+}
+
+TEST_F(CommandSearchUI, DisabledAndEmptyResultsIgnoreEnterAndEscapeLeavesNoHistory) {
+    using namespace editor;
+    open("entity.delete");
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(registry_.pending_operator(), CommandSearchPlugin::command);
+    key(ImGuiKey_Escape);
+    EXPECT_TRUE(registry_.pending_operator().empty());
+    open("unknown command");
+    key(ImGuiKey_UpArrow);
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(registry_.pending_operator(), CommandSearchPlugin::command);
+    key(ImGuiKey_Escape);
+    EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+    EXPECT_FALSE(context_.document().can_undo());
+}
+
+TEST_F(CommandSearchUI, MouseInvokesALateCommandWithoutStealingTheFrozenTarget) {
+    using namespace editor;
+    const auto target = context_.document().create_entity();
+    auto other = context_.scene().create_entity();
+    open("tools.late");
+    context_.select(other);
+    int runs = 0;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.add_operator({ "tools.late", std::string(200, 'A'), {}, [&](const EditorContext& ctx) {
+            EXPECT_EQ(ctx.target_entity(), target);
+            ++runs;
+            return OperatorResult::Finished;
+        } });
+    });
+    frame();
+    frame();
+    auto* popup = ImGui::FindWindowByName("Command Search");
+    ASSERT_NE(popup, nullptr);
+    ASSERT_EQ(popup->DC.ChildWindows.Size, 1);
+    auto* results = popup->DC.ChildWindows[0];
+    EXPECT_EQ(results->ScrollMax.x, 0);
+    click({ results->Pos.x + 25, results->Pos.y + 10 });
+    EXPECT_EQ(runs, 1);
+    EXPECT_TRUE(registry_.pending_operator().empty());
+}
+
+TEST_F(CommandSearchUI, ReplacementAndPollChangesCannotRedirectAnInFlightEnter) {
+    using namespace editor;
+    int runs = 0;
+    bool enabled = true;
+    const auto install = [&](PluginRegistration& r) {
+        const auto run = [&](const EditorContext&) { ++runs; return OperatorResult::Finished; };
+        r.add_operator({ "tools.one", "First", [&](const auto&) { return enabled; }, run });
+        r.add_operator({ "tools.two", "Second", {}, run });
+    };
+    registry_.add_plugin<TestDrawers>(install);
+    open("tools.");
+    ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    registry_.add_plugin<TestDrawers>(install);
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(runs, 0);
+    EXPECT_EQ(registry_.pending_operator(), CommandSearchPlugin::command);
+    enabled = false;
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(runs, 0);
+    ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    key(ImGuiKey_Enter);
+    EXPECT_EQ(runs, 0);
+    EXPECT_EQ(registry_.pending_operator(), CommandSearchPlugin::command);
+}
+
+TEST_F(CommandSearchUI, DocumentChangesPlayAndPluginUnloadCloseThePopup) {
+    using namespace editor;
+    auto check_closed = [&] {
+        frame();
+        EXPECT_TRUE(registry_.pending_operator().empty());
+        EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+    };
+    open("create");
+    context_.document().new_scene();
+    check_closed();
+    open("create");
+    context_.begin_play();
+    check_closed();
+    context_.end_play();
+    open("create");
+    ASSERT_TRUE(registry_.remove_plugin(CommandSearchPlugin::id));
+    check_closed();
+    EXPECT_EQ(registry_.shortcut(CommandSearchPlugin::command), ImGuiKey_None);
+    EXPECT_FALSE(registry_.find(CommandSearchPlugin::command));
+}
+
+TEST_F(CommandSearchUI, AFailingChoiceReplacesSearchWithTheStandardErrorDialog) {
+    using namespace editor;
+    registry_.add_plugin<TestDrawers>([](PluginRegistration& r) {
+        r.add_operator({ "tools.fail", "Fail", {}, [](const EditorContext&) -> OperatorResult {
+            throw std::runtime_error("operation failed");
+        } });
+    });
+    open("tools.fail");
+    key(ImGuiKey_Enter);
+    EXPECT_TRUE(registry_.pending_operator().empty());
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack[0].Window, ImGui::FindWindowByName("Operation Failed"));
 }
 
 TEST_F(EditorPanels, ActionMenuClosesBeforeInvokingTheChoiceAndPreservesItsTarget) {

@@ -4,6 +4,7 @@
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
+#include "vulcal_editor/plugins/command_search.h"
 #include "engine/application.h"
 #include "render/frame_graph/builder.h"
 #include "scene/components.h"
@@ -109,6 +110,15 @@ protected:
         frame();
     }
 
+    void press_key(ImGuiKey key) {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        frame();
+        ImGui::GetIO().AddKeyEvent(key, false);
+        frame();
+        frame();
+        frame();
+    }
+
     void press_ctrl_shortcut(ImGuiKey key, bool shift = false) {
         auto& io = ImGui::GetIO();
         io.AddKeyEvent(ImGuiMod_Ctrl, true);
@@ -127,6 +137,86 @@ protected:
     std::unique_ptr<engine::Application> application_;
     editor::EditorLayer* layer_ = nullptr;
 };
+
+TEST_F(EditorLayerTest, F3InvokesNewProjectAndDoesNotReplaceItsDraft) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    press_key(ImGuiKey_F3);
+    ASSERT_EQ(registry.pending_operator(), CommandSearchPlugin::command);
+    ASSERT_TRUE(ImGui::GetIO().WantTextInput);
+    ImGui::GetIO().AddInputCharactersUTF8("project.new");
+    frame();
+    press_key(ImGuiKey_Enter);
+    ASSERT_EQ(registry.pending_operator(), "project.new");
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack[0].Window, ImGui::FindWindowByName("New Project"));
+    press_key(ImGuiKey_F3);
+    EXPECT_EQ(registry.pending_operator(), "project.new");
+    EXPECT_FALSE(layer_->session().has_project());
+    registry.cancel_operator();
+    frame();
+    EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+}
+
+TEST_F(EditorLayerTest, EditMenuSearchAndF3ShareHistoryAndRespectTextEditing) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    auto& session = layer_->session();
+    auto& io = ImGui::GetIO();
+    click({ 55.0f, ImGui::GetFontSize() * 0.5f });
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+    ASSERT_NE(menu, nullptr);
+    ImGui::ActivateItemByID(menu->GetID("###editor.command_search"));
+    frame();
+    frame();
+    frame();
+    ASSERT_EQ(registry.pending_operator(), CommandSearchPlugin::command);
+    io.AddInputCharactersUTF8("create ENTITY");
+    frame();
+    press_key(ImGuiKey_Enter);
+    EXPECT_TRUE(registry.pending_operator().empty());
+    ASSERT_TRUE(session.selected_entity());
+    EXPECT_EQ(session.document().undo_label(), "Create Entity");
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
+    ASSERT_NE(inspector, nullptr);
+    click({ inspector->DC.CursorStartPos.x + 42, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
+    ASSERT_TRUE(io.WantTextInput);
+    press_key(ImGuiKey_F3);
+    EXPECT_TRUE(registry.pending_operator().empty());
+    press_key(ImGuiKey_Escape);
+    press_key(ImGuiKey_F3);
+    ASSERT_EQ(registry.pending_operator(), CommandSearchPlugin::command);
+    io.AddInputCharactersUTF8("undo create");
+    frame();
+    press_key(ImGuiKey_Enter);
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_TRUE(session.document().can_redo());
+    EXPECT_FALSE(session.document().can_undo());
+}
+
+TEST_F(EditorLayerTest, CommandSearchInvokesNativePickerAndCanBeUninstalled) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    int pickers = 0;
+    registry.interaction().files.open_file = [&](const auto&, const auto&) -> std::optional<std::filesystem::path> {
+        ++pickers;
+        EXPECT_TRUE(ImGui::GetCurrentContext()->BeginPopupStack.empty());
+        EXPECT_TRUE(registry.pending_operator().empty());
+        return {};
+    };
+    press_key(ImGuiKey_F3);
+    ImGui::GetIO().AddInputCharactersUTF8("open project");
+    frame();
+    press_key(ImGuiKey_Enter);
+    EXPECT_EQ(pickers, 1);
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_FALSE(layer_->session().has_project());
+    ASSERT_TRUE(registry.remove_plugin(CommandSearchPlugin::id));
+    press_key(ImGuiKey_F3);
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_TRUE(ImGui::GetCurrentContext()->OpenPopupStack.empty());
+}
 
 TEST_F(EditorLayerTest, NewSceneShortcutReplacesScene) {
     ScriptProject project;
