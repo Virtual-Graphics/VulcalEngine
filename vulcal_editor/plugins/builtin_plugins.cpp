@@ -30,9 +30,9 @@ void ProjectPlugin::register_editor(PluginRegistration& r) {
         viewport_.release_camera();
         new_project_.open();
         return OperatorResult::Finished;
-    } });
+    }, {}, {}, ICON_LC_FOLDER_PLUS });
     r.add_operator({ "project.open", "Open Project...", editing,
-                     [this](const EditorContext&) { return dialog_result(actions_.open_project()); } });
+                     [this](const EditorContext&) { return dialog_result(actions_.open_project()); }, {}, {}, ICON_LC_FOLDER_OPEN });
     r.add_operator({ "project.build_settings", "Build Settings...", project_open, [this](const EditorContext&) {
         settings_.open();
         return OperatorResult::Finished;
@@ -41,6 +41,8 @@ void ProjectPlugin::register_editor(PluginRegistration& r) {
         actions_.build_project();
         return OperatorResult::Finished;
     } });
+    r.toolbar("project.new");
+    r.toolbar("project.open");
     r.menu("File", "project.new");
     r.menu("File", "project.open");
     r.menu("File", "project.build_settings", true);
@@ -69,14 +71,17 @@ void ScenePlugin::register_editor(PluginRegistration& r) {
     r.add_operator({ "scene.open", "Open Scene...", project_open,
                      [this](const EditorContext&) { return dialog_result(actions_.open_scene()); } });
     r.add_operator({ "scene.save", "Save Scene", can_save,
-                     [this](const EditorContext&) { return dialog_result(actions_.save_scene()); } });
+                     [this](const EditorContext&) { return dialog_result(actions_.save_scene()); }, {}, {}, ICON_LC_SAVE });
     r.add_operator({ "scene.save_as", "Save Scene As...", can_save,
                      [this](const EditorContext&) { return dialog_result(actions_.save_scene_as()); } });
     r.add_operator({ "scene.play", "Play", [](const EditorContext& ctx) { return editing(ctx) && ctx.session().has_scene(); },
-                     [this](const EditorContext&) { play_(); return OperatorResult::Finished; } });
+                     [this](const EditorContext&) { play_(); return OperatorResult::Finished; }, {}, {}, ICON_LC_PLAY });
     r.add_operator({ "scene.stop", "Stop", [](const EditorContext& ctx) { return ctx.session().playing(); },
-                     [](const EditorContext& ctx) { ctx.session().end_play(); return OperatorResult::Finished; } });
+                     [](const EditorContext& ctx) { ctx.session().end_play(); return OperatorResult::Finished; }, {}, {}, ICON_LC_SQUARE });
 
+    r.toolbar("scene.save");
+    r.toolbar("scene.play", ToolbarGroup::Center, ToolbarStyle::Positive);
+    r.toolbar("scene.stop", ToolbarGroup::Center, ToolbarStyle::Destructive);
     r.menu("File", "scene.new", true);
     r.menu("File", "scene.open");
     r.menu("File", "scene.save");
@@ -98,8 +103,9 @@ void ViewPlugin::register_editor(PluginRegistration& r) {
     r.add_operator({ "view.reset_layout", "Reset Layout", {}, [this](const EditorContext&) {
         workspace_.reset_layout();
         return OperatorResult::Finished;
-    } });
+    }, {}, {}, ICON_LC_LAYOUT_TEMPLATE });
     r.menu("View", "view.reset_layout", true);
+    r.toolbar("view.reset_layout", ToolbarGroup::Right, ToolbarStyle::Label);
 
     const auto gizmo = [&](const char* id, const char* label, ImGuiKey key, GizmoOperation mode) {
         r.add_operator({ id, label, project_open, [this, mode](const EditorContext&) {

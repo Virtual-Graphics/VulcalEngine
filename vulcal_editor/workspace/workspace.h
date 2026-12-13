@@ -14,6 +14,7 @@ class UILayout;
 enum class DockArea { Left, Center, Right, Floating };
 enum class Region { Header, Content, Footer };
 enum class ToolbarGroup { Left, Center, Right };
+enum class ToolbarStyle { Icon, Label, Positive, Destructive };
 
 struct WindowDefinition {
     std::string id_;
@@ -43,6 +44,7 @@ struct PanelDefinition {
 struct ToolbarEntry {
     std::string operator_id_;
     ToolbarGroup group_;
+    ToolbarStyle style_;
 };
 
 // Per editor instance. Only stable IDs and preferences survive plugin removal.

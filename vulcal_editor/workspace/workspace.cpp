@@ -1,4 +1,5 @@
 #include "vulcal_editor/workspace/workspace.h"
+#include "vulcal_editor/workspace/workspace_bars.h"
 
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/editor_actions.h"
@@ -173,10 +174,12 @@ void Workspace::draw(EditorActions& actions) {
         const auto id = draw_main_menu(registry_, context);
         if (!id.empty()) registry_.execute(id, context);
     });
+    actions.run_guarded([&] { draw_toolbar(registry_, context); });
     dock_windows();
     for (const auto* window: registry_.windows()) {
         actions.run_guarded([&] { draw_window(window->id_); });
     }
+    draw_status_bar(context);
 }
 
 } // namespace editor

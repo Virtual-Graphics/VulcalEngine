@@ -38,8 +38,8 @@ public:
     void bind(ImGuiKeyChord chord, std::string id);
     void window(WindowDefinition window) { windows_.push_back(std::move(window)); }
     void panel(PanelDefinition panel) { panels_.push_back(std::move(panel)); }
-    void toolbar(std::string id, ToolbarGroup group = ToolbarGroup::Left) {
-        toolbar_.push_back({ std::move(id), group });
+    void toolbar(std::string id, ToolbarGroup group = ToolbarGroup::Left, ToolbarStyle style = ToolbarStyle::Icon) {
+        toolbar_.push_back({ std::move(id), group, style });
     }
 
     template<typename T>

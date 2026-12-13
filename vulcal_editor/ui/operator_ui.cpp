@@ -2,6 +2,8 @@
 
 #include "vulcal_editor/core/editor_registry.h"
 
+#include "base/path_utils.h"
+#include <IconsLucide.h>
 #include <imgui_internal.h>
 #include <utility>
 
@@ -93,8 +95,17 @@ std::string_view draw_main_menu(const EditorRegistry& registry, const EditorCont
         if (auto id = draw_operator_menu(registry, context, menu, false); !id.empty()) clicked = id;
         ImGui::EndMenu();
     }
-    ImGui::Separator();
-    ImGui::Text("%.1f FPS", ImGui::GetIO().Framerate);
+    auto& session = context.session();
+    if (session.has_scene()) {
+        std::string title = session.has_project() ? ICON_LC_FOLDER "  " + session.project_info().name + "   " ICON_LC_CHEVRON_RIGHT "   " : "";
+        title += ICON_LC_FILE_BOX "  " + base::path_to_utf8(context.document().suggested_scene_name());
+        if (context.document().scene_dirty()) title += " *";
+        const float x = ImGui::GetWindowWidth() - ImGui::CalcTextSize(title.c_str()).x - ImGui::GetStyle().WindowPadding.x;
+        if (x > ImGui::GetCursorPosX() + ImGui::GetFontSize()) {
+            ImGui::SetCursorPosX(x);
+            ImGui::TextDisabled("%s", title.c_str());
+        }
+    }
     ImGui::EndMainMenuBar();
     return clicked;
 }
