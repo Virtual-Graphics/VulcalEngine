@@ -65,7 +65,7 @@ OperatorResult EditorRegistry::execute(std::string_view id, const EditorContext&
 }
 
 OperatorResult EditorRegistry::run(const OperatorInfo& op, const EditorContext& ctx, const OperatorInvocation& call) const {
-    if (!enabled(op, ctx) || !call.ready(ctx)) return OperatorResult::Disabled;
+    if (op.invoke_ == Invoke::ActionMenu || !enabled(op, ctx) || !call.ready(ctx)) return OperatorResult::Disabled;
     const auto execute = [&] {
         const auto result = call.execute(ctx);
         if (result == OperatorResult::Pending) throw std::logic_error("Only invoke can return a pending operator");

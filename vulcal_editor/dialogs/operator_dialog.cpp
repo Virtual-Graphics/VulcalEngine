@@ -60,60 +60,78 @@ void EditorRegistry::draw_operator_dialog() {
     }
     const auto* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
-    const float width = std::min(30 * ImGui::GetFontSize(), viewport->WorkSize.x * 0.9f);
+    const bool menu = op->invoke_ == Invoke::ActionMenu;
+    const auto flags = menu ? modal_flags | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove : modal_flags;
+    const float width = std::min((menu ? 38 : 30) * ImGui::GetFontSize(), viewport->WorkSize.x * 0.9f);
     const float outer_width = width + 2 * ImGui::GetStyle().WindowPadding.x;
     ImGui::SetNextWindowSizeConstraints({ outer_width, 0 }, { outer_width, viewport->WorkSize.y * 0.95f });
-    if (!ImGui::BeginPopupModal(title.c_str(), nullptr, modal_flags)) {
+    if (!ImGui::BeginPopupModal(title.c_str(), nullptr, flags)) {
         if (!ImGui::IsPopupOpen(title.c_str())) {
             cancel_operator();
             open_dialog_.clear();
         }
         return;
     }
-    ui::ScopeExit end{ [] { ImGui::EndPopup(); } };
-    bool submit = false;
+    const auto ctx = *resolve(*pending_);
+    UIActions actions(*this, ctx);
+    {
+        ui::ScopeExit end{ [] { ImGui::EndPopup(); } };
+        const bool submit = draw_dialog_contents(*op, ctx, actions, width);
+        const bool escape = (menu || !ImGui::IsAnyItemActive()) && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        const bool cancel = (!menu && ImGui::Button("Cancel")) || escape;
+        if (!submit && !cancel) return;
+        if (menu || cancel) {
+            cancel_operator();
+        } else {
+            try {
+                confirm_operator();
+            } catch (const std::exception& error) {
+                pending_->error_ = error.what();
+            } catch (...) {
+                pending_->error_ = "Unknown editor operation error";
+            }
+        }
+        if (pending_) return;
+        ImGui::CloseCurrentPopup();
+        open_dialog_.clear();
+        if (!menu || cancel) return;
+    }
+    // Release both the draft and the ImGui popup before the next invoke. This
+    // lets the choice open a property dialog, a native picker or another menu.
+    interaction_.run_guarded([&] { actions.execute_pending(); });
+}
+
+bool EditorRegistry::draw_dialog_contents(const OperatorInfo& op, const EditorContext& ctx, UIActions& actions, float width) {
     try {
         DispatchScope scope(dispatch_depth_);
-        const auto ctx = *resolve(*pending_);
-        UIActions actions(*this, ctx);
-        UILayout ui(*operators_.at(op->id_).types_, actions);
-        if (op->invoke_ == Invoke::Confirm && !op->custom_draw_) {
-            ui.hint(op->description_.empty() ? "Confirm this operation?" : op->description_);
+        UILayout ui(*operators_.at(op.id_).types_, actions);
+        if (op.invoke_ == Invoke::Confirm && !op.custom_draw_) {
+            ui.hint(op.description_.empty() ? "Confirm this operation?" : op.description_);
         } else {
             pending_->call_->draw(ui, ctx);
         }
         if (ui.changed()) pending_->error_.clear();
-        actions.execute_pending();
+        const bool menu = op.invoke_ == Invoke::ActionMenu;
+        if (!menu) actions.execute_pending();
         if (auto error = interaction_.take_error()) pending_->error_ = std::move(*error);
         inline_error(pending_->error_, width);
-        ui.separator();
         const auto current = resolve(*pending_);
-        ui.enabled(current && poll(op->id_, *current) && pending_->call_->ready(*current), [&](UILayout& footer) {
-            submit = footer.primary_button(op->confirm_label_.c_str());
+        if (menu) return actions.has_pending() && current && poll(op.id_, *current);
+
+        ui.separator();
+        bool submit = false;
+        ui.enabled(current && poll(op.id_, *current) && pending_->call_->ready(*current), [&](UILayout& footer) {
+            submit = footer.primary_button(op.confirm_label_.c_str());
         });
         ui.same_line();
+        return submit;
     } catch (const std::exception& error) {
         pending_->error_ = error.what();
-        inline_error(pending_->error_, width);
     } catch (...) {
         pending_->error_ = "Could not draw operator properties";
-        inline_error(pending_->error_, width);
     }
-    if (ImGui::Button("Cancel") || (!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
-        cancel_operator();
-    } else if (submit) {
-        try {
-            confirm_operator();
-        } catch (const std::exception& error) {
-            pending_->error_ = error.what();
-        } catch (...) {
-            pending_->error_ = "Unknown editor operation error";
-        }
-    }
-    if (!pending_) {
-        ImGui::CloseCurrentPopup();
-        open_dialog_.clear();
-    }
+    inline_error(pending_->error_, width);
+    return false;
 }
 
 } // namespace editor

@@ -48,7 +48,12 @@ protected:
           dialog_title_(std::move(op.dialog_title_)), confirm_label_(std::move(op.confirm_label_)),
           parameter_type_(typeid(void)), custom_draw_(bool(op.draw_)), has_prepare_(bool(op.prepare_)) {
         ((parameter_type_ = typeid(Params)), ...);
-        if (!op.execute_) throw std::invalid_argument("Missing operator execute callback: " + id_);
+        if (invoke_ == Invoke::ActionMenu) {
+            if (!custom_draw_ || op.execute_ || op.ready_ || transaction_ != TransactionPolicy::None)
+                throw std::invalid_argument("An action menu requires a drawer instead of execution callbacks: " + id_);
+        } else if (!op.execute_) {
+            throw std::invalid_argument("Missing operator execute callback: " + id_);
+        }
     }
 
 private:

@@ -27,6 +27,7 @@ public:
     const EditorRegistry& registry() const { return registry_; }
     bool button(std::string_view id, bool icon_only = false, OperatorPreset preset = {});
     void defer(std::string_view id, vulcal::scene::Entity target);
+    bool has_pending() const { return !pending_.empty(); }
     void execute_pending();
 
 private:

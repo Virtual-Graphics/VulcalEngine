@@ -14,7 +14,8 @@ using OperatorPreset = std::move_only_function<void(const EditorRegistry&, std::
 
 enum class OperatorResult { Finished, Cancelled, Disabled, Pending };
 enum class TransactionPolicy { None, Scene };
-enum class Invoke { Execute, PropertiesDialog, Confirm };
+// An ActionMenu draws choices; the chosen operator owns execution and any transaction.
+enum class Invoke { Execute, PropertiesDialog, Confirm, ActionMenu };
 
 // Registration is declarative. Each call constructs its own native parameter
 // object; only execute participates in an optional document transaction.

@@ -106,7 +106,7 @@ std::string_view draw_main_menu(const EditorRegistry& registry, const EditorCont
 }
 
 std::string_view pressed_shortcut(const EditorRegistry& registry, bool camera_captured) {
-    if (camera_captured || ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() ||
+    if (camera_captured || !registry.pending_operator().empty() || ImGui::GetIO().WantTextInput || ImGui::IsAnyItemActive() ||
         ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) return {};
     for (const auto& binding: registry.keymap()) {
         if (ImGui::Shortcut(binding.chord_, ImGuiInputFlags_RouteGlobal)) return binding.operator_id_;

@@ -197,6 +197,7 @@ private:
         const vulcal::reflect::Registry* types_;
     };
     void draw_operator_dialog();
+    bool draw_dialog_contents(const OperatorInfo& op, const EditorContext& ctx, UIActions& actions, float width);
     OperatorResult start(const OperatorInfo& op, const EditorContext& ctx, std::unique_ptr<OperatorInvocation> call,
                          bool prepare) const;
     std::optional<EditorContext> resolve(const Pending& pending) const;

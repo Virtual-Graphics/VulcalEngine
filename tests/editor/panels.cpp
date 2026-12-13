@@ -944,6 +944,40 @@ TEST_F(EditorPanels, ReflectedDraftAndPresetButtonShareExecutionWithoutSharingPa
     EXPECT_TRUE(registry_.pending_operator().empty());
 }
 
+TEST_F(EditorPanels, ActionMenuClosesBeforeInvokingTheChoiceAndPreservesItsTarget) {
+    using namespace editor;
+    auto target = context_.document().create_entity();
+    auto other = context_.document().create_entity();
+    bool prepared = false;
+    ImVec2 button;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.add_operator({ .id_ = "tools.pick", .label_ = "Choose", .invoke_ = Invoke::ActionMenu,
+            .draw_ = [&](UILayout& ui, const EditorContext&) {
+                ui.action("tools.confirm");
+                button = ImGui::GetItemRectMin();
+            } });
+        r.add_operator({ .id_ = "tools.confirm", .label_ = "Confirm",
+            .execute_ = [](const EditorContext&) { ADD_FAILURE(); return OperatorResult::Finished; },
+            .invoke_ = Invoke::Confirm, .prepare_ = [&](const EditorContext& ctx) {
+                EXPECT_TRUE(registry_.pending_operator().empty());
+                EXPECT_TRUE(ImGui::GetCurrentContext()->BeginPopupStack.empty());
+                EXPECT_EQ(ctx.target_entity(), target);
+                prepared = true;
+                return true;
+            } });
+    });
+    EXPECT_EQ(registry_.execute("tools.pick", registry_.context()), OperatorResult::Disabled);
+    ASSERT_EQ(registry_.invoke("tools.pick", registry_.context(target)), OperatorResult::Pending);
+    context_.select(other);
+    frame();
+    frame();
+    click({ button.x + 4, button.y + 4 });
+    EXPECT_TRUE(prepared);
+    EXPECT_EQ(registry_.pending_operator(), "tools.confirm");
+    frame();
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+}
+
 TEST_F(EditorPanels, ConfirmationClosesOnEscapeOrOwnerUnloadWithoutExecuting) {
     using namespace editor;
     registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
