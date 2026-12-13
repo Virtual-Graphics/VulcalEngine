@@ -508,6 +508,59 @@ TEST_F(EditorLayerTest, HistoryMenuToolbarAndShortcutsUseTheSameDocumentOperator
     EXPECT_TRUE(registry.poll("edit.undo", ctx));
 }
 
+TEST_F(EditorLayerTest, GizmoDragCommitsOnceAndEscapeWhileHeldPreservesRedo) {
+    using namespace vulcal::scene;
+    auto& session = layer_->session();
+    auto& doc = session.document();
+    const auto entity = session.scene().create_entity();
+    session.select(entity);
+    frame();
+    const auto* window = ImGui::FindWindowByName("###window.viewport");
+    ASSERT_NE(window, nullptr);
+    // Project the origin into the viewport to grab the screen-space handle.
+    const auto start = window->DC.CursorStartPos;
+    const float width = window->WorkRect.Max.x - start.x;
+    const float height = window->WorkRect.Max.y - start.y;
+    const auto cam = editor::EditorCamera{}.data(width / height);
+    const auto origin = cam.projection_ * cam.view_ * glm::vec4(0, 0, 0, 1);
+    const float x = start.x + width * (1 + origin.x / origin.w) / 2;
+    const float y = start.y + height * (1 - origin.y / origin.w) / 2;
+    auto& io = ImGui::GetIO();
+    auto drag = [&] {
+        io.AddMousePosEvent(x, y);
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        for (int i = 1; i <= 3; ++i) {
+            io.AddMousePosEvent(x + 12 * i, y - 6 * i);
+            frame();
+        }
+    };
+    drag();
+    const auto moved = entity.get_component<TransformComponent>();
+    ASSERT_NE(moved, TransformComponent{});
+    EXPECT_TRUE(doc.interacting());
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    EXPECT_EQ(doc.undo_label(), "Move Entity");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(entity.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_FALSE(doc.can_undo());
+    drag();
+    ASSERT_TRUE(doc.interacting());
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    io.AddMousePosEvent(x + 55, y);
+    frame();
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    EXPECT_EQ(entity.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_FALSE(doc.scene_dirty());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(entity.get_component<TransformComponent>(), moved);
+}
+
 TEST_F(EditorLayerTest, TextInputConsumesUndoWithoutDeletingTheEntity) {
     using namespace vulcal::scene;
     auto& session = layer_->session();

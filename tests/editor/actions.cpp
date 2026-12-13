@@ -346,6 +346,24 @@ TEST_F(EditorActionsTest, SceneOpenClearsSelectionWithoutResettingAssets) {
     EXPECT_EQ(gpu_resources_->resolve(id), gpu);
 }
 
+TEST_F(EditorActionsTest, UndoImportRestoresOnlyTheReferenceAndKeepsCookedData) {
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    const auto entity = doc.create_entity();
+    doc.add_component<MeshRendererComponent>(entity);
+    open_path_ = context_.assets_directory() / "triangle.obj";
+    write_obj(-1.0f);
+    ASSERT_TRUE(actions_->import_mesh_asset());
+    const auto id = entity.get_component<MeshRendererComponent>().mesh_asset_id_;
+    ASSERT_FALSE(id.is_nil());
+    ASSERT_TRUE(doc.undo());
+    EXPECT_TRUE(entity.get_component<MeshRendererComponent>().mesh_asset_id_.is_nil());
+    assets_.clear();
+    EXPECT_TRUE(assets_.load_mesh(id));
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(entity.get_component<MeshRendererComponent>().mesh_asset_id_, id);
+}
+
 TEST_F(EditorActionsTest, ReimportRefreshesSelectedEntityCpuAndGpuData) {
     const auto target = context_.document().create_entity();
     target.add_component<vulcal::scene::MeshRendererComponent>();
@@ -483,6 +501,10 @@ TEST_F(EditorActionsTest, AssignsProjectRelativeScriptPathFromProject) {
 
     EXPECT_EQ(last_filter_, "lua");
     EXPECT_EQ(last_directory_, context_.assets_directory());
+    EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "scripts/player.lua");
+    ASSERT_TRUE(context_.document().undo());
+    EXPECT_TRUE(target.get_component<vulcal::scene::ScriptComponent>().script_path_.empty());
+    ASSERT_TRUE(context_.document().redo());
     EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "scripts/player.lua");
 }
 
