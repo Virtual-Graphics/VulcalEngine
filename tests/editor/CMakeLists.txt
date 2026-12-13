@@ -2,16 +2,10 @@ add_executable(editor_state_test
     main.cpp
     play.cpp
     assets.cpp
-    ../../apps/vulcal_editor/editor_context.cpp
-    ../../apps/vulcal_editor/editor_camera.cpp
-    ../../apps/vulcal_editor/project/project_manager.cpp
-    ../../apps/vulcal_editor/project/project_session.cpp
-    ../../apps/vulcal_editor/project/scene/default_scene.cpp
     snake.cpp
     arena.cpp
 )
-target_include_directories(editor_state_test PRIVATE ../../apps)
-target_link_libraries(editor_state_test PRIVATE vulcal_engine yaml-cpp::yaml-cpp GTest::gtest_main Lua::Lua sol2::sol2)
+target_link_libraries(editor_state_test PRIVATE vulcal_editor_state GTest::gtest_main Lua::Lua sol2::sol2)
 file(TO_CMAKE_PATH "${CMAKE_SOURCE_DIR}" VULCAL_TEST_SOURCE_DIR)
 target_compile_definitions(editor_state_test PRIVATE VULCAL_TEST_SOURCE_DIR="${VULCAL_TEST_SOURCE_DIR}")
 

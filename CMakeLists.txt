@@ -26,6 +26,13 @@ if (BUILD_CORE)
     add_subdirectory(vulcal_engine)
 endif()
 
+if (BUILD_APPS)
+    add_subdirectory(apps/common)
+endif()
+if (BUILD_APPS OR BUILD_TESTS)
+    add_subdirectory(vulcal_editor)
+endif()
+
 if (BUILD_TESTS)
     enable_testing()
     include(cmake/third_party_googletest.cmake)
