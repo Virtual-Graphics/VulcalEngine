@@ -28,6 +28,11 @@ public:
 
     std::type_index type() const { return type_; }
     bool read_only() const { return writable_ == nullptr; }
+    ValueRef as_read_only() const {
+        auto view = *this;
+        view.writable_ = nullptr;
+        return view;
+    }
 
     template<typename T>
     const T& get() const {

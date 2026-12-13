@@ -51,6 +51,10 @@ TEST(ReflectionProperty, RuntimeBindingPreservesTypeIdentityAndConstness) {
     EXPECT_THROW(read_only.set(0.0f), std::logic_error);
     EXPECT_TRUE(type.get_property("level").bind(object).read_only());
     EXPECT_FALSE(object.read_only());
+    const auto locked = health.bind(object.as_read_only());
+    EXPECT_EQ(&locked.get<float>(), &player.health_);
+    EXPECT_THROW(locked.set(0.0f), std::logic_error);
+    EXPECT_FALSE(field.read_only());
     Other other;
     EXPECT_THROW(health.bind(other), std::invalid_argument);
 }
