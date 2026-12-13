@@ -1,6 +1,7 @@
 #include "vulcal_editor/workspace/workspace_bars.h"
 
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "vulcal_editor/ui/ui_scope.h"
 
@@ -59,7 +60,7 @@ void toolbar_contents(const EditorRegistry& registry, UIActions& actions) {
     }
     if (!overflow) return;
     ImGui::SetCursorPos(start);
-    if (ImGui::Button(ICON_LC_ELLIPSIS "##more", { ImGui::GetFrameHeight(), 0 })) ImGui::OpenPopup("MoreTools");
+    if (ui::icon_button(ICON_LC_ELLIPSIS "##more")) ImGui::OpenPopup("MoreTools");
     ImGui::SetItemTooltip("More tools");
     if (ImGui::BeginPopup("MoreTools")) {
         for (const auto& item: items) {

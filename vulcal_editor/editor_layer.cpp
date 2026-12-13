@@ -63,6 +63,8 @@ void EditorLayer::on_attach() {
         application().get_graphics_api(),
         [] {
             ImGuiIO& io = ImGui::GetIO();
+            // A Lucide icon should occupy one square text cell at every font size.
+            constexpr float font_size = 15.0f;
 
             ImFontConfig text_cfg;
             text_cfg.FontDataOwnedByAtlas = false;
@@ -71,7 +73,7 @@ void EditorLayer::on_attach() {
             io.Fonts->AddFontFromMemoryTTF(
                 const_cast<unsigned char*>(kRobotoFontData),
                 static_cast<int>(kRobotoFontDataSize),
-                15.0f, &text_cfg);
+                font_size, &text_cfg);
 
             ImFontConfig icon_cfg;
             icon_cfg.MergeMode            = true;
@@ -84,7 +86,7 @@ void EditorLayer::on_attach() {
             io.Fonts->AddFontFromMemoryTTF(
                 const_cast<unsigned char*>(kLucideFontData),
                 static_cast<int>(kLucideFontDataSize),
-                16.0f, &icon_cfg, icon_ranges);
+                font_size, &icon_cfg, icon_ranges);
         });
     ui::apply_editor_style();
     registry_.workspace().install_settings();

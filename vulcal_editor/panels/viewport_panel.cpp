@@ -6,6 +6,7 @@
 #include "scene/components.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/editor_style.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <SDL3/SDL.h>
@@ -41,56 +42,39 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
 
     float cursor_x = pill_min.x + kPadX;
     const float cursor_y = pill_min.y + kPadY;
-    ImFont* font = ImGui::GetFont();
-
-    const auto draw_button = [&](const char* id, const char* tooltip, const char* icon_utf8, bool active) {
-        const ImVec2 b_min{ cursor_x, cursor_y };
-        const ImVec2 b_max{ b_min.x + kBtn, b_min.y + kBtn };
-        ImGui::SetCursorScreenPos(b_min);
-        const bool clicked = ImGui::InvisibleButton(id, ImVec2{ kBtn, kBtn });
-        const bool hovered = ImGui::IsItemHovered();
-        if (hovered) {
-            ImGui::SetTooltip("%s", tooltip);
-        }
-        if (active) {
-            draw_list->AddRectFilled(b_min, b_max, IM_COL32(59, 130, 246, 225), 6.0f);
-        } else if (hovered) {
-            draw_list->AddRectFilled(b_min, b_max, IM_COL32(255, 255, 255, 30), 6.0f);
-        }
-        const ImU32 icon_col = active
-            ? IM_COL32(255, 255, 255, 255)
-            : (hovered ? IM_COL32(240, 244, 250, 245) : IM_COL32(188, 195, 208, 225));
-        ImWchar cp = 0;
-        if ((static_cast<unsigned char>(icon_utf8[0]) & 0xF0u) == 0xE0u) {
-            cp = ((static_cast<ImWchar>(icon_utf8[0]) & 0x0Fu) << 12) |
-                 ((static_cast<ImWchar>(icon_utf8[1]) & 0x3Fu) << 6) |
-                 (static_cast<ImWchar>(icon_utf8[2]) & 0x3Fu);
-        }
-        ImVec2 icon_pos{ b_min.x + kBtn * 0.5f, b_min.y + kBtn * 0.5f };
-        if (ImFontBaked* baked = font->GetFontBaked(kIconSize)) {
-            if (const ImFontGlyph* glyph = baked->FindGlyphNoFallback(cp)) {
-                icon_pos.x = std::round(b_min.x + (kBtn - (glyph->X0 + glyph->X1)) * 0.5f);
-                icon_pos.y = std::round(b_min.y + (kBtn - (glyph->Y0 + glyph->Y1)) * 0.5f);
-            }
-        }
-        draw_list->AddText(font, kIconSize, icon_pos, icon_col, icon_utf8);
+    ImGui::PushFont(nullptr, kIconSize);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+    constexpr auto selected = IM_COL32(59, 130, 246, 225);
+    constexpr auto hover = IM_COL32(255, 255, 255, 30);
+    const auto draw_button = [&](const char* label, const char* tooltip, bool active) {
+        ImGui::SetCursorScreenPos({ cursor_x, cursor_y });
+        const bool hovered = ImGui::IsWindowHovered() &&
+            ImGui::IsMouseHoveringRect({ cursor_x, cursor_y }, { cursor_x + kBtn, cursor_y + kBtn });
+        const auto color = hovered ? IM_COL32(240, 244, 250, 245) : IM_COL32(188, 195, 208, 225);
+        ImGui::PushStyleColor(ImGuiCol_Button, active ? selected : IM_COL32(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, active ? selected : hover);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, active ? selected : hover);
+        ImGui::PushStyleColor(ImGuiCol_Text, active ? IM_COL32_WHITE : color);
+        const bool clicked = ui::icon_button(label, kBtn);
+        ImGui::PopStyleColor(4);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tooltip);
         cursor_x += kBtn;
         return clicked;
     };
 
-    if (draw_button("##gizmo_select", "Select (Q)", ICON_LC_MOUSE_POINTER, op == GizmoOperation::None)) {
+    if (draw_button(ICON_LC_MOUSE_POINTER "###gizmo_select", "Select (Q)", op == GizmoOperation::None)) {
         op = GizmoOperation::None;
     }
     cursor_x += kGap;
-    if (draw_button("##gizmo_move", "Move (W)", ICON_LC_MOVE, op == GizmoOperation::Translate)) {
+    if (draw_button(ICON_LC_MOVE "###gizmo_move", "Move (W)", op == GizmoOperation::Translate)) {
         op = GizmoOperation::Translate;
     }
     cursor_x += kGap;
-    if (draw_button("##gizmo_rotate", "Rotate (E)", ICON_LC_ROTATE_CW, op == GizmoOperation::Rotate)) {
+    if (draw_button(ICON_LC_ROTATE_CW "###gizmo_rotate", "Rotate (E)", op == GizmoOperation::Rotate)) {
         op = GizmoOperation::Rotate;
     }
     cursor_x += kGap;
-    if (draw_button("##gizmo_scale", "Scale (R)", ICON_LC_SCALING, op == GizmoOperation::Scale)) {
+    if (draw_button(ICON_LC_SCALING "###gizmo_scale", "Scale (R)", op == GizmoOperation::Scale)) {
         op = GizmoOperation::Scale;
     }
 
@@ -99,14 +83,16 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
                        IM_COL32(255, 255, 255, 36), 1.0f);
     cursor_x += kSep;
 
-    const char* mode_icon = mode == GizmoMode::Local ? ICON_LC_BOX : ICON_LC_GLOBE;
+    const char* mode_icon = mode == GizmoMode::Local ? ICON_LC_BOX "###gizmo_space" : ICON_LC_GLOBE "###gizmo_space";
     const char* mode_tip = mode == GizmoMode::Local
         ? "Space: Local (click for World)"
         : "Space: World (click for Local)";
-    if (draw_button("##gizmo_space", mode_tip, mode_icon, false)) {
+    if (draw_button(mode_icon, mode_tip, false)) {
         mode = mode == GizmoMode::Local ? GizmoMode::World : GizmoMode::Local;
     }
 
+    ImGui::PopStyleVar();
+    ImGui::PopFont();
     return ImGui::IsMouseHoveringRect(pill_min, pill_max);
 }
 

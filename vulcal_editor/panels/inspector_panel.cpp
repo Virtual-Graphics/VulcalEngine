@@ -25,7 +25,7 @@ bool component_menu() {
     ImGui::SameLine();
     ImGui::SetCursorScreenPos({ x, ImGui::GetCursorScreenPos().y });
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{ 0, 0, 0, 0 });
-    if (ImGui::Button(ICON_LC_ELLIPSIS "##options", { size, size })) ImGui::OpenPopup("ComponentMenu");
+    if (ui::icon_button(ICON_LC_ELLIPSIS "##options")) ImGui::OpenPopup("ComponentMenu");
     ImGui::PopStyleColor();
     ImGui::SetItemTooltip("Component options");
     if (!ImGui::BeginPopup("ComponentMenu")) return false;

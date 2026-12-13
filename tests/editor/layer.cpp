@@ -550,6 +550,22 @@ TEST_F(EditorLayerTest, SceneShortcutsUseDocumentAndRecheckPlayAndProjectState) 
     EXPECT_TRUE(registry.poll("scene.save", ctx));
 }
 
+TEST_F(EditorLayerTest, ToolbarCentersTheProjectIconInsideItsSquareButton) {
+    const auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+    ASSERT_NE(toolbar, nullptr);
+    // Inspect the actual Lucide glyph quad in the first button, not its advance width.
+    const auto start = toolbar->DC.CursorStartPos;
+    const float side = toolbar->Size.y - 2 * toolbar->WindowPadding.y;
+    const auto text = ImGui::GetColorU32(ImGuiCol_Text);
+    ImRect glyph{ start.x + side, start.y + side, start.x, start.y };
+    for (const auto& vertex: toolbar->DrawList->VtxBuffer) {
+        if (vertex.col == text && vertex.pos.x < start.x + side) glyph.Add(vertex.pos);
+    }
+    ASSERT_FALSE(glyph.IsInverted());
+    EXPECT_NEAR(glyph.GetCenter().x, start.x + side * 0.5f, 0.75f);
+    EXPECT_NEAR(glyph.GetCenter().y, start.y + side * 0.5f, 0.75f);
+}
+
 TEST_F(EditorLayerTest, ToolbarReservesWorkspaceBoundsAndDispatchesTheSamePlayAndEditOperators) {
     auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
     auto* status = ImGui::FindWindowByName("##EditorStatus");

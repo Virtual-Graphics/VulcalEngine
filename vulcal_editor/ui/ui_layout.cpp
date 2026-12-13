@@ -1,6 +1,7 @@
 #include "vulcal_editor/ui/ui_layout.h"
 
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "vulcal_editor/ui/ui_scope.h"
 
@@ -121,8 +122,7 @@ bool UILayout::input_text(const char* id, std::string& value, float width) {
 
 bool UILayout::button(const char* label, const char* tooltip) {
     next();
-    const auto size = in_tools_ ? ImGui::GetFrameHeight() : 0.0f;
-    const bool clicked = ImGui::Button(label, { size, size });
+    const bool clicked = in_tools_ ? ui::icon_button(label) : ImGui::Button(label);
     if (tooltip) ImGui::SetItemTooltip("%s", tooltip);
     return clicked;
 }

@@ -53,6 +53,19 @@ void apply_editor_style() {
     c[ImGuiCol_ScrollbarGrab] = hover;
 }
 
+bool icon_button(const char* label, float size) {
+    if (size <= 0.0f) size = ImGui::GetFrameHeight();
+    // Center against the button edges, not the smaller padded text area.
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, 0.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, { 0.5f, 0.5f });
+    auto* draw = ImGui::GetWindowDrawList();
+    draw->PushDrawFlag(ImDrawFlags_TextNoPixelSnap, true);
+    const bool clicked = ImGui::Button(label, { size, size });
+    draw->PopDrawFlag();
+    ImGui::PopStyleVar(2);
+    return clicked;
+}
+
 const char* component_icon(std::type_index type) {
     using namespace vulcal::scene;
     if (type == typeid(TransformComponent)) return ICON_LC_MOVE;
