@@ -130,26 +130,81 @@ bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs
 
 ### 编辑与操作的先后顺序
 
-- `ui.changed()` 汇总属性、文本框和 `custom` 的写入。`ui.edit_state()` 还记录当帧的开始、结束和 Esc 取消信号。文本框按 Esc 恢复原文时，恢复本身也可能算一次写入。普通按钮点击不会自动标记文档为已修改。这些信号不等同于撤销历史。
+- `ui.changed()` 汇总属性、文本框和 `custom` 的写入。`ui.edit_state()` 还记录当帧的开始、持续激活、结束和 Esc 取消信号。文本框按 Esc 恢复原文时，恢复本身也可能算一次写入。普通按钮点击不会自动标记文档为已修改。这些信号不等同于撤销历史。
 - 需要操作按钮时，按本次绘制的目标构造 [UIActions](ui/operator_ui.h)，例如 `editor::UIActions actions(registry, editor::EditorContext(session, entity));`，再用 `editor::UILayout ui(types, actions);` 或 `editor::UILayout ui(actions);`。`ui.action("script.assign", true)` 绘制仅图标按钮，点击只记录操作 ID，不在 Drawer 里执行。
 - 注册面板收到的 `UILayout` 已带有当前窗口的 `UIActions`。[Inspector](panels/inspector_panel.cpp) 先完成组件草稿提交和遍历，再由 Workspace 关闭窗口作用域并调用 `execute_pending()`。资源导入和脚本选择会在执行前重新检查编辑模式、项目、目标实体和组件，防止选择变化时修改其他实体。不要从 Drawer 直接增删组件或切换场景。
+
+## 事务与 Undo / Redo
+
+[HistoryPlugin](plugins/builtin_plugins.cpp) 把 `edit.undo` 和 `edit.redo` 同时注册到 **Edit** 菜单、工具栏和 `Ctrl+Z` / `Ctrl+Shift+Z`。菜单和悬停提示通过 `Operator::context_label_` 显示当前动作，例如 `Undo Move Entity`。文本框激活时优先使用本地撤销。
+
+### 插件怎样写入场景
+
+一次 `SceneDocument` 调用通常就是一步历史。创建、删除、复制实体，增删组件，使用 `set_component` 替换值（包括 `TagComponent` 改名），或用 `edit_component` 编辑独立草稿，都不需要手写撤销逻辑。直接写 `Scene`、`Entity` 或 EnTT 不会被跟踪，不能和文档操作混用来实现可撤销编辑。
+
+要把多个操作合成一步，用 `transaction` 包住文档调用。例如在 Operator 的 `execute_` 中：
+
+```cpp
+using namespace vulcal::scene;
+auto& doc = ctx.document();
+doc.transaction("Create Lights", [&] {
+    for (const char* name : { "Key", "Fill", "Rim" }) {
+        auto entity = doc.create_entity();
+        doc.set_component(entity, TagComponent{ name });
+        doc.add_component<LightComponent>(entity);
+    }
+});
+```
+
+- 嵌套事务使用最外层名称。异常退出时逆序回滚该层已完成的操作。批量事务内不能保存、替换文档、进入 Play 或开启跨帧预览。空操作、取消和成功回滚不截断重做分支。撤销后提交新操作才会丢弃原分支。
+- 每个会话独立保留最近 100 个事务，可用 `editor::EditorSession session{ 250 };` 调整。`scene_revision()` 只增不减，预览和回放也会使它变化；`scene_dirty()` 比较当前历史状态和最近一次成功保存的状态，并计入尚未提交的预览。撤销到保存点会清除星号，分支相同深度不代表同一个状态。
+- 切换场景或项目成功后清空历史；Play 使用独立副本，期间不能编辑或回放，Stop 后保留编辑历史。选择本身不入栈，创建、复制、删除会按 UUID 恢复选择和实体身份。重建后的 EnTT 句柄可能改变。撤销导入或脚本选择只恢复组件引用，不回滚磁盘文件。
+
+### 连续编辑
+
+Inspector 已将 `UILayout::edit_state()` 接到文档。普通 Drawer 只需要修改传入的草稿并准确报告变化。自定义视口工具可以像 [Gizmo](panels/viewport_panel.cpp) 一样，每帧传入相同的工具 ID、当前值和交互状态（包括松开鼠标的那一帧）：
+
+```cpp
+doc.set_component(entity, transform, { .source_ = "tools.move", .active_ = dragging,
+    .cancelled_ = escape_pressed, .label_ = "Move Entity" });
+```
+
+文档仅保留起点和最新快照。松开时提交一步，Esc 恢复起点且不入栈；工具应在松开鼠标前忽略取消后的移动。能比较相等时，拖回原值不入栈。切换选择、保存、进入 Play 或卸载插件会结束预览。`EditorLayer` 每帧调用 `end_edit_frame()`，控件消失或窗口关闭也能收尾。工具也可显式调用 `finish_interaction()` 或 `cancel_interaction()`。
+
+### 快照与所有权
+
+[组件快照](../vulcal_engine/scene/component_snapshot.h) 只提供恢复和比较。历史用实体 UUID 和组件的 Schema 键定位目标，不保留 `Entity`、`ValueRef`、组件指针或插件回调。没有新增拥有对象的反射 `Value`，也不会为撤销序列化 YAML 或复制整个场景。删除实体时只捕获该实体的名称、UUID 和已注册组件。
+
+`schema.component<T>(...)` 默认为可复制构造且可移动赋值的组件保存原生副本，包括未反射和 `Transient` 的数据。**可复制并不保证副本独立**。含指针、共享可变数据或外部资源的组件，应自行指定策略，或用 `component<T, void>` 禁用快照。策略返回的状态必须独立拥有数据，不能借用原对象；`restore` 应能可靠恢复每一个合法快照，赋值失败不能留下部分修改。可比较的快照状态还能排除无变化的提交。例如：
+
+```cpp
+struct Cache { std::unique_ptr<int> data_ = std::make_unique<int>(0); };
+struct CacheSnapshot {
+    static int capture(const Cache& cache) { return *cache.data_; }
+    static Cache restore(int value) { return { std::make_unique<int>(value) }; }
+};
+session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
+```
+
+策略也用于生成独立草稿和复制组件，不替代场景文件的序列化配置。没有快照能力的组件在 Inspector 中只读，文档拒绝修改、移除或复制；删除含有此类组件或未注册组件的实体也会明确失败。
 
 ## 状态与生命周期
 
 | 入口 | 职责 |
 | --- | --- |
 | [EditorSession](core/editor_session.h) | 持有项目、Schema、选择、编辑文档与 Play 会话，提供当前活动场景 |
-| [SceneDocument](services/scene_document.h) | 创建、打开、保存场景，修改实体和组件，记录修订号和保存点 |
+| [SceneDocument](services/scene_document.h) | 创建、打开、保存场景，修改实体和组件，管理交互预览、修订号、撤销历史和保存点 |
+| [EditHistory](history/edit_history.h) | 合并事务，管理撤销、重做和保存点；不依赖 Scene、ECS、反射或 ImGui |
 | [Selection](services/selection.h) | 验证当前场景中的实体句柄，在编辑场景与 Play 副本之间按 UUID 恢复选择 |
 | [PlaySession](services/play_session.cpp) | 创建播放副本，项目有脚本根目录时启动脚本，退出时在释放场景前停止脚本 |
 | [ProjectSession](project/project_session.cpp) | 准备新项目，成功后切换资产缓存和活动文档 |
-| [内置插件](plugins/builtin_plugins.cpp) | 注册项目、场景、重置布局与 Gizmo 操作，以及相应的菜单和工具栏项 |
+| [内置插件](plugins/builtin_plugins.cpp) | 注册项目、编辑历史、场景、重置布局与 Gizmo 操作，以及相应的菜单和工具栏项 |
 | [Workspace](workspace/workspace.h) | 组织菜单、工具栏、停靠窗口、面板区域与状态栏，保存窗口显隐，派发面板请求 |
 | [EditorLayer](editor_layer.cpp) | 装配服务和插件，驱动帧循环、渲染与拾取 |
 
 原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
 
-每个 `EditorRegistry` 持有一个工作区。目前支持静态 C++ 插件，尚不支持多套工作区预设切换、Undo/Redo、Lua 编辑器插件或动态库加载。
+每个 `EditorRegistry` 持有一个工作区。目前支持静态 C++ 插件，尚不支持多套工作区预设切换、跨文档事务、历史持久化、Lua 编辑器插件或动态库加载。
 
 ## 验证
 
@@ -168,6 +223,8 @@ SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug/tests/editor
 SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug -E '^RHIRenderingTest\.' --output-on-failure
 ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 ```
+
+历史相关测试覆盖[独立 C++ 事务](../tests/editor/history.cpp)、[组件快照](../tests/ecs/main.cpp)、[文档保存点和结构恢复](../tests/editor/document_history.cpp)、[连续编辑与取消](../tests/editor/panels.cpp)以及[资源引用回放](../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
 
 建议优先检查[注册回滚与隔离](../tests/editor/registry.cpp)、[右键目标与选择](../tests/editor/panels.cpp)、[脚本启动失败](../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
 
