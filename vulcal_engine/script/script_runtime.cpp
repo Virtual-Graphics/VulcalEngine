@@ -23,7 +23,9 @@ std::string extension_key(std::string_view extension) {
 
 } // namespace
 
-ScriptRuntime::ScriptRuntime() { register_backend(std::make_unique<lua::LuaScriptBackend>()); }
+ScriptRuntime::ScriptRuntime(const scene::SceneSchema& schema) : schema_(schema) {
+    register_backend(std::make_unique<lua::LuaScriptBackend>());
+}
 
 ScriptRuntime::~ScriptRuntime() { stop(); }
 
@@ -67,7 +69,7 @@ void ScriptRuntime::start(scene::Scene& scene, const resource::ResourceProvider&
 
             VULCAL_PROFILE_SCOPE_NAMED("Script create");
             VULCAL_PROFILE_TEXT(requested_path.data(), requested_path.size());
-            auto instance = backend->second->create_source(ScriptContext{ scene, entity }, source, requested_path);
+            auto instance = backend->second->create_source(ScriptContext{ scene, entity, schema_ }, source, requested_path);
             if (!instance) {
                 throw std::runtime_error("Backend returned an empty script instance");
             }

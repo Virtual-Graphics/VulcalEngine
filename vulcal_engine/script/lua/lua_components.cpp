@@ -1,214 +1,173 @@
 #include "script/lua/lua_components.h"
 
+#include "reflection/registry.h"
 #include "scene/components.h"
-#include "scene/scene.h"
 #include "script/lua/lua_value.h"
 
-#include <glm/glm.hpp>
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <sol/sol.hpp>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace vulcal::script::lua {
 namespace {
-// clang-format off
-scene::SpriteRendererComponent& sprite_component(scene::Entity entity) {
-    return require_component<scene::SpriteRendererComponent>(entity, "sprite");
+
+// Camera shortcuts use the active projection and degrees; schema keys always
+// address the native field (including perspective_fov_y in radians).
+std::string_view property_key(reflect::ValueRef object, std::string_view name) {
+    if (object.type() == typeid(scene::CameraComponent)) {
+        const auto& camera = object.get<scene::CameraComponent>();
+        const bool perspective = camera.projection_type_ == scene::CameraComponent::ProjectionType::Perspective;
+        if (name == "near") return perspective ? "perspective_near" : "orthographic_near";
+        if (name == "far") return perspective ? "perspective_far" : "orthographic_far";
+        if (name == "fov") return "perspective_fov_y";
+        if (name == "left") return "orthographic_left";
+        if (name == "right") return "orthographic_right";
+        if (name == "bottom") return "orthographic_bottom";
+        if (name == "top") return "orthographic_top";
+    } else if (object.type() == typeid(scene::SpriteRendererComponent) && name == "texture_id") {
+        return "texture_asset_id";
+    } else if (object.type() == typeid(scene::MeshRendererComponent)) {
+        if (name == "mesh_id") return "mesh_asset_id";
+        if (name == "material_id") return "material_asset_id";
+    }
+    return name;
 }
 
-scene::CameraComponent& camera_component(scene::Entity entity) { 
-    return require_component<scene::CameraComponent>(entity, "camera"); 
+template<typename F>
+auto access(const BoundComponent& component, std::string_view name, bool writing, F operation) {
+    try {
+        const auto object = component.get_(component.entity_);
+        const auto& property = component.type_.get_property(property_key(object, name));
+        const auto* script = property.attributes().find<reflect::Script>();
+        if (!script) throw std::invalid_argument("Property is not exposed to scripts");
+        const auto field = property.bind(object);
+        if (writing && (script->read_only_ || field.read_only())) throw std::logic_error("Property is read-only");
+        const bool degrees = object.type() == typeid(scene::CameraComponent) && name == "fov";
+        return operation(field, property, degrees);
+    } catch (const std::exception& error) {
+        throw std::runtime_error(std::string(component.type_.id()) + "." + std::string(name) + ": " + error.what());
+    }
 }
 
-scene::LightComponent& light_component(scene::Entity entity) { 
-    return require_component<scene::LightComponent>(entity, "light"); 
+template<typename T, typename Object>
+T number(const Object& value) {
+    if (value.get_type() != sol::type::number) throw std::invalid_argument("Expected a number");
+    const double n = value.template as<double>();
+    if (!std::isfinite(n) || std::abs(n) > std::numeric_limits<T>::max()) {
+        throw std::out_of_range("Expected a finite number in range");
+    }
+    return static_cast<T>(n);
 }
 
-scene::MeshRendererComponent& mesh_component(scene::Entity entity) {
-    return require_component<scene::MeshRendererComponent>(entity, "mesh");
+template<typename T>
+T integer(sol::stack_object value) {
+    // Lua integers are signed. Only uint64 needs a decimal string escape hatch.
+    if constexpr (std::is_same_v<T, std::uint64_t>) {
+        if (value.get_type() == sol::type::string) {
+            const auto text = value.as<std::string_view>();
+            T result{};
+            const auto end = text.data() + text.size();
+            const auto parsed = std::from_chars(text.data(), end, result);
+            if (parsed.ec == std::errc{} && parsed.ptr == end) return result;
+        }
+    }
+    int valid = 0;
+    if (value.get_type() == sol::type::number) {
+        const auto n = lua_tointegerx(value.lua_state(), value.stack_index(), &valid);
+        if (valid && std::in_range<T>(n)) return static_cast<T>(n);
+    }
+    throw std::invalid_argument("Expected an integer in range");
 }
 
-scene::EnvironmentComponent& environment_component(scene::Entity entity) {
-    return require_component<scene::EnvironmentComponent>(entity, "environment");
+template<glm::length_t N>
+glm::vec<N, float> read_vector(sol::stack_object value, bool color) {
+    if (value.get_type() != sol::type::table) throw std::invalid_argument("Expected a vector table");
+    glm::vec<N, float> result{ 1.0f };
+    unsigned mask = 0;
+    // Use raw iteration, not #t or t[i]: sparse arrays and metamethods must
+    // never cause partial writes or invoke Lua while a field is borrowed.
+    for (const auto& [index, element]: value.as<sol::table>()) {
+        const auto i = number<double>(index);
+        if (i < 1 || i > N || std::trunc(i) != i) throw std::invalid_argument("Invalid vector index");
+        const int axis = static_cast<int>(i) - 1;
+        result[axis] = number<float>(element);
+        mask |= 1u << axis;
+    }
+    if (mask != (1u << N) - 1 && !(N == 4 && color && mask == 7)) {
+        throw std::invalid_argument("Expected " + std::to_string(N) + " vector elements");
+    }
+    return result;
+}
+
+template<glm::length_t N>
+sol::object write_vector(sol::state_view lua, glm::vec<N, float> vector) {
+    auto table = lua.create_table(N, 0);
+    for (int i = 0; i < N; ++i) table.raw_set(i + 1, vector[i]);
+    return table;
 }
 
 } // namespace
 
-#pragma region BoundSprite
-
-BoundSprite::BoundSprite(scene::Entity entity): entity_(entity) {}
-
-bool BoundSprite::visible() const { 
-    return sprite_component(entity_).visible_; 
-}
-void BoundSprite::set_visible(bool value) { 
-    sprite_component(entity_).visible_ = value; 
-}
-
-std::vector<float> BoundSprite::color() const {
-    const auto& value = sprite_component(entity_).color_;
-    return { value.x, value.y, value.z, value.w };
-}
-
-void BoundSprite::set_color(const std::vector<float>& value) {
-    require_size_3_or_4(value, "color");
-    sprite_component(entity_).color_ = { value[0], value[1], value[2], value.size() == 4 ? value[3] : 1.0f };
-}
-
-std::vector<float> BoundSprite::uv_rect() const {
-    const auto& value = sprite_component(entity_).uv_rect_;
-    return { value.x, value.y, value.z, value.w };
-}
-
-void BoundSprite::set_uv_rect(const std::vector<float>& value) {
-    require_size(value, 4, "uv_rect");
-    sprite_component(entity_).uv_rect_ = { value[0], value[1], value[2], value[3] };
+sol::object BoundComponent::read(std::string_view name, sol::this_state state) const {
+    return access(*this, name, false, [&](reflect::ValueRef field, const auto&, bool degrees) -> sol::object {
+        const auto type = field.type();
+        const auto push = [state](auto value) { return sol::make_object(state, value); };
+        if (type == typeid(bool)) return push(field.get<bool>());
+        if (type == typeid(float)) return push(degrees ? glm::degrees(field.get<float>()) : field.get<float>());
+        if (type == typeid(double)) return push(field.get<double>());
+        if (type == typeid(std::int32_t)) return push(field.get<std::int32_t>());
+        if (type == typeid(std::uint32_t)) return push(field.get<std::uint32_t>());
+        if (type == typeid(std::int64_t)) return push(field.get<std::int64_t>());
+        if (type == typeid(std::uint64_t)) {
+            const auto n = field.get<std::uint64_t>();
+            if (!std::in_range<lua_Integer>(n)) return push(std::to_string(n));
+            return push(static_cast<lua_Integer>(n));
+        }
+        if (type == typeid(std::string)) return push(field.get<std::string>());
+        if (type == typeid(glm::vec2)) return write_vector(state, field.get<glm::vec2>());
+        if (type == typeid(glm::vec3)) return write_vector(state, field.get<glm::vec3>());
+        if (type == typeid(glm::vec4)) return write_vector(state, field.get<glm::vec4>());
+        if (type == typeid(asset::TextureAssetID)) return push(field.get<asset::TextureAssetID>().to_string());
+        if (type == typeid(asset::MeshAssetID)) return push(field.get<asset::MeshAssetID>().to_string());
+        if (type == typeid(asset::MaterialAssetID)) return push(field.get<asset::MaterialAssetID>().to_string());
+        if (const auto* info = types_.find(type); info && info->is_enum()) return push(info->enum_name(field));
+        throw std::invalid_argument("Unsupported Lua property type");
+    });
 }
 
-std::vector<float> BoundSprite::pivot() const {
-    const auto& value = sprite_component(entity_).pivot_;
-    return { value.x, value.y };
+void BoundComponent::write(std::string_view name, sol::stack_object value) const {
+    access(*this, name, true, [&](reflect::ValueRef field, const reflect::PropertyInfo& property, bool degrees) {
+        const auto type = field.type();
+        if (type == typeid(bool)) {
+            if (value.get_type() != sol::type::boolean) throw std::invalid_argument("Expected a boolean");
+            return field.set(value.as<bool>());
+        }
+        if (type == typeid(float)) {
+            const float n = number<float>(value);
+            return field.set(degrees ? glm::radians(n) : n);
+        }
+        if (type == typeid(double)) return field.set(number<double>(value));
+        if (type == typeid(std::int32_t)) return field.set(integer<std::int32_t>(value));
+        if (type == typeid(std::uint32_t)) return field.set(integer<std::uint32_t>(value));
+        if (type == typeid(std::int64_t)) return field.set(integer<std::int64_t>(value));
+        if (type == typeid(std::uint64_t)) return field.set(integer<std::uint64_t>(value));
+        if (type == typeid(glm::vec2)) return field.set(read_vector<2>(value, false));
+        if (type == typeid(glm::vec3)) return field.set(read_vector<3>(value, false));
+        if (type == typeid(glm::vec4)) return field.set(read_vector<4>(value, property.attributes().has<reflect::Color>()));
+        if (value.get_type() != sol::type::string) throw std::invalid_argument("Expected a string");
+        const auto text = value.as<std::string>();
+        if (type == typeid(std::string)) return field.set(text);
+        if (type == typeid(asset::TextureAssetID)) return field.set(asset::TextureAssetID{ parse_uuid(text) });
+        if (type == typeid(asset::MeshAssetID)) return field.set(asset::MeshAssetID{ parse_uuid(text) });
+        if (type == typeid(asset::MaterialAssetID)) return field.set(asset::MaterialAssetID{ parse_uuid(text) });
+        if (const auto* info = types_.find(type); info && info->is_enum()) return info->get_value(text).apply(field);
+        throw std::invalid_argument("Unsupported Lua property type");
+    });
 }
 
-void BoundSprite::set_pivot(const std::vector<float>& value) {
-    require_size(value, 2, "pivot");
-    sprite_component(entity_).pivot_ = { value[0], value[1] };
-}
-
-bool BoundSprite::flip_x() const { return sprite_component(entity_).flip_x_; }
-void BoundSprite::set_flip_x(bool value) { sprite_component(entity_).flip_x_ = value; }
-
-bool BoundSprite::flip_y() const { return sprite_component(entity_).flip_y_; }
-void BoundSprite::set_flip_y(bool value) { sprite_component(entity_).flip_y_ = value; }
-
-int BoundSprite::sorting_order() const { return sprite_component(entity_).sorting_order_; }
-void BoundSprite::set_sorting_order(int value) { sprite_component(entity_).sorting_order_ = value; }
-
-std::string BoundSprite::texture_id() const { return sprite_component(entity_).texture_asset_id_.to_string(); }
-
-#pragma endregion
-
-#pragma region BoundCamera
-BoundCamera::BoundCamera(scene::Entity entity): entity_(entity) {}
-
-std::string BoundCamera::projection() const {
-    return camera_component(entity_).projection_type_ == scene::CameraComponent::ProjectionType::Perspective ? "perspective"
-                                                                                                             : "orthographic";
-}
-
-void BoundCamera::set_projection(const std::string& value) {
-    if (value == "perspective") {
-        camera_component(entity_).projection_type_ = scene::CameraComponent::ProjectionType::Perspective;
-    } else if (value == "orthographic") {
-        camera_component(entity_).projection_type_ = scene::CameraComponent::ProjectionType::Orthographic;
-    } else {
-        throw std::invalid_argument("projection must be 'perspective' or 'orthographic'");
-    }
-}
-
-bool BoundCamera::primary() const { return camera_component(entity_).primary_; }
-void BoundCamera::set_primary(bool value) { camera_component(entity_).primary_ = value; }
-
-float BoundCamera::fov() const { return glm::degrees(camera_component(entity_).perspective_fov_y_); }
-void BoundCamera::set_fov(float degrees) { camera_component(entity_).perspective_fov_y_ = glm::radians(degrees); }
-
-float BoundCamera::near_plane() const {
-    const auto& camera = camera_component(entity_);
-    return camera.projection_type_ == scene::CameraComponent::ProjectionType::Perspective ? camera.perspective_near_
-                                                                                          : camera.orthographic_near_;
-}
-
-void BoundCamera::set_near_plane(float value) {
-    auto& camera = camera_component(entity_);
-    if (camera.projection_type_ == scene::CameraComponent::ProjectionType::Perspective) {
-        camera.perspective_near_ = value;
-    } else {
-        camera.orthographic_near_ = value;
-    }
-}
-
-float BoundCamera::far_plane() const {
-    const auto& camera = camera_component(entity_);
-    return camera.projection_type_ == scene::CameraComponent::ProjectionType::Perspective ? camera.perspective_far_
-                                                                                          : camera.orthographic_far_;
-}
-
-void BoundCamera::set_far_plane(float value) {
-    auto& camera = camera_component(entity_);
-    if (camera.projection_type_ == scene::CameraComponent::ProjectionType::Perspective) {
-        camera.perspective_far_ = value;
-    } else {
-        camera.orthographic_far_ = value;
-    }
-}
-
-float BoundCamera::ortho_left() const { return camera_component(entity_).orthographic_left_; }
-void BoundCamera::set_ortho_left(float value) { camera_component(entity_).orthographic_left_ = value; }
-
-float BoundCamera::ortho_right() const { return camera_component(entity_).orthographic_right_; }
-void BoundCamera::set_ortho_right(float value) { camera_component(entity_).orthographic_right_ = value; }
-
-float BoundCamera::ortho_bottom() const { return camera_component(entity_).orthographic_bottom_; }
-void BoundCamera::set_ortho_bottom(float value) { camera_component(entity_).orthographic_bottom_ = value; }
-
-float BoundCamera::ortho_top() const { return camera_component(entity_).orthographic_top_; }
-void BoundCamera::set_ortho_top(float value) { camera_component(entity_).orthographic_top_ = value; }
-#pragma endregion
-
-#pragma region BoundLight
-BoundLight::BoundLight(scene::Entity entity)
-        : entity_(entity) {}
-
-std::vector<float> BoundLight::color() const {
-    const auto& value = light_component(entity_).color_;
-    return { value.x, value.y, value.z };
-}
-
-void BoundLight::set_color(const std::vector<float>& value) {
-    require_size(value, 3, "color");
-    light_component(entity_).color_ = { value[0], value[1], value[2] };
-}
-
-float BoundLight::intensity() const { return light_component(entity_).intensity_; }
-void BoundLight::set_intensity(float value) { light_component(entity_).intensity_ = value; }
-
-bool BoundLight::shadow_enabled() const { return light_component(entity_).shadow_enabled_; }
-void BoundLight::set_shadow_enabled(bool value) { light_component(entity_).shadow_enabled_ = value; }
-#pragma endregion
-
-#pragma region BoundMesh
-BoundMesh::BoundMesh(scene::Entity entity)
-        : entity_(entity) {}
-
-bool BoundMesh::visible() const { return mesh_component(entity_).visible_; }
-void BoundMesh::set_visible(bool value) { mesh_component(entity_).visible_ = value; }
-
-std::string BoundMesh::mesh_id() const { return mesh_component(entity_).mesh_asset_id_.to_string(); }
-std::string BoundMesh::material_id() const { return mesh_component(entity_).material_asset_id_.to_string(); }
-#pragma endregion
-
-
-#pragma region BoundEnvironment
-BoundEnvironment::BoundEnvironment(scene::Entity entity)
-        : entity_(entity) {}
-
-std::vector<float> BoundEnvironment::ambient_color() const {
-    const auto& value = environment_component(entity_).ambient_color_;
-    return { value.x, value.y, value.z };
-}
-
-void BoundEnvironment::set_ambient_color(const std::vector<float>& value) {
-    require_size(value, 3, "ambient_color");
-    environment_component(entity_).ambient_color_ = { value[0], value[1], value[2] };
-}
-
-std::vector<float> BoundEnvironment::clear_color() const {
-    const auto& value = environment_component(entity_).clear_color_;
-    return { value.x, value.y, value.z, value.w };
-}
-
-void BoundEnvironment::set_clear_color(const std::vector<float>& value) {
-    require_size(value, 4, "clear_color");
-    environment_component(entity_).clear_color_ = { value[0], value[1], value[2], value[3] };
-}
-#pragma endregion
-// clang-format on
 } // namespace vulcal::script::lua

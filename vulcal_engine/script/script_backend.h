@@ -8,6 +8,7 @@
 
 namespace vulcal::scene {
 class Scene;
+class SceneSchema;
 }
 
 namespace vulcal::script {
@@ -15,6 +16,7 @@ namespace vulcal::script {
 struct ScriptContext {
     scene::Scene& scene;
     scene::Entity entity;
+    const scene::SceneSchema& schema;
 };
 
 class ScriptInstance {

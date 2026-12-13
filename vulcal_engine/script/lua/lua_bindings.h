@@ -7,6 +7,7 @@
 
 namespace vulcal::scene {
 class Scene;
+class SceneSchema;
 }
 
 namespace vulcal::script::lua {
@@ -15,6 +16,7 @@ struct LuaBindingContext {
     sol::state& lua;
     scene::Scene& scene;
     scene::Entity entity;
+    const scene::SceneSchema& schema;
     TimeState& time;
 };
 

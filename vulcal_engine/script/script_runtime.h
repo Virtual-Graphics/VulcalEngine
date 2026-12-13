@@ -17,7 +17,9 @@ namespace vulcal::script {
 
 class ScriptRuntime {
 public:
-    ScriptRuntime();
+    // The schema is shared by all scripts and must outlive the runtime.
+    explicit ScriptRuntime(const scene::SceneSchema& schema = scene::scene_schema());
+    ScriptRuntime(const scene::SceneSchema&&) = delete;
     ~ScriptRuntime();
     ScriptRuntime(const ScriptRuntime&)            = delete;
     ScriptRuntime& operator=(const ScriptRuntime&) = delete;
@@ -38,6 +40,7 @@ private:
         bool active = true;
     };
 
+    const scene::SceneSchema& schema_;
     std::unordered_map<std::string, std::unique_ptr<ScriptBackend>> backends_;
     std::vector<Entry> entries_;
     scene::Scene* scene_ = nullptr;
