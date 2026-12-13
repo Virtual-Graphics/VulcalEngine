@@ -296,6 +296,45 @@ TEST_F(EditorPanels, InspectorDragPreviewsOnceAndEscapeCancelsWithoutLosingRedo)
     EXPECT_EQ(entity.get_component<TransformComponent>(), moved);
 }
 
+TEST_F(EditorPanels, MovingFocusWithinOneComponentAndUnloadingItsDrawerFinishSeparateEdits) {
+    struct Pair { std::string first_, second_; };
+    context_.schema().component<Pair>("test.pair", "pair")
+        .property("first", &Pair::first_).property("second", &Pair::second_);
+    const auto entity = context_.scene().create_entity();
+    context_.select(entity);
+    entity.add_component<Pair>();
+    ImGuiID first{}, second{};
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.property_drawer<Pair>("first", [&](const editor::PropertyField& field) {
+            const bool changed = field.draw_default();
+            first = ImGui::GetItemID();
+            return changed;
+        });
+        r.property_drawer<Pair>("second", [&](const editor::PropertyField& field) {
+            const bool changed = field.draw_default();
+            second = ImGui::GetItemID();
+            return changed;
+        });
+    });
+    frame();
+    auto& doc = context_.document();
+    for (auto id: { first, second }) {
+        ASSERT_NE(id, 0u);
+        ImGui::ActivateItemByID(id);
+        frame();
+        ImGui::GetIO().AddInputCharactersUTF8("edited");
+        frame();
+        EXPECT_TRUE(doc.interacting());
+    }
+    ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    EXPECT_FALSE(doc.interacting());
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(entity.get_component<Pair>().first_, "edited");
+    EXPECT_TRUE(entity.get_component<Pair>().second_.empty());
+    ASSERT_TRUE(doc.undo());
+    EXPECT_TRUE(entity.get_component<Pair>().first_.empty());
+}
+
 TEST_F(EditorPanels, InspectorNameCommitsOneEntryOrCancelsOnEscape) {
     using namespace vulcal::scene;
     auto& doc = context_.document();

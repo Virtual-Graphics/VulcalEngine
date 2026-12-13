@@ -18,8 +18,11 @@ std::string component_title(const scene::ComponentBinding& binding, const reflec
     return std::string(ui::component_icon(binding.type_)) + "  " + property_label(binding.key_, attributes) + "###component";
 }
 
-EditInteraction interaction(const UILayout& ui) {
+EditInteraction interaction(SceneDocument& document, const UILayout& ui) {
     const auto& state = ui.edit_state();
+    // Tab or a click can transfer focus between fields of the same component
+    // without an inactive frame. Do not merge the two edits.
+    if (state.began_) document.finish_interaction();
     return { "inspector", state.active_, state.cancelled_ };
 }
 
@@ -61,7 +64,7 @@ void draw_components(EditorSession& context, scene::Entity entity, UIActions& ac
             const auto draw = [&](reflect::ValueRef object) {
                 UILayout layout(schema.registry(), actions);
                 layout.properties(object);
-                gesture = interaction(layout);
+                gesture = interaction(context.document(), layout);
                 return layout.changed();
             };
             if (context.playing() || !binding.supports_snapshot()) {
@@ -114,7 +117,7 @@ void draw_identity(UILayout& ui, const EditorContext& context) {
     ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
     ImGui::SameLine();
     ui.input_text("##name", tag.name_);
-    if (!context.session().playing()) context.document().set_component(entity, std::move(tag), interaction(ui));
+    if (!context.session().playing()) context.document().set_component(entity, std::move(tag), interaction(context.document(), ui));
     ImGui::SetItemTooltip("Entity name");
     ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
     ImGui::SetItemTooltip("Entity UUID");
