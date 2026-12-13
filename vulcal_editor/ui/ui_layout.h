@@ -13,6 +13,7 @@ public:
     using Draw = std::function<void(UILayout&)>;
     struct EditState {
         bool began_ = false;
+        bool active_ = false;
         bool changed_ = false;
         bool ended_ = false;
         bool cancelled_ = false;

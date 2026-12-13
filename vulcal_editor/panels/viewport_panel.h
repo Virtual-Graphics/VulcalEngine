@@ -51,6 +51,7 @@ private:
     bool visible_                = false;
     bool focused_                = false;
     bool camera_requested_       = false;
+    bool gizmo_cancelled_        = false;
     GizmoOperation gizmo_op_     = GizmoOperation::Translate;
     GizmoMode gizmo_mode_        = GizmoMode::Local;
     std::optional<vulchovy::render::PickRequest> pending_pick_;

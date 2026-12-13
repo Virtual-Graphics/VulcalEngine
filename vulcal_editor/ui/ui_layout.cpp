@@ -148,9 +148,16 @@ bool UILayout::action(std::string_view id, bool icon_only) {
 void UILayout::record(bool changed) {
     if (!enabled_) return;
     edit_.began_ |= ImGui::IsItemActivated();
+    edit_.active_ |= ImGui::IsItemActive();
     edit_.changed_ |= changed;
     edit_.ended_ |= ImGui::IsItemDeactivated();
-    edit_.cancelled_ |= ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    if ((ImGui::IsItemActive() || ImGui::IsItemDeactivated()) && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        // DragScalar and custom drawers do not all release their active ID on
+        // Escape. Stop the drag even if the mouse button is still held.
+        if (ImGui::IsItemActive()) ImGui::ClearActiveID();
+        edit_.cancelled_ = edit_.ended_ = true;
+        edit_.active_ = false;
+    }
 }
 
 void UILayout::custom(const std::function<bool()>& draw) {

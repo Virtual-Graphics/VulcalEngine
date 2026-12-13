@@ -18,6 +18,11 @@ std::string component_title(const scene::ComponentBinding& binding, const reflec
     return std::string(ui::component_icon(binding.type_)) + "  " + property_label(binding.key_, attributes) + "###component";
 }
 
+EditInteraction interaction(const UILayout& ui) {
+    const auto& state = ui.edit_state();
+    return { "inspector", state.active_, state.cancelled_ };
+}
+
 bool component_menu() {
     ImGui::OpenPopupOnItemClick("ComponentMenu");
     const auto size = ImGui::GetFrameHeight();
@@ -48,17 +53,23 @@ void draw_components(EditorSession& context, scene::Entity entity, UIActions& ac
         ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_Button));
         const bool expanded = ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap);
         ImGui::PopStyleColor();
-        const bool remove = !binding.required_ && component_menu();
+        const bool remove = !binding.required_ && binding.supports_snapshot() && component_menu();
         if (remove && !context.playing()) {
             context.document().remove_component(entity, binding);
         } else if (expanded) {
+            EditInteraction gesture;
             const auto draw = [&](reflect::ValueRef object) {
                 UILayout layout(schema.registry(), actions);
                 layout.properties(object);
+                gesture = interaction(layout);
                 return layout.changed();
             };
-            if (context.playing()) draw(*component);
-            else context.document().edit_component(entity, binding, draw);
+            if (context.playing() || !binding.supports_snapshot()) {
+                draw(*component);
+                if (!binding.supports_snapshot()) ImGui::TextDisabled("Read-only: no component snapshot policy.");
+            } else {
+                context.document().edit_component(entity, binding, draw, gesture);
+            }
         }
     }
 }
@@ -76,10 +87,12 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
         const bool attached = binding.find_(context.scene().registry(), entity.handle()).has_value();
         const bool occupied = context.document().component_occupied(binding);
         ImGui::PushID(binding.key_.c_str());
-        if (ImGui::MenuItem(label.c_str(), nullptr, false, !attached && !occupied && !context.playing())) {
+        if (ImGui::MenuItem(label.c_str(), nullptr, false, !attached && !occupied && binding.supports_snapshot() && !context.playing())) {
             context.document().add_component(entity, binding);
         }
-        if ((attached || occupied) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        if (!binding.supports_snapshot() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("No component snapshot policy.");
+        } else if ((attached || occupied) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", attached ? "Entity already has this component." : "Only one per scene is currently supported.");
         }
         ImGui::PopID();
@@ -100,7 +113,8 @@ void draw_identity(UILayout& ui, const EditorContext& context) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(ImGui::GetStyleColorVec4(ImGuiCol_CheckMark), ICON_LC_BOX);
     ImGui::SameLine();
-    if (ui.input_text("##name", tag.name_)) context.document().set_component(entity, std::move(tag));
+    ui.input_text("##name", tag.name_);
+    if (!context.session().playing()) context.document().set_component(entity, std::move(tag), interaction(ui));
     ImGui::SetItemTooltip("Entity name");
     ImGui::TextDisabled(ICON_LC_HASH "  %s", id.c_str());
     ImGui::SetItemTooltip("Entity UUID");

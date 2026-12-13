@@ -140,6 +140,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     ImGuizmo::BeginFrame();
     viewport_.begin_frame();
     registry_.workspace().draw(*actions_);
+    session_.document().end_edit_frame();
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!session_.playing()) {

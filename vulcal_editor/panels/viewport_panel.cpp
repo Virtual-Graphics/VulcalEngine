@@ -176,7 +176,10 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
                     snap ? snap_values : nullptr);
                 gizmo_blocking_pick = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
 
-                if (manipulated && ImGuizmo::IsUsing()) {
+                const bool dragging = ImGuizmo::IsUsing();
+                if (!dragging) gizmo_cancelled_ = false;
+                else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) gizmo_cancelled_ = true;
+                if (manipulated && dragging && !gizmo_cancelled_) {
                     glm::vec3 scale_out{ 1.0f };
                     glm::quat orientation{ 1.0f, 0.0f, 0.0f, 0.0f };
                     glm::vec3 translation_out{ 0.0f };
@@ -190,9 +193,11 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
                         } else if (gizmo_op_ == GizmoOperation::Scale) {
                             transform.scale_ = scale_out;
                         }
-                        session.document().set_component(selected, transform);
                     }
                 }
+                const auto label = gizmo_op_ == GizmoOperation::Translate ? "Move Entity"
+                        : gizmo_op_ == GizmoOperation::Rotate ? "Rotate Entity" : "Scale Entity";
+                session.document().set_component(selected, transform, { "gizmo", dragging, gizmo_cancelled_, label });
             }
         }
 

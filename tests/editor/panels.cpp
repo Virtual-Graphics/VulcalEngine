@@ -54,6 +54,7 @@ protected:
         ImGui::SetNextWindowPos({ 320.0f, 0.0f });
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
         registry_.workspace().draw_window("inspector");
+        context_.document().end_edit_frame();
         ImGui::Render();
     }
 
@@ -250,6 +251,83 @@ TEST_F(EditorPanels, InspectorEditsNameThroughTextInput) {
     EXPECT_GT(context_.document().scene_revision(), revision);
 }
 
+TEST_F(EditorPanels, InspectorDragPreviewsOnceAndEscapeCancelsWithoutLosingRedo) {
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    const auto entity = context_.scene().create_entity();
+    context_.select(entity);
+    frame();
+    frame();
+    auto& io = ImGui::GetIO();
+    const auto position = inspector_row(2);
+    auto drag = [&] {
+        io.AddMousePosEvent(position.x, position.y);
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        for (int i = 1; i <= 4; ++i) {
+            io.AddMousePosEvent(position.x + 10 * i, position.y);
+            frame();
+            EXPECT_TRUE(doc.interacting());
+        }
+    };
+    drag();
+    const auto moved = entity.get_component<TransformComponent>();
+    EXPECT_GT(moved.translation_.x, 0);
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    EXPECT_EQ(doc.undo_label(), "Edit Transform");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(entity.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_FALSE(doc.can_undo());
+    io.DeltaTime = 0.5f; // avoid entering numeric input on a double click
+    frame();
+    drag();
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    io.AddMousePosEvent(position.x + 50, position.y);
+    frame();
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    EXPECT_EQ(entity.get_component<TransformComponent>(), TransformComponent{});
+    EXPECT_FALSE(doc.scene_dirty());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(entity.get_component<TransformComponent>(), moved);
+}
+
+TEST_F(EditorPanels, InspectorNameCommitsOneEntryOrCancelsOnEscape) {
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    auto entity = context_.scene().create_entity();
+    context_.select(entity);
+    frame();
+    frame();
+    const auto start = ImGui::FindWindowByName("###window.inspector")->DC.CursorStartPos;
+    auto& io = ImGui::GetIO();
+    for (const auto key: { ImGuiKey_Escape, ImGuiKey_Enter }) {
+        click({ start.x + 45, start.y + ImGui::GetFrameHeight() * 0.5f });
+        for (const char* text: { "abc", "def" }) {
+            io.AddInputCharactersUTF8(text);
+            frame();
+            EXPECT_TRUE(doc.interacting());
+        }
+        io.AddKeyEvent(key, true);
+        frame();
+        io.AddKeyEvent(key, false);
+        frame();
+        EXPECT_FALSE(doc.interacting());
+        if (key == ImGuiKey_Escape) {
+            EXPECT_FALSE(doc.can_undo());
+            EXPECT_EQ(entity.get_component<TagComponent>().name_, "Entity");
+        }
+    }
+    EXPECT_EQ(doc.undo_label(), "Rename Entity");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_FALSE(doc.can_undo());
+    EXPECT_EQ(entity.get_component<TagComponent>().name_, "Entity");
+}
+
 TEST_F(EditorPanels, InspectorPreventsSingularScaleFromNumericInput) {
     auto entity = context_.document().create_entity();
     frame();
@@ -436,6 +514,47 @@ TEST_F(EditorPanels, InspectorRendersOpaqueColorSwatchesOnFirstSelectionAndInPla
     context_.begin_play();
     check();
     context_.end_play();
+}
+
+TEST_F(EditorPanels, ColorPickerDragThroughCustomDrawerIsOneUndoStep) {
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    const auto entity = context_.scene().create_entity();
+    context_.select(entity);
+    const auto initial = entity.add_component<LightComponent>();
+    ImVec2 swatch;
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.property_drawer<LightComponent>("color", [&](const editor::PropertyField& field) {
+            const bool changed = field.draw_default();
+            const auto max = ImGui::GetItemRectMax();
+            swatch = { max.x - ImGui::GetFrameHeight() / 2, max.y - ImGui::GetFrameHeight() / 2 };
+            return changed;
+        });
+    });
+    frame();
+    frame();
+    click(swatch);
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    const auto* picker = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+    ASSERT_NE(picker, nullptr);
+    const auto start = picker->DC.CursorStartPos;
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(start.x + 45, start.y + 55);
+    frame();
+    io.AddMouseButtonEvent(0, true);
+    frame();
+    for (int i = 1; i <= 4; ++i) {
+        io.AddMousePosEvent(start.x + 45 + i * 10, start.y + 55);
+        frame();
+    }
+    io.AddMouseButtonEvent(0, false);
+    frame();
+    EXPECT_NE(entity.get_component<LightComponent>(), initial);
+    EXPECT_EQ(doc.undo_label(), "Edit Light");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(entity.get_component<LightComponent>(), initial);
+    EXPECT_FALSE(doc.can_undo());
 }
 
 TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {

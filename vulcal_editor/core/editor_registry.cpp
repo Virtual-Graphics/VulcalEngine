@@ -64,6 +64,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
     auto it = std::ranges::find_if(plugins_, [&](const auto& entry) { return entry->id_ == id; });
     if (it == plugins_.end()) return false;
     // Refuse to orphan another plugin's panel, menu, toolbar or key binding.
+    session_.document().finish_interaction();
     rebuild_bindings(it->get());
     plugins_.erase(it);
     return true;
@@ -71,6 +72,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
+    session_.document().finish_interaction();
     windows_.clear();
     panels_.clear();
     toolbar_.clear();
