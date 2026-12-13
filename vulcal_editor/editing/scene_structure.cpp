@@ -92,7 +92,7 @@ Entity SceneDocument::record_creation(Entity entity, std::string label) {
 }
 
 Entity SceneDocument::create_entity() {
-    prepare_transaction();
+    prepare_edit();
     return record_creation(scene().create_entity(), "Create Entity");
 }
 

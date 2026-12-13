@@ -23,12 +23,14 @@ struct ScenePreview {
     std::vector<std::string> contributors_;
     std::vector<Change> changes_;
     bool touched_ = false;
-
-    bool continuing(base::UUID id, const ComponentBinding& binding, const EditInteraction& gesture) const {
-        return !source_.empty() && source_ == gesture.source_ && owner_ == gesture.owner_ && !changes_.empty() &&
-               changes_.front().id_ == id && changes_.front().key_ == binding.key_;
-    }
 };
+
+bool SceneDocument::continues_gesture(Entity entity, const Binding& binding, const EditInteraction& gesture) const {
+    if (!preview_ || preview_->source_.empty() || preview_->source_ != gesture.source_ ||
+        preview_->owner_ != gesture.owner_ || preview_->changes_.empty()) return false;
+    const auto& target = preview_->changes_.front();
+    return target.id_ == entity.get_component<IDComponent>().id_ && target.key_ == binding.key_;
+}
 
 SceneInteraction& SceneInteraction::operator=(SceneInteraction&& other) noexcept {
     if (this == &other) return *this;
@@ -120,8 +122,7 @@ void SceneDocument::update_preview(Entity entity, const Binding& binding, Snapsh
 
 void SceneDocument::apply_edit(Entity entity, const Binding& binding, Snapshot after, const EditInteraction& interaction) {
     if (!after && !preview_) return;
-    const auto id = entity.get_component<IDComponent>().id_;
-    const bool continuing = preview_ && preview_->continuing(id, binding, interaction);
+    const bool continuing = continues_gesture(entity, binding, interaction);
     if (interaction.cancelled_) {
         if (continuing) cancel_interaction();
         return;
@@ -134,13 +135,14 @@ void SceneDocument::apply_edit(Entity entity, const Binding& binding, Snapshot a
         auto label = !interaction.label_.empty() ? std::string(interaction.label_)
                 : binding.type_ == typeid(TagComponent) ? "Rename Entity" : "Edit " + component_name(binding);
         if (!interaction.active_) {
+            const auto id = entity.get_component<IDComponent>().id_;
             auto before = binding.capture(binding.get_(entity));
             history_.execute(std::move(label), component_record(id, binding.key_, before, after));
             return;
         }
         auto preview = std::make_shared<ScenePreview>(*this, std::move(label), std::string(interaction.source_),
                                                        std::string(interaction.owner_), interaction.on_unload_);
-        for (auto id: interaction.contributors_) preview->contributors_.emplace_back(id);
+        for (auto contributor: interaction.contributors_) preview->contributors_.emplace_back(contributor);
         preview_ = std::move(preview);
     }
     try {

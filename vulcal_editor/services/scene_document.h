@@ -54,7 +54,7 @@ public:
     bool history_faulted() const { return history_.faulted(); }
     template<EditCallback F>
     EditDecision transaction(std::string label, F&& edit) {
-        prepare_transaction();
+        prepare_edit();
         return history_.transaction(std::move(label), std::forward<F>(edit));
     }
     bool can_undo() const;
@@ -77,11 +77,14 @@ public:
         require_edit_entity(entity);
         const auto& binding = std::is_same_v<Component, vulcal::scene::TagComponent>
                 ? schema_.name_binding() : schema_.binding(typeid(Component));
-        const auto& current = entity.get_component<Component>();
-        if constexpr (std::equality_comparable<Component>) {
-            if (current == value) return apply_edit(entity, binding, {}, interaction);
-        }
-        apply_edit(entity, binding, binding.capture(value), interaction);
+        submit_edit(entity, binding, interaction, [&]() -> Snapshot {
+            if (interaction.cancelled_) return {};
+            const auto& current = entity.get_component<Component>();
+            if constexpr (std::equality_comparable<Component>) {
+                if (current == value) return {};
+            }
+            return binding.capture(value);
+        });
     }
 
     bool component_occupied(const Binding& binding) const;
@@ -107,7 +110,7 @@ private:
     vulcal::scene::Scene& scene() const;
     void require_edit_entity(Entity entity) const;
     void require_idle() const;
-    void prepare_transaction();
+    void prepare_edit();
     void reset_scene_document() noexcept;
     void mark_scene_changed() noexcept { ++scene_revision_; }
     Entity resolve(base::UUID id) const;
@@ -117,6 +120,19 @@ private:
     void select_id(base::UUID id);
     Entity record_creation(Entity entity, std::string label);
     std::string component_name(const Binding& binding) const;
+    template<typename Capture>
+    void submit_edit(Entity entity, const Binding& binding, const EditInteraction& gesture, Capture&& capture) {
+        Snapshot after;
+        try {
+            after = capture();
+        } catch (...) {
+            // A failed drawer must not turn the previous frame into an accepted edit.
+            if (continues_gesture(entity, binding, gesture)) cancel_interaction();
+            throw;
+        }
+        apply_edit(entity, binding, std::move(after), gesture);
+    }
+    bool continues_gesture(Entity entity, const Binding& binding, const EditInteraction& gesture) const;
     void update_preview(Entity entity, const Binding& binding, Snapshot after);
     void resolve_interaction(EditDecision decision);
     void apply_edit(Entity entity, const Binding& binding, Snapshot after, const EditInteraction& interaction);

@@ -59,6 +59,38 @@ TEST_F(DocumentHistory, FailedCustomRestoreCancelsPreviewAndLeavesNoPartialEntit
     EXPECT_FALSE(doc.can_redo());
 }
 
+TEST_F(DocumentHistory, CaptureOrDrawerFailureCancelsOnlyItsOwnPreview) {
+    struct Counter { int value_ = 0; };
+    struct Policy {
+        static int capture(const Counter& value) {
+            if (value.value_ < 0) throw std::runtime_error("Invalid counter");
+            return value.value_;
+        }
+        static Counter restore(int value) { return { value }; }
+    };
+    session.schema().component<Counter, Policy>("test.counter", "counter");
+    const auto entity = scene().create_entity();
+    entity.add_component<Counter>();
+    const editor::EditInteraction gesture{ .source_ = "value", .active_ = true, .owner_ = "counter" };
+    doc.set_component(entity, Counter{ 1 }, gesture);
+    EXPECT_THROW(doc.set_component(entity, Counter{ -1 }, { .source_ = "value", .active_ = true, .owner_ = "other" }),
+                 std::runtime_error);
+    EXPECT_TRUE(doc.interacting());
+    EXPECT_EQ(entity.get_component<Counter>().value_, 1);
+    EXPECT_THROW(doc.set_component(entity, Counter{ -1 }, gesture), std::runtime_error);
+    EXPECT_FALSE(doc.interacting());
+    EXPECT_EQ(entity.get_component<Counter>().value_, 0);
+    doc.set_component(entity, Counter{ 2 }, gesture);
+    EXPECT_THROW(doc.edit_component(entity, session.schema().binding(typeid(Counter)), [](auto) -> bool {
+        throw std::runtime_error("Drawer failed");
+    }, gesture), std::runtime_error);
+    doc.end_edit_frame();
+    EXPECT_FALSE(doc.interacting());
+    EXPECT_EQ(entity.get_component<Counter>().value_, 0);
+    EXPECT_FALSE(doc.can_undo());
+    EXPECT_FALSE(doc.scene_dirty());
+}
+
 TEST_F(DocumentHistory, StructuralReplayRestoresIdentitySelectionAndIndependentData) {
     const auto first = doc.create_entity();
     const auto first_id = first.get_component<IDComponent>().id_;

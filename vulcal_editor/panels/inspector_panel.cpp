@@ -60,7 +60,7 @@ void draw_components(EditorSession& context, scene::Entity entity, UIActions& ac
         if (remove && context.can_edit_scene()) {
             context.document().remove_component(entity, binding);
         } else if (expanded) {
-            EditInteraction gesture;
+            EditInteraction gesture{ .source_ = "inspector", .owner_ = InspectorPlugin::id };
             const auto draw = [&](reflect::ValueRef object) {
                 UILayout layout(schema.registry(), actions);
                 layout.properties(object);

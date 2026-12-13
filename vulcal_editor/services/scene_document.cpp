@@ -79,7 +79,7 @@ void SceneDocument::require_idle() const {
     if (history_.busy()) throw std::logic_error("Cannot change documents, save or play during an edit transaction");
 }
 
-void SceneDocument::prepare_transaction() {
+void SceneDocument::prepare_edit() {
     play_.require_edit_mode();
     history_.require_healthy();
     finish_interaction();
@@ -134,8 +134,7 @@ void SceneDocument::edit_component(Entity entity, const Binding& type, const Bin
                                    const EditInteraction& interaction) {
     require_edit_entity(entity);
     const auto& binding = registered(type);
-    auto draft = binding.draft(entity, edit);
-    apply_edit(entity, binding, std::move(draft), interaction);
+    submit_edit(entity, binding, interaction, [&] { return binding.draft(entity, edit); });
 }
 
 void SceneDocument::require_edit_entity(Entity entity) const {
