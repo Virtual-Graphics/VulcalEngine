@@ -86,6 +86,7 @@ void SceneDocument::open_scene(const std::filesystem::path& scene_file) {
 
 SceneDocument::SaveResult SceneDocument::save_scene() {
     require_idle();
+    history_.require_healthy();
     if (!project_manager_.has_scene()) throw std::logic_error("No scene is currently open");
     if (project_manager_.current_scene_file().empty()) {
         base::log::debug("[editor] scene has no file path; Save As is required");
@@ -99,6 +100,7 @@ SceneDocument::SaveResult SceneDocument::save_scene() {
 
 void SceneDocument::save_scene_as(std::filesystem::path scene_file) {
     require_idle();
+    history_.require_healthy();
     if (!base::has_extension(scene_file, ".vscene")) scene_file.replace_extension(".vscene");
     finish_interaction();
     project_manager_.save_as_scene(scene_file);
@@ -129,10 +131,10 @@ void SceneDocument::require_idle() const {
     if (history_.busy()) throw std::logic_error("Cannot change documents, save or play during an edit transaction");
 }
 
-void SceneDocument::transaction(std::string label, const std::function<void()>& edit) {
+void SceneDocument::prepare_transaction() {
     play_.require_edit_mode();
+    history_.require_healthy();
     finish_interaction();
-    history_.transaction(std::move(label), edit);
 }
 
 bool SceneDocument::can_undo() const { return !play_.scene() && !preview_ && history_.can_undo(); }
@@ -198,6 +200,7 @@ Entity SceneDocument::record_creation(Entity entity, std::string label) {
 
 Entity SceneDocument::create_entity() {
     play_.require_edit_mode();
+    history_.require_healthy();
     finish_interaction();
     return record_creation(scene().create_entity(), "Create Entity");
 }
@@ -350,6 +353,7 @@ void SceneDocument::end_edit_frame() {
 
 void SceneDocument::require_edit_entity(Entity entity) const {
     play_.require_edit_mode();
+    history_.require_healthy();
     if (!scene().contains(entity)) throw std::invalid_argument("Entity does not belong to the current scene");
 }
 

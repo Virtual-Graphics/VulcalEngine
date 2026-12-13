@@ -248,4 +248,34 @@ TEST_F(DocumentHistory, ContinuousPreviewsCommitOnceCancelAndIgnoreRoundTrips) {
     EXPECT_EQ(entity.get_component<TransformComponent>().translation_.x, 4);
 }
 
+TEST_F(DocumentHistory, FailedCancellationBlocksEditsSaveAndPlayUntilReplacement) {
+    struct Counter { int value_; };
+    struct Policy {
+        static int capture(const Counter& value) { return value.value_; }
+        static Counter restore(int state) {
+            if (state < 0) throw std::runtime_error("Cannot restore counter");
+            return { state };
+        }
+    };
+    session.schema().component<Counter, Policy>("test.counter", "counter");
+    const auto entity = scene().create_entity();
+    entity.add_component<Counter>(Counter{ -1 });
+    EXPECT_THROW(doc.transaction("Broken", [&] {
+        doc.set_component(entity, Counter{ 1 });
+        return editor::EditDecision::Cancel;
+    }), std::runtime_error);
+    EXPECT_TRUE(doc.history_faulted());
+    EXPECT_TRUE(doc.scene_dirty());
+    EXPECT_THROW(doc.create_entity(), std::logic_error);
+    EXPECT_THROW(doc.set_component(entity, Counter{ 2 }), std::logic_error);
+    EXPECT_THROW(doc.save_scene(), std::logic_error);
+    EXPECT_THROW(session.begin_play(), std::logic_error);
+    doc.set_scene(std::make_unique<Scene>());
+    EXPECT_FALSE(doc.history_faulted());
+    EXPECT_FALSE(doc.scene_dirty());
+    doc.create_entity();
+    ASSERT_TRUE(doc.undo());
+    EXPECT_TRUE(scene().registry().view<IDComponent>().empty());
+}
+
 } // namespace

@@ -13,7 +13,24 @@ void EditHistory::require_idle() const {
     if (busy()) throw std::logic_error("Edit history is busy");
 }
 
-void EditHistory::transaction(std::string label, const std::function<void()>& edit) {
+void EditHistory::require_healthy() const {
+    if (faulted_) throw std::logic_error("Edit history recovery failed. Reload the document before editing or saving.");
+}
+
+void EditHistory::rollback(std::size_t start) {
+    if (faulted_) return; // An inner savepoint already failed to restore the data.
+    try {
+        replay(pending_, false, start);
+        pending_.records_.resize(start);
+    } catch (...) {
+        faulted_ = true;
+        pending_ = {};
+        throw;
+    }
+}
+
+EditDecision EditHistory::transact(std::string label, const std::function<EditDecision()>& edit) {
+    require_healthy();
     if (replaying_) throw std::logic_error("Cannot edit during history replay");
     if (!depth_) {
         entries_.reserve(cursor_ + 1);
@@ -21,15 +38,18 @@ void EditHistory::transaction(std::string label, const std::function<void()>& ed
     }
     const auto start = pending_.records_.size();
     ++depth_;
+    EditDecision decision;
     try {
-        edit();
+        decision = edit();
+        require_healthy(); // A caller may have caught a nested rollback failure.
     } catch (...) {
         --depth_;
-        replay(pending_, false, start);
-        pending_.records_.resize(start);
+        rollback(start);
         throw;
     }
-    if (--depth_ || pending_.records_.empty()) return;
+    --depth_;
+    if (decision == EditDecision::Cancel) rollback(start);
+    if (depth_ || pending_.records_.empty()) return decision;
 
     // Only a successful nonempty commit forks the timeline. The state at the
     // left edge survives eviction, including a savepoint on that boundary.
@@ -41,6 +61,7 @@ void EditHistory::transaction(std::string label, const std::function<void()>& ed
         entries_.erase(entries_.begin());
     }
     cursor_ = entries_.size();
+    return decision;
 }
 
 void EditHistory::execute(std::string label, EditRecord record) {
@@ -73,10 +94,15 @@ void EditHistory::replay(EditTransaction& entry, bool forward, std::size_t start
             for (; index > start; --index) entry.records_[index - 1].undo_();
         }
     } catch (...) {
-        if (forward) {
-            while (index > start) entry.records_[--index].undo_();
-        } else {
-            while (index < end) entry.records_[index++].redo_();
+        try {
+            if (forward) {
+                while (index > start) entry.records_[--index].undo_();
+            } else {
+                while (index < end) entry.records_[index++].redo_();
+            }
+        } catch (...) {
+            faulted_ = true;
+            throw;
         }
         throw;
     }
@@ -107,12 +133,15 @@ bool EditHistory::redo() {
 void EditHistory::clear() {
     require_idle();
     entries_.clear();
+    pending_ = {};
+    faulted_ = false;
     cursor_ = 0;
     saved_ = base_ = next_++;
 }
 
 void EditHistory::mark_saved() {
     require_idle();
+    require_healthy();
     saved_ = state();
 }
 

@@ -60,7 +60,12 @@ public:
     // history states (not revision numbers) identify the saved document.
     std::uint64_t scene_revision() const { return scene_revision_; }
     bool scene_dirty() const { return history_.dirty() || (preview_ && preview_->changed_); }
-    void transaction(std::string label, const std::function<void()>& edit);
+    bool history_faulted() const { return history_.faulted(); }
+    template<EditCallback F>
+    EditDecision transaction(std::string label, F&& edit) {
+        prepare_transaction();
+        return history_.transaction(std::move(label), std::forward<F>(edit));
+    }
     bool can_undo() const;
     bool can_redo() const;
     std::string_view undo_label() const;
@@ -115,6 +120,7 @@ private:
     vulcal::scene::Scene& scene() const;
     void require_edit_entity(Entity entity) const;
     void require_idle() const;
+    void prepare_transaction();
     void reset_scene_document() noexcept;
     void mark_scene_changed() noexcept { ++scene_revision_; }
     Entity resolve(base::UUID id) const;

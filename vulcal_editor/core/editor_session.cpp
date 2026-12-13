@@ -5,6 +5,7 @@ namespace editor {
 void EditorSession::begin_play() {
     if (playing()) return;
     document_.require_idle();
+    document_.history_.require_healthy();
     document_.finish_interaction();
     play_.start(scene(), selection_, project_directory());
 }
