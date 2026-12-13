@@ -66,6 +66,6 @@ add_library(vulcal_editor_lib STATIC
     "${LUCIDE_FONT_CPP}"
     "${IMGUI_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp"
 )
-target_include_directories(vulcal_editor_lib PRIVATE "${PROJECT_SOURCE_DIR}/third_party/iconfont")
+target_include_directories(vulcal_editor_lib PUBLIC "${PROJECT_SOURCE_DIR}/third_party/iconfont")
 target_compile_definitions(vulcal_editor_lib PRIVATE ASSETS_DIR="${PROJECT_SOURCE_DIR}/assets")
 target_link_libraries(vulcal_editor_lib PUBLIC vulcal_editor_state vulcal_app_imgui PRIVATE vulcal_asset_pipeline imguizmo::imguizmo yaml-cpp::yaml-cpp)

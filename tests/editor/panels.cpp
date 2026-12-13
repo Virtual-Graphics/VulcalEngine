@@ -8,6 +8,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "scene/components.h"
 
+#include <IconsLucide.h>
 #include <cstdint>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -543,6 +544,55 @@ TEST_F(EditorPanels, OrdinaryObjectsUsePluginDrawersWithAtomicRegistrationAndDef
     EXPECT_TRUE(prefs.grid_);
     EXPECT_FALSE(prefs.snap_);
     EXPECT_FALSE(draw().changed_);
+}
+
+TEST_F(EditorPanels, EscapeRestoresTextAndEndsEditingEvenWithATrailingDrawerButton) {
+    struct Settings { std::string name_ = "Before"; } settings;
+    vulcal::reflect::Registry types;
+    types.type<Settings>("settings").property("name", &Settings::name_);
+    ImGuiID input = 0;
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.property_drawer<Settings>("name", [&](const editor::PropertyField& field) {
+            const bool changed = field.draw_default();
+            input = ImGui::GetItemID();
+            field.ui_.button(ICON_LC_ROTATE_CCW "  Reset");
+            return changed;
+        });
+    });
+    for (bool reflected: { false, true }) {
+        SCOPED_TRACE(reflected);
+        auto draw = [&] {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowSize({ 500, 250 });
+            ImGui::Begin("Preferences");
+            editor::UILayout ui(types, &registry_);
+            if (reflected) ui.properties(settings);
+            else {
+                ui.input_text("##name", settings.name_);
+                input = ImGui::GetItemID();
+            }
+            ImGui::End();
+            ImGui::Render();
+            return ui.edit_state();
+        };
+        auto& io = ImGui::GetIO();
+        EXPECT_FALSE(draw().changed_);
+        ASSERT_NE(input, 0u);
+        ImGui::ActivateItemByID(input);
+        EXPECT_TRUE(draw().began_);
+        io.AddInputCharactersUTF8("Edited");
+        EXPECT_TRUE(draw().changed_);
+        EXPECT_NE(settings.name_, "Before");
+        io.AddKeyEvent(ImGuiKey_Escape, true);
+        const auto cancelled = draw();
+        EXPECT_EQ(settings.name_, "Before");
+        EXPECT_TRUE(cancelled.changed_);
+        EXPECT_TRUE(cancelled.cancelled_);
+        EXPECT_TRUE(cancelled.ended_);
+        io.AddKeyEvent(ImGuiKey_Escape, false);
+        const auto idle = draw();
+        EXPECT_FALSE(idle.began_ || idle.changed_ || idle.ended_ || idle.cancelled_);
+    }
 }
 
 TEST_F(EditorPanels, NestedDisabledDrawersCannotModifyValuesAndExceptionsRestoreLayoutScopes) {

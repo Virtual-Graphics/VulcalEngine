@@ -94,9 +94,11 @@ void UILayout::column(const Draw& draw) {
 
 void UILayout::group(std::string_view id, const Draw& draw) {
     if (id.empty()) throw std::invalid_argument("A UI group needs a stable ID");
-    ImGui::PushID(id.data(), id.data() + id.size());
-    ui::ScopeExit pop{ [] { ImGui::PopID(); } };
-    column(draw);
+    column([&](UILayout& ui) {
+        ImGui::PushID(id.data(), id.data() + id.size());
+        ui::ScopeExit pop{ [] { ImGui::PopID(); } };
+        draw(ui);
+    });
 }
 
 void UILayout::enabled(bool enable, const Draw& draw) {
@@ -144,8 +146,11 @@ void UILayout::record(bool changed) {
 }
 
 void UILayout::custom(const std::function<bool()>& draw) {
-    next();
-    record(draw());
+    // EndGroup forwards activation and deactivation from any child, including
+    // an input followed by another widget in the same drawer.
+    bool changed = false;
+    column([&](UILayout&) { changed = draw(); });
+    record(changed);
 }
 
 const reflect::TypeInfo& UILayout::type_of(reflect::ValueRef object) const {
@@ -193,7 +198,7 @@ void UILayout::field(reflect::ValueRef object, const reflect::PropertyInfo& prop
         }
         ImGui::PushItemWidth(-1.0f);
         ui::ScopeExit restore_width{ [] { ImGui::PopItemWidth(); } };
-        record(registry_ ? registry_->draw_property(object.type(), field) : field.draw_default());
+        custom([&] { return registry_ ? registry_->draw_property(object.type(), field) : field.draw_default(); });
     });
 }
 
