@@ -300,7 +300,7 @@ TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOn
     ASSERT_NE(dialog, nullptr);
     ASSERT_TRUE(dialog->Active);
 
-    ImGui::ActivateItemByID(dialog->GetID("Use default"));
+    ImGui::ActivateItemByID(dialog->GetID("###reset_output"));
     frame();
     ImGui::ActivateItemByID(dialog->GetID("Cancel"));
     frame();
@@ -308,19 +308,61 @@ TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOn
 
     open_settings();
     ASSERT_TRUE(dialog->Active);
-    ImGui::ActivateItemByID(dialog->GetID("Save"));
+    ImGui::ActivateItemByID(dialog->GetID("###save"));
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
     ASSERT_TRUE(context.project_info().build_info);
     EXPECT_EQ(context.project_info().build_info->build_dir, output);
 
+    open_settings();
+    ImGui::ActivateItemByID(dialog->GetID("###reset_output"));
+    frame();
+    ImGui::ActivateItemByID(dialog->GetID("###save"));
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+    EXPECT_TRUE(context.project_info().build_info->build_dir.empty());
+
     ASSERT_TRUE(std::filesystem::remove(scene));
     open_settings();
     ASSERT_TRUE(dialog->Active);
-    ImGui::ActivateItemByID(dialog->GetID("Save"));
+    ImGui::ActivateItemByID(dialog->GetID("###save"));
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
     EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack[0].Window, dialog);
+}
+
+TEST_F(EditorLayerTest, BuildSettingsCannotSaveWithoutASceneOrDuringPlay) {
+    ScriptProject project;
+    auto& session = layer_->session();
+    layer_->actions().create_project(project.directory, "Settings");
+    auto open = [&] {
+        auto& registry = layer_->registry();
+        EXPECT_EQ(registry.execute("project.build_settings", editor::EditorContext(session)), editor::OperatorResult::Finished);
+        frame();
+        frame();
+    };
+    open();
+    auto* dialog = ImGui::FindWindowByName("Build Settings");
+    ASSERT_NE(dialog, nullptr);
+    ImGui::ActivateItemByID(dialog->GetID("###save"));
+    frame();
+    EXPECT_TRUE(dialog->Active);
+    EXPECT_FALSE(session.project_info().build_info);
+    ImGui::ActivateItemByID(dialog->GetID("Cancel"));
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+
+    session.document().save_scene_as(session.assets_directory() / "main.vscene");
+    const auto output = project.directory / "release";
+    session.set_build_info({ .open_scene = "assets/main.vscene", .build_dir = output });
+    open();
+    ImGui::ActivateItemByID(dialog->GetID("###reset_output"));
+    frame();
+    layer_->play();
+    ImGui::ActivateItemByID(dialog->GetID("###save"));
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_EQ(session.project_info().build_info->build_dir, output);
 }
 
 TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene) {
