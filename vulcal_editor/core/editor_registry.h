@@ -127,16 +127,23 @@ public:
     template<typename Params>
     OperatorResult execute(std::string_view id, const EditorContext& ctx, Params params) const {
         DispatchScope scope(dispatch_depth_);
-        const auto* op = dynamic_cast<const detail::RegisteredOperator<Params>*>(find(id));
-        if (!op) throw std::invalid_argument("Unknown operator or parameter type mismatch: " + std::string(id));
+        const auto& op = typed<Params>(id);
         if (&ctx.session() != &session_) return OperatorResult::Disabled;
-        return run(*op, context(ctx.target_), *op->with_params(std::move(params)));
+        return run(op, context(ctx.target_), *op.with_params(std::move(params)));
     }
     OperatorResult invoke(std::string_view id, const EditorContext& context) const;
+    // Explicit presets replace interactive initialization but still show the dialog.
+    template<typename Params>
+    OperatorResult invoke(std::string_view id, const EditorContext& ctx, Params params) const {
+        DispatchScope scope(dispatch_depth_);
+        const auto& op = typed<Params>(id);
+        if (&ctx.session() != &session_) return OperatorResult::Disabled;
+        return start(op, context(ctx.target_), op.with_params(std::move(params)), false);
+    }
     std::string_view pending_operator() const;
     OperatorResult confirm_operator() const;
     void cancel_operator() const;
-    void draw_operator_dialog();
+    void draw_dialogs();
     ImGuiKeyChord shortcut(std::string_view id) const;
     std::span<const std::string> main_menus() const { return main_menus_; }
     std::span<const MenuEntry> menus() const { return menus_; }
@@ -175,10 +182,19 @@ private:
         std::unique_ptr<OperatorInvocation> call_;
         std::string error_;
     };
+    template<typename Params>
+    const detail::RegisteredOperator<Params>& typed(std::string_view id) const {
+        const auto* op = dynamic_cast<const detail::RegisteredOperator<Params>*>(find(id));
+        if (!op) throw std::invalid_argument("Unknown operator or parameter type mismatch: " + std::string(id));
+        return *op;
+    }
     struct Binding {
         const OperatorInfo* op_;
         const vulcal::reflect::Registry* types_;
     };
+    void draw_operator_dialog();
+    OperatorResult start(const OperatorInfo& op, const EditorContext& ctx, std::unique_ptr<OperatorInvocation> call,
+                         bool prepare) const;
     std::optional<EditorContext> resolve(const Pending& pending) const;
     OperatorResult run(const OperatorInfo& op, const EditorContext& context, const OperatorInvocation& call) const;
     void install(std::string id, std::shared_ptr<void> instance, PluginRegistration registration);
@@ -197,6 +213,7 @@ private:
     mutable EditorInteraction interaction_;
     mutable std::optional<Pending> pending_;
     std::string open_dialog_;
+    std::string error_message_;
     std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;

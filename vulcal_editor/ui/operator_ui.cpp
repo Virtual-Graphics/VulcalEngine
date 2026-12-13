@@ -69,7 +69,7 @@ void UIActions::execute_pending() {
     const auto target = std::exchange(target_, {});
     const auto id = std::exchange(pending_, {});
     if (auto preset = std::exchange(preset_, {})) preset(registry_, id, context_);
-    else registry_.invoke(id, target ? registry_.context(target) : context_);
+    else registry_.invoke(id, target ? EditorContext(context_.session(), target) : context_);
 }
 
 std::string_view draw_operator_menu(const EditorRegistry& registry, const EditorContext& context,

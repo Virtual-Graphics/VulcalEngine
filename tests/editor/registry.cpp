@@ -378,6 +378,11 @@ TEST(EditorRegistry, TypedCallsIsolateDraftsAndOnlyTransactOnExecution) {
     EXPECT_EQ(registry.confirm_operator(), OperatorResult::Finished);
     EXPECT_EQ(target.get_component<TagComponent>().name_, "Draft 2");
     EXPECT_EQ(doc.undo_label(), "Rename");
+    EXPECT_EQ(registry.invoke("tools.rename", ctx, RenameParams{ "Prefilled" }), OperatorResult::Pending);
+    ASSERT_EQ(registry.confirm_operator(), OperatorResult::Finished);
+    EXPECT_EQ(prepared, 2);
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Prefilled");
+    ASSERT_TRUE(doc.undo());
     EXPECT_TRUE(registry.remove_plugin(ToolsExtension::id));
     ASSERT_TRUE(doc.undo());
     EXPECT_EQ(target.get_component<TagComponent>().name_, "Preset");

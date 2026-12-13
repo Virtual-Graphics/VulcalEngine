@@ -6,7 +6,6 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "common/imgui/imgui_integration.h"
-#include "vulcal_editor/dialogs/error_dialog.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
@@ -81,7 +80,6 @@ void EditorLayer::on_attach() {
 
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-    error_dialog_                        = std::make_unique<ErrorDialog>();
 
     registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<BuildPlugin>();
@@ -103,7 +101,6 @@ void EditorLayer::on_attach() {
 void EditorLayer::on_detach() {
     stop();
     registry_.clear();
-    error_dialog_.reset();
     imgui_.reset();
     gpu_resources_.reset();
     assets_.clear();
@@ -118,13 +115,11 @@ void EditorLayer::on_update(base::Timestep dt) {
     registry_.begin_frame();
     registry_.workspace().draw();
     session_.document().end_edit_frame();
-    registry_.draw_operator_dialog();
+    registry_.draw_dialogs();
     const bool captured = registry_.update_input(dt.get_seconds(), application().get_window().handle());
     if (const auto id = pressed_shortcut(registry_, captured); !id.empty()) {
         registry_.interaction().run_guarded([&] { registry_.invoke(id, registry_.context()); });
     }
-    if (auto error = registry_.interaction().take_error()) error_dialog_->open(std::move(*error));
-    error_dialog_->draw();
     imgui_->end_frame();
     update_window_title();
 }

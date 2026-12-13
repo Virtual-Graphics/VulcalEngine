@@ -494,6 +494,37 @@ TEST_F(EditorActionsTest, PickerOperatorsRevalidateSelectionAndReportCancellatio
     EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "assets/selected.lua");
 }
 
+TEST_F(EditorActionsTest, FilePickerChangesCannotRedirectAnInvocationOrStartHistory) {
+    using namespace editor;
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    const auto target = doc.create_entity();
+    target.add_component<ScriptComponent>();
+    const auto other = doc.create_entity();
+    other.add_component<ScriptComponent>();
+    context_.select(target);
+    const auto file = context_.assets_directory() / "script.lua";
+    std::ofstream(file) << "return {}";
+    registry_.interaction().files.open_file = [&](const auto&, const auto&) {
+        context_.select(other);
+        return file;
+    };
+    EXPECT_EQ(invoke("script.assign"), OperatorResult::Disabled);
+    EXPECT_TRUE(other.get_component<ScriptComponent>().script_path_.empty());
+    EXPECT_TRUE(target.get_component<ScriptComponent>().script_path_.empty());
+    EXPECT_EQ(doc.undo_label(), "Create Entity");
+    context_.select(target);
+    EXPECT_EQ(registry_.execute("script.assign", registry_.context(), FileParams{ file }), OperatorResult::Finished);
+    EXPECT_EQ(target.get_component<ScriptComponent>().script_path_, "assets/script.lua");
+    registry_.interaction().files.save_file = [&](const auto&, const auto&, const auto&) {
+        doc.new_scene();
+        return context_.assets_directory() / "wrong.vscene";
+    };
+    EXPECT_EQ(invoke("scene.save_as"), OperatorResult::Disabled);
+    EXPECT_FALSE(doc.has_scene_file());
+    EXPECT_FALSE(std::filesystem::exists(context_.assets_directory() / "wrong.vscene"));
+}
+
 TEST_F(EditorActionsTest, AssignsProjectRelativeScriptPathFromProject) {
     const auto target = context_.document().create_entity();
     target.add_component<vulcal::scene::ScriptComponent>();

@@ -20,6 +20,9 @@ public:
     EditorInteraction& interaction() const;
     EditorSession& session() const { return session_; }
     SceneDocument& document() const { return session_.document(); }
+    bool lost_target() const {
+        return target_ && *target_ != vulcal::scene::Entity{} && (!session_.has_scene() || !session_.scene().contains(*target_));
+    }
     vulcal::scene::Entity target_entity() const {
         if (!target_) return session_.selected_entity();
         return session_.has_scene() && session_.scene().contains(*target_) ? *target_ : vulcal::scene::Entity{};

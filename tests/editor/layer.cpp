@@ -343,6 +343,45 @@ TEST_F(EditorLayerTest, NewProjectRejectsInvalidNamesAndCancelKeepsTheCurrentPro
     EXPECT_EQ(session.project_file(), original);
 }
 
+TEST_F(EditorLayerTest, FolderPickerAndErrorReportingPreserveTheActiveDraft) {
+    using namespace editor;
+    ScriptProject project;
+    auto& registry = layer_->registry();
+    auto& interaction = registry.interaction();
+    int calls = 0;
+    interaction.files.pick_folder = [&](const auto&) -> std::optional<std::filesystem::path> {
+        if (++calls == 1) throw std::runtime_error("Picker error");
+        return project.directory;
+    };
+    ASSERT_EQ(registry.invoke("project.new", registry.context(), NewProjectParams{ {}, "My Project" }), OperatorResult::Pending);
+    frame();
+    frame();
+    auto* dialog = ImGui::FindWindowByName("New Project");
+    ASSERT_NE(dialog, nullptr);
+    ImGui::ActivateItemByID(dialog->GetID("###browse_directory"));
+    frame();
+    interaction.report_error("A separate plugin failed");
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack[0].Window, dialog);
+    ImGui::ActivateItemByID(dialog->GetID("###browse_directory"));
+    frame();
+    EXPECT_EQ(calls, 2);
+    ImGui::ActivateItemByID(dialog->GetID("###create"));
+    frame();
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_EQ(layer_->session().project_file(), project.directory / "My Project.vproj");
+    interaction.report_error("Standalone error");
+    frame();
+    frame();
+    auto* error = ImGui::FindWindowByName("Operation Failed");
+    ASSERT_NE(error, nullptr);
+    EXPECT_TRUE(error->Active);
+    ImGui::ActivateItemByID(error->GetID("OK"));
+    frame();
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+}
+
 TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOnSaveFailure) {
     ScriptProject project;
     auto& context = layer_->session();

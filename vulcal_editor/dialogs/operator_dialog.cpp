@@ -19,6 +19,27 @@ void inline_error(const std::string& error, float width) {
 
 } // namespace
 
+void EditorRegistry::draw_dialogs() {
+    draw_operator_dialog();
+    // Two ImGui modals opened at the same stack depth replace each other.
+    // Keep failures inline while there is a draft instead of losing the form.
+    if (pending_) return;
+    constexpr auto title = "Operation Failed";
+    if (auto error = interaction_.take_error()) {
+        error_message_ = std::move(*error);
+        ImGui::OpenPopup(title);
+    }
+    if (!ImGui::IsPopupOpen(title)) return;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
+    if (ImGui::BeginPopupModal(title, nullptr, modal_flags)) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 480.0f);
+        ImGui::TextUnformatted(error_message_.c_str());
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button("OK")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+}
+
 void EditorRegistry::draw_operator_dialog() {
     require_idle();
     const auto* op = find(pending_operator());
@@ -63,6 +84,7 @@ void EditorRegistry::draw_operator_dialog() {
         }
         if (ui.changed()) pending_->error_.clear();
         actions.execute_pending();
+        if (auto error = interaction_.take_error()) pending_->error_ = std::move(*error);
         inline_error(pending_->error_, width);
         ui.separator();
         const auto current = resolve(*pending_);
@@ -71,9 +93,11 @@ void EditorRegistry::draw_operator_dialog() {
         });
         ui.same_line();
     } catch (const std::exception& error) {
-        inline_error(error.what(), width);
+        pending_->error_ = error.what();
+        inline_error(pending_->error_, width);
     } catch (...) {
-        inline_error("Could not draw operator properties", width);
+        pending_->error_ = "Could not draw operator properties";
+        inline_error(pending_->error_, width);
     }
     if (ImGui::Button("Cancel") || (!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
         cancel_operator();

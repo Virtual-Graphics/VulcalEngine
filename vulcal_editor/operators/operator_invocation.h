@@ -35,7 +35,7 @@ struct OperatorInfo {
     std::string confirm_label_;
     std::type_index parameter_type_;
     bool custom_draw_;
-    bool prepare_;
+    bool has_prepare_;
 
     virtual ~OperatorInfo() = default;
 
@@ -46,7 +46,7 @@ protected:
           checked_(std::move(op.checked_)), description_(std::move(op.description_)), icon_(std::move(op.icon_)),
           context_label_(std::move(op.context_label_)), transaction_(op.transaction_), invoke_(op.invoke_),
           dialog_title_(std::move(op.dialog_title_)), confirm_label_(std::move(op.confirm_label_)),
-          parameter_type_(typeid(void)), custom_draw_(bool(op.draw_)), prepare_(bool(op.prepare_)) {
+          parameter_type_(typeid(void)), custom_draw_(bool(op.draw_)), has_prepare_(bool(op.prepare_)) {
         ((parameter_type_ = typeid(Params)), ...);
         if (!op.execute_) throw std::invalid_argument("Missing operator execute callback: " + id_);
     }
@@ -61,8 +61,14 @@ namespace detail {
 template<typename... Params>
 class RegisteredOperator final : public OperatorInfo {
     using Definition = OperatorDefinition<Params...>;
+    struct Callbacks {
+        typename Definition::Execute execute_;
+        decltype(Definition::prepare_) prepare_;
+        decltype(Definition::draw_) draw_;
+        decltype(Definition::ready_) ready_;
+    };
     struct Call final : OperatorInvocation {
-        explicit Call(const Definition& op, Params... params) : op_(op), params_(std::move(params)...) {}
+        explicit Call(const Callbacks& op, Params... params) : op_(op), params_(std::move(params)...) {}
         bool prepare(const EditorContext& ctx) override {
             return !op_.prepare_ || std::apply([&](auto&... p) { return op_.prepare_(ctx, p...); }, params_);
         }
@@ -78,19 +84,20 @@ class RegisteredOperator final : public OperatorInfo {
         OperatorResult execute(const EditorContext& ctx) const override {
             return std::apply([&](const auto&... p) { return op_.execute_(ctx, p...); }, params_);
         }
-        const Definition& op_;
+        const Callbacks& op_;
         std::tuple<Params...> params_;
     };
 
 public:
-    explicit RegisteredOperator(Definition op) : OperatorInfo(op), definition_(std::move(op)) {}
+    explicit RegisteredOperator(Definition op)
+        : OperatorInfo(op), callbacks_{ std::move(op.execute_), std::move(op.prepare_), std::move(op.draw_), std::move(op.ready_) } {}
     std::unique_ptr<OperatorInvocation> with_params(Params... params) const {
-        return std::make_unique<Call>(definition_, std::move(params)...);
+        return std::make_unique<Call>(callbacks_, std::move(params)...);
     }
 
 private:
     std::unique_ptr<OperatorInvocation> create() const override { return with_params(Params{}...); }
-    Definition definition_;
+    Callbacks callbacks_;
 };
 
 } // namespace detail

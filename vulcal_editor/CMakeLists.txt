@@ -49,6 +49,8 @@ add_custom_command(
 
 add_library(vulcal_editor_lib STATIC
     core/editor_registry.cpp
+    operators/operator_dispatch.cpp
+    dialogs/operator_dialog.cpp
     workspace/workspace.cpp
     workspace/workspace_bars.cpp
     ui/editor_style.cpp
@@ -58,15 +60,12 @@ add_library(vulcal_editor_lib STATIC
     plugins/component_drawers.cpp
     plugins/entity_plugin.cpp
     plugins/builtin_plugins.cpp
-    editor_layer.cpp
-    plugins/viewport_plugin.cpp
-    plugins/scene_plugin.cpp
-    plugins/asset_plugin.cpp
-    dialogs/operator_dialog.cpp
-    dialogs/dialog.cpp
     plugins/project_plugin.cpp
     plugins/build_plugin.cpp
-    dialogs/error_dialog.cpp
+    plugins/scene_plugin.cpp
+    plugins/asset_plugin.cpp
+    plugins/viewport_plugin.cpp
+    editor_layer.cpp
     panels/viewport_panel.cpp
     panels/hierarchy_panel.cpp
     panels/inspector_panel.cpp

@@ -20,8 +20,6 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class ErrorDialog;
-
 // Assembles editor services and panels, manages their lifetime and frame order.
 class EditorLayer : public engine::Layer {
 public:
@@ -48,7 +46,6 @@ private:
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
 
     EditorSession session_;
-    std::unique_ptr<ErrorDialog> error_dialog_;
 
     std::string base_window_title_;
     EditorRegistry registry_{ session_ };

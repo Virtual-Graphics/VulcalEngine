@@ -55,7 +55,7 @@ protected:
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
         registry_.workspace().draw_window("inspector");
         context_.document().end_edit_frame();
-        registry_.draw_operator_dialog();
+        registry_.draw_dialogs();
         ImGui::Render();
     }
 
