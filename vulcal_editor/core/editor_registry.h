@@ -2,6 +2,7 @@
 
 #include "vulcal_editor/operators/operator.h"
 #include "vulcal_editor/ui/property_ui.h"
+#include "vulcal_editor/workspace/workspace.h"
 
 #include <imgui.h>
 #include <memory>
@@ -35,6 +36,11 @@ public:
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
+    void window(WindowDefinition window) { windows_.push_back(std::move(window)); }
+    void panel(PanelDefinition panel) { panels_.push_back(std::move(panel)); }
+    void toolbar(std::string id, ToolbarGroup group = ToolbarGroup::Left) {
+        toolbar_.push_back({ std::move(id), group });
+    }
 
     template<typename T>
     void property_drawer(std::string name, PropertyDrawer drawer) {
@@ -53,6 +59,9 @@ private:
         std::string name_;
         PropertyDrawer draw_;
     };
+    std::vector<WindowDefinition> windows_;
+    std::vector<PanelDefinition> panels_;
+    std::vector<ToolbarEntry> toolbar_;
     std::vector<Field> fields_;
     std::vector<std::pair<std::type_index, ObjectDrawer>> objects_;
     std::vector<Operator> operators_;
@@ -85,6 +94,12 @@ public:
     bool remove_plugin(std::string_view id);
     void clear();
 
+    Workspace& workspace() { return workspace_; }
+    const WindowDefinition* find_window(std::string_view id) const;
+    std::span<const WindowDefinition* const> windows() const { return windows_; }
+    std::span<const PanelDefinition* const> panels() const { return panels_; }
+    std::span<const ToolbarEntry> toolbar() const { return toolbar_; }
+
     const Operator* find(std::string_view id) const;
     bool poll(std::string_view id, const EditorContext& context) const;
     bool checked(std::string_view id, const EditorContext& context) const;
@@ -96,6 +111,7 @@ public:
 
 private:
     friend class UILayout;
+    friend class Workspace;
     bool draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const;
     bool draw_property(std::type_index type, const PropertyField& field) const;
     struct Drawers {
@@ -118,6 +134,10 @@ private:
     void require_idle() const;
 
     EditorSession& session_;
+    Workspace workspace_{ *this };
+    std::vector<const WindowDefinition*> windows_;
+    std::vector<const PanelDefinition*> panels_;
+    std::vector<ToolbarEntry> toolbar_;
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
     std::unordered_map<std::type_index, Drawers> drawers_;
     std::unordered_map<std::string_view, const Operator*> operators_;

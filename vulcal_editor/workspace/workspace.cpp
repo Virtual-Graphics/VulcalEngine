@@ -1,0 +1,181 @@
+#include "vulcal_editor/workspace/workspace.h"
+
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/ui/operator_ui.h"
+#include "vulcal_editor/ui/ui_layout.h"
+#include "vulcal_editor/ui/ui_scope.h"
+
+#include <imgui_internal.h>
+
+namespace editor {
+namespace {
+
+void mark_dirty() {
+    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+}
+
+// Preserve dock positions from before tab titles gained icons and stable IDs.
+void migrate_window(const WindowDefinition& window) {
+    if (window.legacy_name_.empty()) return;
+    const auto* previous = ImGui::FindWindowSettingsByID(ImHashStr(window.legacy_name_.c_str()));
+    if (!previous) return;
+    const auto name = window.name();
+    if (!ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()))) {
+        const auto saved = *previous; // Creating settings can reallocate the store.
+        auto* current = ImGui::CreateNewWindowSettings(name.c_str());
+        const auto id = current->ID;
+        *current = saved;
+        current->ID = id;
+        if (auto* node = ImGui::DockBuilderGetNode(saved.DockId); node && node->SelectedTabId == saved.ID)
+            node->SelectedTabId = id;
+    }
+    ImGui::ClearWindowSettings(window.legacy_name_.c_str());
+}
+
+void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIActions& requests) {
+    if (panel.poll_ && !panel.poll_(context)) return;
+    ImGui::PushID(panel.id_.c_str());
+    ui::ScopeExit pop{ [] { ImGui::PopID(); } };
+    if (!panel.title_.empty() && !ImGui::CollapsingHeader((panel.title_ + "###section").c_str(),
+            panel.default_open_ ? ImGuiTreeNodeFlags_DefaultOpen : 0)) return;
+    UILayout ui(context.session().schema().registry(), requests);
+    panel.draw_(ui, context);
+}
+
+} // namespace
+
+std::string WindowDefinition::name() const {
+    return (icon_.empty() ? title_ : icon_ + "  " + title_) + "###window." + id_;
+}
+
+bool Workspace::is_open(std::string_view id) const {
+    const auto* window = registry_.find_window(id);
+    if (!window) return false;
+    const auto it = visibility_.find(id);
+    return it == visibility_.end() ? window->default_open_ : it->second;
+}
+
+void Workspace::set_open(std::string_view id, bool open) {
+    const auto* window = registry_.find_window(id);
+    if (!window) throw std::invalid_argument("Unknown editor window: " + std::string(id));
+    visibility_[window->id_] = open;
+    mark_dirty();
+}
+
+void Workspace::reset_layout() {
+    visibility_.clear();
+    reset_ = true;
+    mark_dirty();
+}
+
+void Workspace::install_settings() {
+    ImGuiSettingsHandler settings;
+    settings.TypeName = "VulcalWorkspace";
+    settings.TypeHash = ImHashStr(settings.TypeName);
+    settings.UserData = this;
+    settings.ClearAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler) {
+        static_cast<Workspace*>(handler->UserData)->visibility_.clear();
+    };
+    settings.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, const char* section) -> void* {
+        if (std::string_view(section) != "Windows") return nullptr;
+        auto* workspace = static_cast<Workspace*>(handler->UserData);
+        workspace->visibility_.clear();
+        return workspace;
+    };
+    settings.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
+        const std::string_view value(line);
+        const auto split = value.find('=');
+        if (split == std::string_view::npos || split == 0) return;
+        const auto open = value.substr(split + 1);
+        if (open == "0" || open == "1")
+            static_cast<Workspace*>(entry)->visibility_[std::string(value.substr(0, split))] = open == "1";
+    };
+    settings.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buffer) {
+        buffer->append("[VulcalWorkspace][Windows]\n");
+        for (const auto& [id, open]: static_cast<Workspace*>(handler->UserData)->visibility_)
+            buffer->appendf("%s=%d\n", id.c_str(), static_cast<int>(open));
+        buffer->append("\n");
+    };
+    ImGui::AddSettingsHandler(&settings);
+}
+
+void Workspace::dock_windows() {
+    const auto* viewport = ImGui::GetMainViewport();
+    const auto dockspace = ImGui::GetID("EditorDockSpace");
+    for (const auto* window: registry_.windows()) migrate_window(*window);
+    if (reset_ || !ImGui::DockBuilderGetNode(dockspace)) {
+        ImGui::DockBuilderRemoveNode(dockspace);
+        ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
+        ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
+        ImGuiID center = dockspace;
+        const auto left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
+        const auto right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
+        for (const auto* window: registry_.windows()) {
+            const auto name = window->name();
+            switch (window->dock_) {
+                case DockArea::Left: ImGui::DockBuilderDockWindow(name.c_str(), left); break;
+                case DockArea::Right: ImGui::DockBuilderDockWindow(name.c_str(), right); break;
+                case DockArea::Center: ImGui::DockBuilderDockWindow(name.c_str(), center); break;
+                case DockArea::Floating:
+                    if (reset_) ImGui::ClearWindowSettings(name.c_str());
+                    break;
+            }
+        }
+        ImGui::DockBuilderFinish(dockspace);
+        reset_ = false;
+    }
+    ImGui::DockSpaceOverViewport(dockspace, viewport);
+}
+
+void Workspace::draw_window(std::string_view id) {
+    if (!is_open(id)) return;
+    EditorRegistry::DispatchScope guard(registry_.dispatch_depth_);
+    const auto& window = *registry_.find_window(id);
+    const auto name = window.name();
+    // Late plugins join an existing dock on first use, never disturbing a saved layout.
+    if (window.dock_ != DockArea::Floating && !ImGui::FindWindowByName(name.c_str()) &&
+        !ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()))) {
+        for (const auto* peer: registry_.windows()) {
+            if (peer == &window || peer->dock_ != window.dock_) continue;
+            const auto* anchor = ImGui::FindWindowByName(peer->name().c_str());
+            if (!anchor || !anchor->DockId) continue;
+            ImGui::SetNextWindowDockID(anchor->DockId, ImGuiCond_FirstUseEver);
+            break;
+        }
+    }
+    const EditorContext context(registry_.session_, registry_.session_.selected_entity());
+    UIActions requests(registry_, context);
+    bool open = true;
+    {
+        if (window.dock_ == DockArea::Floating) ImGui::SetNextWindowSize({ 350, 420 }, ImGuiCond_FirstUseEver);
+        if (window.canvas_) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0, 0 });
+        const auto flags = window.canvas_ ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : 0;
+        const bool visible = ImGui::Begin(name.c_str(), &open, flags);
+        if (window.canvas_) ImGui::PopStyleVar();
+        ui::ScopeExit end{ [] { ImGui::End(); } };
+        if (!open) set_open(id, false);
+        if (!visible || !open) return;
+        for (const auto region: { Region::Header, Region::Content, Region::Footer }) {
+            for (const auto* panel: registry_.panels()) {
+                if (panel->window_ == id && panel->region_ == region) draw_panel(*panel, context, requests);
+            }
+        }
+    }
+    requests.execute_pending();
+}
+
+void Workspace::draw(EditorActions& actions) {
+    EditorRegistry::DispatchScope guard(registry_.dispatch_depth_);
+    const EditorContext context(registry_.session_);
+    actions.run_guarded([&] {
+        const auto id = draw_main_menu(registry_, context);
+        if (!id.empty()) registry_.execute(id, context);
+    });
+    dock_windows();
+    for (const auto* window: registry_.windows()) {
+        actions.run_guarded([&] { draw_window(window->id_); });
+    }
+}
+
+} // namespace editor

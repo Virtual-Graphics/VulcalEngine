@@ -135,4 +135,71 @@ TEST(EditorRegistry, ACallbackCannotInvalidateItselfAndExceptionsReleaseTheDispa
     EXPECT_TRUE(registry.remove_plugin("self"));
 }
 
+struct ToolsWindow {
+    static constexpr auto id = "tools.window";
+    void register_editor(PluginRegistration& r) {
+        r.window({ .id_ = "tools", .title_ = "Tools", .default_open_ = false });
+        r.panel({ "tools.main", "tools", Region::Content, [](auto&, const auto&) {} });
+    }
+};
+
+struct ToolsExtension {
+    static constexpr auto id = "tools.extension";
+    std::function<void(PluginRegistration&)> install_;
+    void register_editor(PluginRegistration& r) { install_(r); }
+};
+
+TEST(EditorRegistry, WindowVisibilityAndDependentPanelsAndToolbarArePluginScoped) {
+    EditorSession session;
+    const EditorContext ctx(session);
+    EditorRegistry registry(session);
+    auto& workspace = registry.workspace();
+    registry.add_plugin<ToolsWindow>();
+    ASSERT_EQ(registry.windows().size(), 1u);
+    EXPECT_FALSE(registry.checked("view.tools", ctx));
+    EXPECT_EQ(registry.execute("view.tools", ctx), OperatorResult::Finished);
+    EXPECT_TRUE(workspace.is_open("tools"));
+    workspace.reset_layout();
+    EXPECT_FALSE(workspace.is_open("tools"));
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) {
+        r.panel({ "tools.extra", "tools", Region::Footer, [](auto&, const auto&) {} });
+    });
+    EXPECT_THROW(registry.remove_plugin(ToolsWindow::id), std::invalid_argument);
+    EXPECT_EQ(registry.panels().size(), 2u);
+    ASSERT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    registry.add_plugin<ToolsExtension>([](PluginRegistration& r) { r.toolbar("view.tools"); });
+    EXPECT_THROW(registry.remove_plugin(ToolsWindow::id), std::invalid_argument);
+    ASSERT_EQ(registry.toolbar().size(), 1u);
+    ASSERT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    ASSERT_TRUE(registry.remove_plugin(ToolsWindow::id));
+    EXPECT_TRUE(registry.windows().empty());
+    EXPECT_TRUE(registry.panels().empty());
+    EXPECT_TRUE(registry.toolbar().empty());
+    EXPECT_TRUE(registry.menus().empty());
+    EXPECT_FALSE(registry.find("view.tools"));
+}
+
+TEST(EditorRegistry, InvalidWorkspaceContributionsDoNotPublishPartialWindowsOrOperators) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<ToolsWindow>();
+    auto attempt = [&](auto invalid) {
+        EXPECT_THROW(registry.add_plugin<ToolsExtension>([&](PluginRegistration& r) {
+            r.window({ "extra", "Extra" });
+            invalid(r);
+        }), std::invalid_argument);
+        EXPECT_FALSE(registry.find_window("extra"));
+        EXPECT_FALSE(registry.find("view.extra"));
+        EXPECT_EQ(registry.windows().size(), 1u);
+        EXPECT_EQ(registry.panels().size(), 1u);
+        EXPECT_TRUE(registry.toolbar().empty());
+    };
+    attempt([](auto& r) { r.window({ "tools", "Duplicate" }); });
+    attempt([](auto& r) { r.window({ "bad=id", "Invalid" }); });
+    attempt([](auto& r) { r.panel({ "tools.main", "extra", Region::Content, [](auto&, const auto&) {} }); });
+    attempt([](auto& r) { r.panel({ "missing", "unknown", Region::Header, [](auto&, const auto&) {} }); });
+    attempt([](auto& r) { r.toolbar("unknown"); });
+    attempt([](auto& r) { r.toolbar("view.tools"); r.toolbar("view.tools"); });
+}
+
 } // namespace

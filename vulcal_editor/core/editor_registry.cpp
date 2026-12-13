@@ -30,6 +30,17 @@ bool EditorRegistry::has_plugin(std::string_view id) const {
 
 void EditorRegistry::install(std::string id, std::shared_ptr<void> instance, PluginRegistration registration) {
     require_idle();
+    for (const auto& window: registration.windows_) {
+        const auto toggle = "view." + window.id_;
+        registration.add_operator({ .id_ = toggle, .label_ = window.title_,
+            .execute_ = [this, key = window.id_](const EditorContext&) {
+                workspace_.set_open(key, !workspace_.is_open(key));
+                return OperatorResult::Finished;
+            },
+            .checked_ = [this, key = window.id_](const EditorContext&) { return workspace_.is_open(key); },
+            .icon_ = window.icon_ });
+        registration.menu("View", toggle);
+    }
     auto entry = std::make_unique<PluginEntry>(PluginEntry{ std::move(id), std::move(instance), std::move(registration) });
     plugins_.push_back(std::move(entry));
     try {
@@ -52,6 +63,9 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
+    windows_.clear();
+    panels_.clear();
+    toolbar_.clear();
     drawers_.clear();
     operators_.clear();
     main_menus_.clear();
@@ -61,6 +75,10 @@ void EditorRegistry::clear() {
 }
 
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
+    decltype(windows_) windows;
+    decltype(panels_) panels;
+    decltype(toolbar_) toolbar;
+    std::unordered_set<std::string_view> panel_ids, toolbar_ids, canvas_contents;
     decltype(drawers_) drawers;
     decltype(operators_) operators;
     std::unordered_set<ImGuiKeyChord> chords;
@@ -70,6 +88,21 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     for (const auto& plugin: plugins_) {
         if (plugin.get() == exclude) continue;
         const auto& registration = plugin->registration_;
+        for (const auto& window: registration.windows_) {
+            if (window.id_.empty() || window.id_.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos ||
+                window.title_.empty() || std::ranges::find(windows, window.id_, &WindowDefinition::id_) != windows.end())
+                throw std::invalid_argument("Invalid or duplicate editor window: " + window.id_);
+            windows.push_back(&window);
+        }
+        for (const auto& panel: registration.panels_) {
+            const auto target = std::ranges::find(windows, panel.window_, &WindowDefinition::id_);
+            if (panel.id_.empty() || !panel.draw_ || !panel_ids.insert(panel.id_).second || target == windows.end())
+                throw std::invalid_argument("Invalid panel or missing editor window: " + panel.id_);
+            if ((*target)->canvas_ && (panel.region_ == Region::Footer ||
+                (panel.region_ == Region::Content && !canvas_contents.insert(panel.window_).second)))
+                throw std::invalid_argument("A canvas supports headers and a single content panel: " + panel.id_);
+            panels.push_back(&panel);
+        }
         for (const auto& [type, drawer]: registration.objects_) {
             auto& slot = drawers[type].object_;
             if (!drawer || slot) throw std::invalid_argument("Invalid or duplicate object drawer in " + plugin->id_);
@@ -82,6 +115,11 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         for (const auto& op: registration.operators_) {
             if (op.id_.empty() || op.label_.empty() || !op.execute_ || !operators.emplace(op.id_, &op).second)
                 throw std::invalid_argument("Invalid or duplicate editor operator: " + op.id_);
+        }
+        for (const auto& item: registration.toolbar_) {
+            if (!operators.contains(item.operator_id_) || !toolbar_ids.insert(item.operator_id_).second)
+                throw std::invalid_argument("Duplicate toolbar item or missing operator: " + item.operator_id_);
+            toolbar.push_back(item);
         }
         for (const auto& menu: registration.menus_) {
             if (menu.menu_.empty() || !operators.contains(menu.operator_id_))
@@ -101,6 +139,9 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
             bindings.push_back(binding);
         }
     }
+    windows_.swap(windows);
+    panels_.swap(panels);
+    toolbar_.swap(toolbar);
     drawers_.swap(drawers);
     operators_.swap(operators);
     main_menus_.swap(main_menus);
@@ -125,6 +166,11 @@ bool EditorRegistry::draw_property(std::type_index type, const PropertyField& fi
         }
     }
     return field.draw_default();
+}
+
+const WindowDefinition* EditorRegistry::find_window(std::string_view id) const {
+    const auto it = std::ranges::find(windows_, id, &WindowDefinition::id_);
+    return it != windows_.end() ? *it : nullptr;
 }
 
 const Operator* EditorRegistry::find(std::string_view id) const {
