@@ -4,8 +4,10 @@
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/ui/ui_layout.h"
 
+#include <IconsLucide.h>
 #include <cmath>
 #include <imgui.h>
+#include <type_traits>
 
 namespace editor {
 namespace {
@@ -14,7 +16,7 @@ using vulcal::reflect::Range;
 
 bool rotation(const PropertyField& field) {
     auto degrees = glm::degrees(field.value_.get<glm::vec3>());
-    if (!ImGui::DragFloat3("##value", &degrees.x, field.step())) return false;
+    if (!ImGui::DragFloat3("##value", &degrees.x, field.step(), 0, 0, "%.2f", ImGuiSliderFlags_ColorMarkers)) return false;
     for (int i = 0; i < 3; ++i) {
         if (!std::isfinite(degrees[i])) return false;
     }
@@ -38,7 +40,7 @@ void camera(UILayout& ui, vulcal::reflect::ValueRef object) {
     ui.prop(object, "projection");
     if (camera.projection_type_ == CameraComponent::ProjectionType::Perspective) {
         ui.prop(object, "perspective_fov_y");
-        ui.hint("Aspect: from render target");
+        ui.hint("Aspect follows the render target.");
         ui.prop(object, "perspective_near", Range{ 0.001, camera.perspective_far_ - 0.01f });
         ui.prop(object, "perspective_far", Range{ camera.perspective_near_ + 0.01f, 100000 });
     } else {
@@ -49,7 +51,7 @@ void camera(UILayout& ui, vulcal::reflect::ValueRef object) {
         ui.prop(object, "orthographic_near", Range{ 0.001, camera.orthographic_far_ - 0.01f });
         ui.prop(object, "orthographic_far", Range{ camera.orthographic_near_ + 0.01f, 100000 });
     }
-    ui.hint("Viewport uses the independent editor camera.");
+    ui.hint("The viewport uses its own editor camera.");
 }
 
 void light(UILayout& ui, vulcal::reflect::ValueRef object) {
@@ -95,9 +97,22 @@ void environment(UILayout& ui, vulcal::reflect::ValueRef object) {
     });
 }
 
-void import_button(const PropertyField& field, std::string_view id) {
-    ImGui::SameLine();
-    field.ui_.action(id, true);
+template<typename AssetID>
+PropertyDrawer asset_picker(const char* action, bool allow_clear = false) {
+    return [=](const PropertyField& field) {
+        const auto& id = field.value_.get<AssetID>();
+        const bool clearable = allow_clear && !id.is_nil();
+        bool clear = false;
+        field.ui_.value_with_tools(id.is_nil() ? "None" : id.to_string(), clearable ? 2 : 1, [&](UILayout& tools) {
+            tools.action(action, true);
+            if (clearable) clear = tools.button(ICON_LC_X "##clear", "Clear reference");
+        });
+        if constexpr (std::is_same_v<AssetID, vulcal::asset::MeshAssetID>) {
+            if (id.is_nil()) field.ui_.hint("Assign a mesh asset to render this entity.");
+        }
+        if (clear) field.value_.set(AssetID{});
+        return clear;
+    };
 }
 
 } // namespace
@@ -126,35 +141,14 @@ void ComponentDrawers::register_editor(PluginRegistration& registration) {
         return true;
     });
     registration.object_drawer<EnvironmentComponent>(environment);
-    registration.property_drawer<EnvironmentComponent>("skybox_texture", [](const PropertyField& field) {
-        field.draw_default();
-        import_button(field, "asset.import_skybox");
-        if (field.value_.get<vulcal::asset::TextureAssetID>().is_nil()) return false;
-        ImGui::SameLine();
-        if (!ImGui::Button("Clear##ClearSkyboxTexture")) return false;
-        field.value_.set(vulcal::asset::TextureAssetID{});
-        return true;
-    });
-    registration.property_drawer<MeshRendererComponent>("mesh_asset_id", [](const PropertyField& field) {
-        field.draw_default();
-        import_button(field, "asset.import_mesh");
-        if (field.value_.get<vulcal::asset::MeshAssetID>().is_nil()) ImGui::TextDisabled("Assign a mesh asset to render this entity.");
-        return false;
-    });
-    registration.property_drawer<MeshRendererComponent>("material_asset_id", [](const PropertyField& field) {
-        field.draw_default();
-        import_button(field, "asset.import_material");
-        return false;
-    });
-    registration.property_drawer<SpriteRendererComponent>("texture_asset_id", [](const PropertyField& field) {
-        field.draw_default();
-        import_button(field, "asset.import_texture");
-        return false;
-    });
+    using namespace vulcal::asset;
+    registration.property_drawer<EnvironmentComponent>("skybox_texture", asset_picker<TextureAssetID>("asset.import_skybox", true));
+    registration.property_drawer<MeshRendererComponent>("mesh_asset_id", asset_picker<MeshAssetID>("asset.import_mesh"));
+    registration.property_drawer<MeshRendererComponent>("material_asset_id", asset_picker<MaterialAssetID>("asset.import_material"));
+    registration.property_drawer<SpriteRendererComponent>("texture_asset_id", asset_picker<TextureAssetID>("asset.import_texture"));
     registration.property_drawer<ScriptComponent>("path", [](const PropertyField& field) {
         const auto& path = field.value_.get<std::string>();
-        field.ui_.label(path.empty() ? "None" : path);
-        import_button(field, "script.assign");
+        field.ui_.value_with_tools(path.empty() ? "None" : path, 1, [](UILayout& tools) { tools.action("script.assign", true); });
         return false;
     });
 }

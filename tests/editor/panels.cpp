@@ -172,7 +172,7 @@ TEST_F(EditorPanels, DuplicateNamesRemainIndependentlySelectable) {
     click(position);
     const auto selected = context_.selected_entity();
     ASSERT_TRUE(selected);
-    position.y += ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().FramePadding.y * 2.0f;
+    position.y += ImGui::GetFrameHeightWithSpacing();
     click(position);
     EXPECT_TRUE(context_.selected_entity());
     EXPECT_NE(context_.selected_entity(), selected);
@@ -234,6 +234,20 @@ TEST_F(EditorPanels, InspectorAddsAndRemovesOptionalComponentThroughMenus) {
     choose_popup_action();
     EXPECT_FALSE(entity.has_component<vulcal::scene::MeshRendererComponent>());
     EXPECT_TRUE(entity.has_component<vulcal::scene::TransformComponent>());
+}
+
+TEST_F(EditorPanels, ComponentOptionsButtonOpensTheRemovalMenu) {
+    using namespace vulcal::scene;
+    auto entity = context_.document().create_entity();
+    entity.add_component<CameraComponent>();
+    frame();
+    frame();
+    const auto* window = ImGui::FindWindowByName("Inspector");
+    auto button = inspector_row(5);
+    button.x = window->WorkRect.Max.x - 0.5f * ImGui::GetFrameHeight();
+    click(button);
+    choose_popup_action();
+    EXPECT_FALSE(entity.has_component<CameraComponent>());
 }
 
 TEST_F(EditorPanels, InspectorAddsScriptComponentThroughMenu) {

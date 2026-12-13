@@ -2,11 +2,25 @@
 
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 
+#include <IconsLucide.h>
 #include <imgui.h>
 
 namespace editor {
+namespace {
+
+const char* entity_icon(vulcal::scene::Entity entity) {
+    using namespace vulcal::scene;
+    if (entity.has_component<CameraComponent>()) return ui::component_icon(typeid(CameraComponent));
+    if (entity.has_component<LightComponent>()) return ui::component_icon(typeid(LightComponent));
+    if (entity.has_component<EnvironmentComponent>()) return ui::component_icon(typeid(EnvironmentComponent));
+    if (entity.has_component<SpriteRendererComponent>()) return ui::component_icon(typeid(SpriteRendererComponent));
+    return ICON_LC_BOX;
+}
+
+} // namespace
 
 void HierarchyPanel::draw(EditorSession& session, const EditorRegistry& registry, bool& open) const {
     if (!open) return;
@@ -19,10 +33,13 @@ void HierarchyPanel::draw(EditorSession& session, const EditorRegistry& registry
             const auto id = entity.get_component<vulcal::scene::IDComponent>().id_.to_string();
             ImGui::PushID(id.c_str());
             // A fixed hidden ID keeps duplicate names and names containing ## independent.
-            if (ImGui::Selectable("##entity", entity == selected)) session.select(entity);
-            const auto position = ImGui::GetItemRectMin();
-            ImGui::GetWindowDrawList()->AddText(ImVec2{ position.x, position.y + ImGui::GetStyle().FramePadding.y },
-                    ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
+            auto position = ImGui::GetCursorScreenPos();
+            if (ImGui::Selectable("##entity", entity == selected, 0, { 0, ImGui::GetFrameHeight() })) session.select(entity);
+            position.y += ImGui::GetStyle().FramePadding.y;
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddText(position, ImGui::GetColorU32(entity == selected ? ImGuiCol_Text : ImGuiCol_CheckMark), entity_icon(entity));
+            position.x += ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.x;
+            draw->AddText(position, ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
             over_entity |= ImGui::IsItemHovered();
             if (ImGui::BeginPopupContextItem("EntityMenu")) {
                 target = entity;

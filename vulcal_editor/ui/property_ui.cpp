@@ -55,8 +55,9 @@ bool drag(const PropertyField& field, ImGuiDataType type, T* data, int count = 1
         min = bound<T>(low);
         max = bound<T>(high);
     }
+    const auto flags = ImGuiSliderFlags_AlwaysClamp | (count > 1 ? ImGuiSliderFlags_ColorMarkers : 0);
     if (!ImGui::DragScalarN("##value", type, data, count, step, field.range_ ? &min : nullptr,
-                            field.range_ ? &max : nullptr, format, ImGuiSliderFlags_AlwaysClamp)) return false;
+                            field.range_ ? &max : nullptr, format, flags)) return false;
     for (int i = 0; i < count; ++i) {
         if (!std::isfinite(data[i])) return false;
         if (field.range_) data[i] = std::clamp(data[i], min, max);

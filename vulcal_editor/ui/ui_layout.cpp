@@ -18,7 +18,8 @@ UILayout::UILayout(const reflect::Registry& types, UIActions& actions)
     : types_(&types), registry_(&actions.registry()), actions_(&actions) {}
 
 void UILayout::next() {
-    if (in_row_) ImGui::TableNextColumn();
+    if (in_tools_) ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+    else if (in_row_) ImGui::TableNextColumn();
 }
 
 void UILayout::label(std::string_view text) {
@@ -27,18 +28,36 @@ void UILayout::label(std::string_view text) {
     else ImGui::TextUnformatted(text.data(), text.data() + text.size());
 }
 
-void UILayout::clipped_text(std::string_view text, float width) {
-    next();
+void UILayout::clipped_text(std::string_view text, float width, bool framed) {
     ImGui::Dummy({ std::max(1.0f, width), ImGui::GetFrameHeight() });
-    if (!ImGui::IsItemVisible() || text.empty()) return;
+    if (!ImGui::IsItemVisible()) return;
     auto start = ImGui::GetItemRectMin();
+    auto end = ImGui::GetItemRectMax();
+    if (framed) {
+        const auto& style = ImGui::GetStyle();
+        ImGui::GetWindowDrawList()->AddRectFilled(start, end, ImGui::GetColorU32(ImGuiCol_FrameBg), style.FrameRounding);
+        start.x += style.FramePadding.x;
+        end.x -= style.FramePadding.x;
+    }
+    if (text.empty() || end.x <= start.x) return;
     start.y += ImGui::GetStyle().FramePadding.y;
-    const auto end = ImGui::GetItemRectMax();
     const auto size = ImGui::CalcTextSize(text.data(), text.data() + text.size());
     ImGui::RenderTextEllipsis(ImGui::GetWindowDrawList(), start, end, end.x, text.data(), text.data() + text.size(), &size);
-    if (size.x > width && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+    if (size.x > end.x - start.x && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%.*s", static_cast<int>(text.size()), text.data());
 }
+
+void UILayout::value_with_tools(std::string_view text, int buttons, const Draw& tools, float width) {
+    next();
+    if (width <= 0) width = ImGui::GetContentRegionAvail().x;
+    const auto stride = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+    clipped_text(text, width - buttons * stride, true);
+    const auto previous = std::exchange(in_tools_, true);
+    ui::ScopeExit end{ [&] { in_tools_ = previous; } };
+    tools(*this);
+}
+
+void UILayout::same_line() { ImGui::SameLine(); }
 
 void UILayout::hint(std::string_view text) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -73,6 +92,7 @@ void UILayout::column(const Draw& draw) {
 }
 
 void UILayout::group(std::string_view id, const Draw& draw) {
+    if (id.empty()) throw std::invalid_argument("A UI group needs a stable ID");
     ImGui::PushID(id.data(), id.data() + id.size());
     ui::ScopeExit pop{ [] { ImGui::PopID(); } };
     column(draw);
@@ -87,8 +107,17 @@ void UILayout::enabled(bool enable, const Draw& draw) {
 
 bool UILayout::button(const char* label, const char* tooltip) {
     next();
-    const bool clicked = ImGui::Button(label);
+    const auto size = in_tools_ ? ImGui::GetFrameHeight() : 0.0f;
+    const bool clicked = ImGui::Button(label, { size, size });
     if (tooltip) ImGui::SetItemTooltip("%s", tooltip);
+    return clicked;
+}
+
+bool UILayout::primary_button(const char* label) {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetStyleColorVec4(ImGuiCol_SliderGrabActive));
+    const bool clicked = button(label);
+    ImGui::PopStyleColor(2);
     return clicked;
 }
 

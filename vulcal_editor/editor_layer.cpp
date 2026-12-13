@@ -12,6 +12,7 @@
 #include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "engine/application.h"
 #include "render/debug_draw.h"
@@ -73,6 +74,7 @@ void EditorLayer::on_attach() {
             ImFontConfig icon_cfg;
             icon_cfg.MergeMode            = true;
             icon_cfg.PixelSnapH           = true;
+            icon_cfg.GlyphOffset.y        = 3.0f;
             icon_cfg.FontDataOwnedByAtlas = false;
             icon_cfg.OversampleH          = 2;
             icon_cfg.OversampleV          = 2;
@@ -82,6 +84,7 @@ void EditorLayer::on_attach() {
                 static_cast<int>(kLucideFontDataSize),
                 16.0f, &icon_cfg, icon_ranges);
         });
+    ui::apply_editor_style();
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";

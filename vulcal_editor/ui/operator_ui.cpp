@@ -35,7 +35,8 @@ bool UIActions::button(std::string_view id, bool icon_only) {
     label += "###" + op->id_;
     ImGui::BeginDisabled(!enabled);
     if (checked) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool clicked = ImGui::Button(label.c_str());
+    const float size = icon_only && !op->icon_.empty() ? ImGui::GetFrameHeight() : 0.0f;
+    const bool clicked = ImGui::Button(label.c_str(), { size, size });
     if (clicked) pending_ = op->id_;
     if (checked) ImGui::PopStyleColor();
     ImGui::EndDisabled();

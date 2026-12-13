@@ -27,7 +27,9 @@ public:
     UILayout& operator=(const UILayout&) = delete;
 
     void label(std::string_view text);
-    void clipped_text(std::string_view text, float width);
+    // Reserve space on the right for square icon buttons, independent of text length.
+    void value_with_tools(std::string_view text, int buttons, const Draw& tools, float width = 0);
+    void same_line();
     void hint(std::string_view text);
     void separator();
     void row(const Draw& draw, int columns = 2);
@@ -35,6 +37,7 @@ public:
     void group(std::string_view id, const Draw& draw);
     void enabled(bool enable, const Draw& draw);
     bool button(const char* label, const char* tooltip = nullptr);
+    bool primary_button(const char* label);
     bool action(std::string_view id, bool icon_only = false);
     void custom(const std::function<bool()>& draw);
 
@@ -48,6 +51,7 @@ private:
     const vulcal::reflect::TypeInfo& type_of(vulcal::reflect::ValueRef object) const;
     void field(vulcal::reflect::ValueRef object, const vulcal::reflect::PropertyInfo& property,
                std::optional<vulcal::reflect::Range> range);
+    void clipped_text(std::string_view text, float width, bool framed = false);
     void next();
     void record(bool changed);
 
@@ -56,6 +60,7 @@ private:
     UIActions* actions_ = nullptr;
     EditState edit_;
     bool in_row_ = false;
+    bool in_tools_ = false;
     bool enabled_ = true;
     int row_index_ = 0;
 };
