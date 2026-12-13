@@ -58,6 +58,47 @@ editor_layer.registry().add_plugin<SelectionTools>();
 - 在回调之外调用 `remove_plugin(id)`。仍被其他插件引用时，先移除依赖方。编辑器关闭时按注册逆序清理。注册表变更后应重新查询 `find()` 结果和菜单、按键视图。
 - `EditorContext` 只在本次调用期间借用。需要跨帧跟踪实体的工具应在当前场景中重新解析 UUID。场景切换、进入和退出 Play 都可能改变实体所在的场景。
 
+## 用 UILayout 绘制属性和表单
+
+[UILayout](ui/ui_layout.h) 在当前 ImGui 窗口中即时绘制。每帧为每个编辑目标新建一个布局。普通对象只需要反射注册表，不必成为 ECS 组件，也不必创建 `EditorSession`。下面的 `register_preferences` 在初始化时调用一次，`draw_preferences` 在窗口绘制时调用。
+
+```cpp
+#include "vulcal_editor/ui/ui_layout.h"
+
+struct Preferences {
+    bool show_grid_ = true;
+    float spacing_ = 1.0f;
+};
+
+void register_preferences(vulcal::reflect::Registry& types) {
+    using namespace vulcal::reflect;
+    types.type<Preferences>("tools.preferences")
+        .property("show_grid", &Preferences::show_grid_)
+        .property("spacing", &Preferences::spacing_, Range{ 0.1, 10 }, Step{ 0.1 });
+}
+
+bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs) {
+    editor::UILayout ui(types);
+    ui.properties(prefs);
+    return ui.changed();
+}
+```
+
+按需求选择最小的自定义范围：
+
+1. 默认用 `ui.properties(object)` 按注册顺序绘制。优先用 `DisplayName`、`Range`、`Step`、`Color`、`Hidden` 和 `ReadOnly` 配置字段。
+2. 要改变顺序或做条件布局，用 `ui.prop(prefs, "show_grid")` 和 `ui.enabled(prefs.show_grid_, [&](auto& body) { body.prop(prefs, "spacing"); })`。`row` 默认分两列，`column` 把多个控件放进一列，`group` 还提供稳定 ID。绘制多个同类型对象时，用不同的组 ID 隔离控件状态。
+3. 需要在多个窗口复用时，用 `PluginRegistration::object_drawer<T>` 注册对象布局，或用 `property_drawer<T>` 替换单个字段。传入 `UILayout ui(types, &registry)` 启用这些插件。每种对象和每个“类型 + 字段名”只能注册一个对应的 Drawer。卸载插件后自动恢复默认绘制。见[计时器示例](../vulcal_engine/reflection/README.md#局部自定义绘制)和[内置组件](plugins/component_drawers.cpp)。
+4. 只有通用控件不足时才用 `ui.custom(...)` 绘制原生 ImGui，回调返回是否实际写入。插件负责配平自己打开的 ImGui 栈。`UILayout`、`PropertyField` 和借用的 `ValueRef` 都不应跨帧保存。
+
+不涉及反射的表单直接用 `editor::UILayout ui;`。[New Project](dialogs/new_project_dialog.cpp) 和 [Build Settings](dialogs/build_settings_dialog.cpp) 自行持有草稿，复用 `input_text`、`value_with_tools`、`primary_button` 等控件。长路径会省略显示，悬停可查看全文，右侧图标按钮保留固定空间。属性默认左侧标签、右侧控件，窄面板自动改为上下排列。[主题](ui/editor_style.cpp) 统一颜色、间距和圆角。链接 `vulcal_editor_lib` 后可直接包含 `<IconsLucide.h>`，例如 `ui.button(ICON_LC_ROTATE_CCW "  Reset")`。
+
+### 编辑与操作的先后顺序
+
+- `ui.changed()` 汇总属性、文本框和 `custom` 的写入。`ui.edit_state()` 还记录当帧的开始、结束和 Esc 取消信号。文本框按 Esc 恢复原文时，恢复本身也可能算一次写入。普通按钮点击不会自动标记文档为已修改。这些信号不等同于撤销历史。
+- 需要操作按钮时，按本次绘制的目标构造 [UIActions](ui/operator_ui.h)，例如 `editor::UIActions actions(registry, editor::EditorContext(session, entity));`，再用 `editor::UILayout ui(types, actions);` 或 `editor::UILayout ui(actions);`。`ui.action("script.assign", true)` 绘制仅图标按钮，点击只记录操作 ID，不在 Drawer 里执行。
+- [Inspector](panels/inspector_panel.cpp) 先完成组件草稿提交，结束遍历并关闭窗口作用域，再调用 `actions.execute_pending()`。资源导入和脚本选择会在执行前重新检查编辑模式、项目、目标实体和组件，防止选择变化时修改其他实体。不要从 Drawer 直接增删组件或切换场景。
+
 ## 状态与生命周期
 
 | 入口 | 职责 |
@@ -72,7 +113,7 @@ editor_layer.registry().add_plugin<SelectionTools>();
 
 原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
 
-当前版本支持静态 C++ 操作、主菜单、弹出菜单和全局快捷键。面板、停靠布局和渲染调度仍由 `EditorLayer` 组织。Inspector 继续使用已有的属性绘制机制。统一 UILayout、窗口注册、Undo/Redo、Lua 编辑器插件和动态库加载尚未实现。
+静态 C++ 插件可以注册操作、菜单、快捷键、对象布局和属性控件。面板、停靠布局和渲染调度仍由 `EditorLayer` 组织。窗口注册、Undo/Redo、Lua 编辑器插件和动态库加载尚未实现。
 
 ## 验证
 
@@ -93,3 +134,5 @@ ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 ```
 
 建议优先检查[注册回滚与隔离](../tests/editor/registry.cpp)、[右键目标与选择](../tests/editor/panels.cpp)、[脚本启动失败](../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
+
+检查界面时，启动后直接选中 Sun，确认 Light 的色块与 RGB 值一致。缩窄 Inspector，检查标签换行、XYZ 轴标记和组件标题的 `…` 菜单。编辑实体名后按 Esc，应恢复原名。再从 File 新建项目，在 Build Settings 中检查长路径、重置和取消，确认取消不会写回项目配置。

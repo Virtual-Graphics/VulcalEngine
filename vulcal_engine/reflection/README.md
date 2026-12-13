@@ -57,7 +57,7 @@ int main() {
 
 ## 运行时属性访问
 
-`reflect::ValueRef` 借用一个左值，保留其 C++ 类型和写权限。`property.bind(object)` 通过类型检查后解析成员指针，返回对应字段的 `ValueRef`。它不复制对象，也不延长对象的生命周期。对象被销毁、移动，或者 ECS 存储失效后，不要继续使用此前的引用。只读对象或只读属性绑定出的字段始终只读。
+`reflect::ValueRef` 借用一个左值，保留其 C++ 类型和写权限。`property.bind(object)` 通过类型检查后解析成员指针，返回对应字段的 `ValueRef`。它不复制对象，也不延长对象的生命周期。对象被销毁、移动，或者 ECS 存储失效后，不要继续使用此前的引用。只读对象或只读属性绑定出的字段始终只读。`object.as_read_only()` 返回同一个对象的只读视图，不影响原视图的写权限。
 
 - 已知字段类型时，可以用 `field.get<float>()` / `field.set(80.0f)`，也可以直接使用 `property.get<float>(player)` / `property.set(player, 80.0f)`。
 - 只知道枚举描述时，可以通过 `type.values()` 遍历选项，调用 `entry.name()` 取得名称、`entry.matches(field)` 判断当前值、`entry.apply(field)` 写入选项。所有操作都检查原始枚举类型，不把枚举统一转换为 `int`。
@@ -125,46 +125,51 @@ void save_and_load(const std::filesystem::path& path) {
 
 ## 接入 Inspector
 
-在编辑器初始化时、打开项目之前调用一次 `register_timer(layer.session().schema())`，其中 `layer` 是 `editor::EditorLayer`。现在可以从 **Add Component → Timer** 添加组件，用下拉框选择状态、拖动或输入秒数，右键组件标题移除。这个例子不需要写任何 ImGui 代码。保存、另存、重新打开项目、复制实体和进入 Play 使用同一份注册表。
+在编辑器初始化时、打开项目之前调用一次 `register_timer(layer.session().schema())`，其中 `layer` 是 `editor::EditorLayer`。现在可以从 **Add Component → Timer** 添加组件，用下拉框选择状态、拖动或输入秒数，通过标题右侧的 `…` 菜单或右键组件标题移除。这个例子不需要写任何 ImGui 代码。保存、另存、重新打开项目、复制实体和进入 Play 使用同一份注册表。
 
 默认按注册顺序绘制属性。布尔值使用复选框，字符串使用文本输入框，浮点数、32/64 位整数和 `glm::vec2/3/4` 使用拖动控件，已注册的枚举使用下拉框。网格、材质和纹理 ID 默认只显示标签。没有默认控件的字段会显示提示，可为其单独指定绘制函数。
 
 - `DisplayName` 指定显示文本，不改变场景键。`Range` 和 `Step` 控制数字控件的范围与拖动速度；`Color` 将三、四维向量切换为颜色控件。
-- `Hidden{}` 只影响 Inspector：标在属性上会跳过该字段，标在组件类型上会隐藏整个面板区块和添加菜单项。`Transient{}` 只影响 YAML，不影响显示或 C++ 拷贝。
+- `Hidden{}` 标在属性上时，`UILayout` 会跳过该字段，即使显式调用 `ui.prop()` 也不会绘制。标在组件类型上时，Inspector 会隐藏整个面板区块和添加菜单项。`Transient{}` 只影响 YAML，不影响显示或 C++ 拷贝。
 - `ReadOnly{}` 或 `const` 字段可见但不可编辑。由于无法从 YAML 写回，需要同时标记 `Transient{}`。Play 模式显示运行时实例，整个 Inspector 只读。
 
 ### 局部自定义绘制
 
-只想为秒数增加一个重置按钮时，注册字段回调即可。需要改变属性顺序或条件显示时，再注册组件回调。两种回调可以单独使用，也可以组合：
+要为秒数增加重置按钮，只需注册字段 Drawer。需要根据状态显示秒数时，再注册对象 Drawer。两者可以单独使用，也可以像下面这样组合。注册 `Timer` 后，在编辑器初始化时调用一次 `customize_timer(layer)`。
 
 ```cpp
 #include "vulcal_editor/editor_layer.h"
-#include <imgui.h>
+#include "vulcal_editor/ui/ui_layout.h"
+#include <IconsLucide.h>
+
+struct TimerDrawers {
+    static constexpr auto id = "game.timer_drawers";
+
+    void register_editor(editor::PluginRegistration& r) {
+        r.property_drawer<Timer>("seconds", [](const editor::PropertyField& field) {
+            const bool changed = field.draw_default();
+            if (field.ui_.button(ICON_LC_ROTATE_CCW "  Reset") &&
+                !field.value_.read_only() && field.value_.get<float>() != 0.0f) {
+                field.value_.set(0.0f);
+                return true;
+            }
+            return changed;
+        });
+        r.object_drawer<Timer>([](editor::UILayout& ui, vulcal::reflect::ValueRef object) {
+            ui.prop(object, "state");
+            if (object.get<Timer>().state_ == State::Running) ui.prop(object, "seconds");
+        });
+    }
+};
 
 void customize_timer(editor::EditorLayer& layer) {
-    auto& ui = layer.property_editor();
-    ui.field<Timer>("seconds", [](const editor::InspectorField& field) {
-        const bool changed = field.draw_default();
-        if (ImGui::Button("Reset") && !field.value_.read_only() && field.value_.get<float>() != 0.0f) {
-            field.value_.set(0.0f);
-            return true;
-        }
-        return changed;
-    });
-
-    ui.component<Timer>([](const editor::InspectorGroup& group) {
-        bool changed = group.draw("state");
-        if (group.object_.get<Timer>().state_ == State::Running) {
-            changed |= group.draw("seconds"); // 仍经过上面的字段回调
-        }
-        return changed;
-    });
+    layer.registry().add_plugin<TimerDrawers>();
 }
 ```
 
-`field.draw_default()` 只画默认控件，不会再次调用字段回调。`group.draw_all()` 按注册顺序绘制所有可见属性；`group.draw("seconds", vulcal::reflect::Range{ 0, 60 })` 可为本次绘制覆盖范围。绘制多个字段时使用 `|=` 累积结果，避免 `||` 短路跳过后续控件。不要跨帧保存 `InspectorField`、`InspectorGroup` 或 `ValueRef`。
+`ui.default_properties(object)` 跳过对象 Drawer，仍为每个可见属性查找字段 Drawer。`ui.prop(object, "seconds", vulcal::reflect::Range{ 0, 60 })` 可为本次绘制覆盖范围。`field.draw_default()` 只画默认控件，不会再次调用字段 Drawer。布局负责标签、控件 ID 和变更汇总。禁用作用域传给 Drawer 的借用值也只读。不要跨帧保存 `PropertyField`、`UILayout` 或 `ValueRef`。
 
-回调只在实际修改后返回 `true`，编辑器据此更新 `scene_revision`。可拷贝构造且可移动赋值的组件在副本上编辑，返回 `false` 时丢弃副本；其余组件就地编辑，返回 `false` 不会撤销写入。复制实体和进入 Play 使用组件的 C++ 拷贝构造函数。若要复制的实例不可拷贝，操作会报出组件键并失败，不会静默丢弃组件。
+字段 Drawer 只在实际修改后返回 `true`。对象 Drawer 不需要返回值，Inspector 根据 `ui.changed()` 提交组件并更新 `scene_revision`。可拷贝构造且可移动赋值的组件在副本上编辑，未报告修改时丢弃副本。其余组件就地编辑，不报告修改不会撤销写入。复制实体和进入 Play 使用组件的 C++ 拷贝构造函数。若要复制的实例不可拷贝，操作会报出组件键并失败，不会静默丢弃组件。
 
 ## 接入 Lua
 
