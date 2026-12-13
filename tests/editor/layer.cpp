@@ -1,5 +1,6 @@
 #include "vulcal_editor/editor_layer.h"
 #include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/core/editor_context.h"
 #include "engine/application.h"
 #include "scene/components.h"
 
@@ -414,6 +415,85 @@ TEST_F(EditorLayerTest, SceneMenuStartsAndStopsPlay) {
     click({ menu->DC.CursorStartPos.x + 30.0f,
             menu->DC.CursorStartPos.y + ImGui::GetFontSize() * 0.5f + ImGui::GetTextLineHeightWithSpacing() });
     EXPECT_FALSE(layer_->session().playing());
+}
+
+struct ExtraTools {
+    static constexpr auto id = "test.tools";
+    int& runs_;
+
+    void register_editor(editor::PluginRegistration& r) {
+        r.add_operator({ "test.counter", "Count", {}, [this](const editor::EditorContext&) {
+            ++runs_;
+            return editor::OperatorResult::Finished;
+        } });
+        r.menu("File", "test.counter");
+        r.bind(ImGuiMod_Ctrl | ImGuiKey_K, "test.counter");
+    }
+};
+
+TEST_F(EditorLayerTest, PluginExtendsFileMenuAndKeymapAndCleansUpBothOnRemoval) {
+    int runs = 0;
+    auto& registry = layer_->registry();
+    const auto count = registry.menus().size();
+    registry.add_plugin<ExtraTools>(runs);
+    frame();
+    click({ 15.0f, ImGui::GetFontSize() * 0.5f });
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+    ASSERT_NE(menu, nullptr);
+    ImGui::ActivateItemByID(menu->GetID("###test.counter"));
+    frame();
+    EXPECT_EQ(runs, 1);
+    frame();
+    press_ctrl_shortcut(ImGuiKey_K);
+    EXPECT_EQ(runs, 2);
+    EXPECT_TRUE(registry.remove_plugin(ExtraTools::id));
+    EXPECT_EQ(registry.menus().size(), count);
+    EXPECT_EQ(registry.find("test.counter"), nullptr);
+    press_ctrl_shortcut(ImGuiKey_K);
+    EXPECT_EQ(runs, 2);
+}
+
+TEST_F(EditorLayerTest, SceneShortcutsUseDocumentAndRecheckPlayAndProjectState) {
+    using namespace editor;
+    ScriptProject project;
+    auto& session = layer_->session();
+    const EditorContext ctx(session);
+    auto& registry = layer_->registry();
+    EXPECT_EQ(registry.execute("scene.save", ctx), OperatorResult::Disabled);
+    layer_->actions().create_project(project.directory, "Operators");
+    session.document().save_scene_as(session.assets_directory() / "level.vscene");
+    frame();
+    session.document().create_entity();
+    ASSERT_TRUE(session.document().scene_dirty());
+    press_ctrl_shortcut(ImGuiKey_S);
+    EXPECT_FALSE(session.document().scene_dirty());
+    EXPECT_EQ(registry.execute("scene.play", ctx), OperatorResult::Finished);
+    EXPECT_EQ(registry.execute("scene.new", ctx), OperatorResult::Disabled);
+    EXPECT_EQ(registry.execute("project.open", ctx), OperatorResult::Disabled);
+    EXPECT_EQ(registry.execute("scene.save", ctx), OperatorResult::Disabled);
+    EXPECT_EQ(registry.execute("scene.stop", ctx), OperatorResult::Finished);
+    EXPECT_TRUE(registry.poll("scene.save", ctx));
+}
+
+TEST_F(EditorLayerTest, ViewMenuStateAndGizmoKeysFollowRegisteredOperators) {
+    using namespace editor;
+    ScriptProject project;
+    layer_->actions().create_project(project.directory, "Workspace");
+    const EditorContext ctx(layer_->session());
+    auto& registry = layer_->registry();
+    EXPECT_TRUE(registry.checked("view.inspector", ctx));
+    registry.execute("view.inspector", ctx);
+    EXPECT_FALSE(registry.checked("view.inspector", ctx));
+    registry.execute("view.reset_layout", ctx);
+    EXPECT_TRUE(registry.checked("view.inspector", ctx));
+    frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_E, true);
+    frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_E, false);
+    frame();
+    EXPECT_TRUE(registry.checked("viewport.rotate", ctx));
+    EXPECT_FALSE(registry.checked("viewport.translate", ctx));
 }
 
 } // namespace
