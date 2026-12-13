@@ -890,6 +890,22 @@ TEST_F(EditorPanels, ActionInPropertyDrawerExecutesAfterDraftCommitAndOnlyOnce) 
     EXPECT_EQ(runs, 1);
 }
 
+TEST_F(EditorPanels, NamedEntityPresetAndDefaultCreationUseOneUndoStepEach) {
+    using namespace editor;
+    using namespace vulcal::scene;
+    auto& doc = context_.document();
+    ASSERT_EQ(registry_.execute("entity.create", registry_.context(), CreateEntityParams{ "Point Light" }), OperatorResult::Finished);
+    const auto target = context_.selected_entity();
+    EXPECT_EQ(target.get_component<TagComponent>().name_, "Point Light");
+    EXPECT_EQ(doc.undo_label(), "Create Entity");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_TRUE(context_.scene().registry().view<IDComponent>().empty());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(context_.selected_entity().get_component<TagComponent>().name_, "Point Light");
+    ASSERT_EQ(registry_.invoke("entity.create", registry_.context()), OperatorResult::Finished);
+    EXPECT_EQ(context_.selected_entity().get_component<TagComponent>().name_, "Entity");
+}
+
 TEST_F(EditorPanels, ReflectedDraftAndPresetButtonShareExecutionWithoutSharingParameters) {
     using namespace editor;
     struct Options { bool grid = false; };

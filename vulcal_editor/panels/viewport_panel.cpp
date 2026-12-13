@@ -7,6 +7,7 @@
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/ui/editor_style.h"
+#include "vulcal_editor/ui/operator_ui.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <SDL3/SDL.h>
@@ -17,13 +18,14 @@
 #include <glm/gtx/matrix_decompose.hpp>
 #include <IconsLucide.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <ImGuizmo.h>
 #include <stdexcept>
 
 namespace editor {
 namespace {
 
-bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, GizmoMode& mode) {
+bool draw_floating_gizmo_toolbar(const ImVec2& image_min, const EditorContext& ctx, UIActions& actions) {
     constexpr float kPadX = 6.0f;
     constexpr float kPadY = 5.0f;
     constexpr float kBtn  = 28.0f;
@@ -62,34 +64,30 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
         return clicked;
     };
 
-    if (draw_button(ICON_LC_MOUSE_POINTER "###gizmo_select", "Select (Q)", op == GizmoOperation::None)) {
-        op = GizmoOperation::None;
-    }
+    const auto tool = [&](const char* id) {
+        const auto& registry = actions.registry();
+        const auto& op = *registry.find(id);
+        const auto label = op.icon_ + "###" + op.id_;
+        const auto tooltip = op.label_ + " (" + ImGui::GetKeyChordName(registry.shortcut(id)) + ")";
+        if (draw_button(label.c_str(), tooltip.c_str(), registry.checked(id, ctx))) actions.defer(id, ctx.target_entity());
+    };
+    tool("viewport.select");
     cursor_x += kGap;
-    if (draw_button(ICON_LC_MOVE "###gizmo_move", "Move (W)", op == GizmoOperation::Translate)) {
-        op = GizmoOperation::Translate;
-    }
+    tool("viewport.translate");
     cursor_x += kGap;
-    if (draw_button(ICON_LC_ROTATE_CW "###gizmo_rotate", "Rotate (E)", op == GizmoOperation::Rotate)) {
-        op = GizmoOperation::Rotate;
-    }
+    tool("viewport.rotate");
     cursor_x += kGap;
-    if (draw_button(ICON_LC_SCALING "###gizmo_scale", "Scale (R)", op == GizmoOperation::Scale)) {
-        op = GizmoOperation::Scale;
-    }
+    tool("viewport.scale");
 
     const float sep_x = cursor_x + kSep * 0.5f;
     draw_list->AddLine({ sep_x, pill_min.y + 8.0f }, { sep_x, pill_max.y - 8.0f },
                        IM_COL32(255, 255, 255, 36), 1.0f);
     cursor_x += kSep;
 
-    const char* mode_icon = mode == GizmoMode::Local ? ICON_LC_BOX "###gizmo_space" : ICON_LC_GLOBE "###gizmo_space";
-    const char* mode_tip = mode == GizmoMode::Local
-        ? "Space: Local (click for World)"
-        : "Space: World (click for Local)";
-    if (draw_button(mode_icon, mode_tip, false)) {
-        mode = mode == GizmoMode::Local ? GizmoMode::World : GizmoMode::Local;
-    }
+    const bool local = actions.registry().checked("viewport.toggle_space", ctx);
+    const auto* mode_icon = local ? ICON_LC_BOX "###gizmo_space" : ICON_LC_GLOBE "###gizmo_space";
+    const auto* mode_tip = local ? "Space: Local (click for World)" : "Space: World (click for Local)";
+    if (draw_button(mode_icon, mode_tip, false)) actions.defer("viewport.toggle_space", ctx.target_entity());
 
     ImGui::PopStyleVar();
     ImGui::PopFont();
@@ -103,7 +101,9 @@ void ViewportPanel::begin_frame() {
     pending_pick_.reset();
 }
 
-void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, EditorSession& session) {
+void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, const EditorContext& ctx,
+                                  UIActions& actions) {
+    auto& session = ctx.session();
     const auto& limits = device.limits();
     const auto size = ImGui::GetContentRegionAvail();
     if (size.x >= 1.0f && size.y >= 1.0f) {
@@ -194,7 +194,7 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
 
         bool toolbar_hovered = false;
         if (!session.playing() && !controlling_camera()) {
-            toolbar_hovered = draw_floating_gizmo_toolbar(image_min, gizmo_op_, gizmo_mode_);
+            toolbar_hovered = draw_floating_gizmo_toolbar(image_min, ctx, actions);
         }
 
         if (clicked_left && !controlling_camera() && !gizmo_blocking_pick && !toolbar_hovered) {

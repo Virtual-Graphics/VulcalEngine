@@ -22,8 +22,8 @@ void select_pick(EditorSession& session, std::uint32_t pick_id) {
 void ViewportPlugin::register_editor(PluginRegistration& r) {
     r.window({ .id_ = "viewport", .title_ = "Viewport", .dock_ = DockArea::Center,
                .icon_ = ICON_LC_BOX, .canvas_ = true, .legacy_name_ = "Viewport" });
-    r.panel({ "viewport.scene", "viewport", Region::Content, [this](UILayout&, const EditorContext& context) {
-        viewport_.draw_contents(device_, renderer_, context.session());
+    r.panel({ "viewport.scene", "viewport", Region::Content, [this](UILayout& ui, const EditorContext& context) {
+        viewport_.draw_contents(device_, renderer_, context, ui.actions());
     } });
     r.frame_hooks({
         .begin_ = [this](const EditorContext&) {
@@ -65,18 +65,22 @@ void ViewportPlugin::register_editor(PluginRegistration& r) {
     }, [this](const EditorContext&) { return show_debug_lines_; } });
     r.menu("View", "view.debug_lines", true);
 
-    const auto project_open = [](const EditorContext& ctx) { return !ctx.session().playing() && ctx.session().has_project(); };
-    const auto gizmo = [&](const char* id, const char* label, ImGuiKey key, GizmoOperation mode) {
-        r.add_operator({ id, label, project_open, [this, mode](const EditorContext&) {
+    const auto editing = [](const EditorContext& ctx) { return !ctx.session().playing(); };
+    const auto gizmo = [&](const char* id, const char* label, const char* icon, ImGuiKey key, GizmoOperation mode) {
+        r.add_operator({ id, label, editing, [this, mode](const EditorContext&) {
             viewport_.set_gizmo_operation(mode);
             return OperatorResult::Finished;
-        }, [this, mode](const EditorContext&) { return viewport_.gizmo_operation() == mode; } });
+        }, [this, mode](const EditorContext&) { return viewport_.gizmo_operation() == mode; }, {}, icon });
         r.bind(key, id);
     };
-    gizmo("viewport.select", "Select", ImGuiKey_Q, GizmoOperation::None);
-    gizmo("viewport.translate", "Translate", ImGuiKey_W, GizmoOperation::Translate);
-    gizmo("viewport.rotate", "Rotate", ImGuiKey_E, GizmoOperation::Rotate);
-    gizmo("viewport.scale", "Scale", ImGuiKey_R, GizmoOperation::Scale);
+    gizmo("viewport.select", "Select", ICON_LC_MOUSE_POINTER, ImGuiKey_Q, GizmoOperation::None);
+    gizmo("viewport.translate", "Move", ICON_LC_MOVE, ImGuiKey_W, GizmoOperation::Translate);
+    gizmo("viewport.rotate", "Rotate", ICON_LC_ROTATE_CW, ImGuiKey_E, GizmoOperation::Rotate);
+    gizmo("viewport.scale", "Scale", ICON_LC_SCALING, ImGuiKey_R, GizmoOperation::Scale);
+    r.add_operator({ "viewport.toggle_space", "Local Space", editing, [this](const EditorContext&) {
+        viewport_.set_gizmo_mode(viewport_.gizmo_mode() == GizmoMode::Local ? GizmoMode::World : GizmoMode::Local);
+        return OperatorResult::Finished;
+    }, [this](const EditorContext&) { return viewport_.gizmo_mode() == GizmoMode::Local; } });
 }
 
 } // namespace editor

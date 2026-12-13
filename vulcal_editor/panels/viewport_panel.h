@@ -15,7 +15,8 @@ class ImGuiRenderer;
 
 namespace editor {
 
-class EditorSession;
+class EditorContext;
+class UIActions;
 class PluginRegistration;
 
 enum class GizmoOperation { None, Translate, Rotate, Scale };
@@ -25,7 +26,8 @@ class ViewportPanel {
 public:
     // Reset per-frame submission even if the window is closed, covered or unregistered.
     void begin_frame();
-    void draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, EditorSession& session);
+    void draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, const EditorContext& ctx,
+                       UIActions& actions);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.

@@ -8,9 +8,10 @@
 namespace editor {
 
 void EntityPlugin::register_editor(PluginRegistration& registration) {
-    registration.add_operator({ .id_ = "entity.create", .label_ = "Create Entity",
-        .execute_ = [](const EditorContext& ctx) {
-            ctx.document().create_entity();
+    registration.add_operator<CreateEntityParams>({ .id_ = "entity.create", .label_ = "Create Entity",
+        .execute_ = [](const EditorContext& ctx, const CreateEntityParams& p) {
+            const auto entity = ctx.document().create_entity();
+            if (!p.name_.empty()) ctx.document().set_component(entity, vulcal::scene::TagComponent{ p.name_ });
             return OperatorResult::Finished;
         }, .icon_ = ICON_LC_PLUS, .transaction_ = TransactionPolicy::Scene });
     registration.toolbar("entity.create", ToolbarGroup::Left, ToolbarStyle::Label);

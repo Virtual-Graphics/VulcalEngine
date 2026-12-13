@@ -909,6 +909,21 @@ TEST_F(EditorLayerTest, ViewMenuStateAndGizmoKeysFollowRegisteredOperators) {
     EXPECT_FALSE(registry.checked("viewport.translate", ctx));
 }
 
+TEST_F(EditorLayerTest, FloatingGizmoButtonsUseRegisteredOperatorsBeforeAProjectIsOpened) {
+    auto& registry = layer_->registry();
+    const auto ctx = registry.context();
+    const auto* window = ImGui::FindWindowByName("###window.viewport");
+    ASSERT_NE(window, nullptr);
+    const auto origin = window->DC.CursorStartPos;
+    click({ origin.x + 94, origin.y + 31 });
+    EXPECT_TRUE(registry.checked("viewport.rotate", ctx));
+    EXPECT_FALSE(registry.checked("viewport.translate", ctx));
+    EXPECT_TRUE(registry.checked("viewport.toggle_space", ctx));
+    click({ origin.x + 162, origin.y + 31 });
+    EXPECT_FALSE(registry.checked("viewport.toggle_space", ctx));
+    EXPECT_FALSE(layer_->session().selected_entity());
+}
+
 struct FrameProbe {
     static constexpr auto id = "test.frames";
     std::vector<int>& phases_;
