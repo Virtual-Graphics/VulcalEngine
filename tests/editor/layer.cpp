@@ -1,5 +1,6 @@
 #include "vulcal_editor/editor_layer.h"
 #include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "engine/application.h"
 #include "scene/components.h"
@@ -547,6 +548,127 @@ TEST_F(EditorLayerTest, SceneShortcutsUseDocumentAndRecheckPlayAndProjectState) 
     EXPECT_EQ(registry.execute("scene.save", ctx), OperatorResult::Disabled);
     EXPECT_EQ(registry.execute("scene.stop", ctx), OperatorResult::Finished);
     EXPECT_TRUE(registry.poll("scene.save", ctx));
+}
+
+TEST_F(EditorLayerTest, ToolbarReservesWorkspaceBoundsAndDispatchesTheSamePlayAndEditOperators) {
+    auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+    auto* status = ImGui::FindWindowByName("##EditorStatus");
+    auto* viewport = ImGui::FindWindowByName("###window.viewport");
+    ASSERT_NE(toolbar, nullptr);
+    ASSERT_NE(status, nullptr);
+    ASSERT_NE(viewport, nullptr);
+    EXPECT_GE(viewport->Pos.y, toolbar->Pos.y + toolbar->Size.y);
+    EXPECT_LE(viewport->Pos.y + viewport->Size.y, status->Pos.y);
+    auto press = [&](const char* id) {
+        ImGui::ActivateItemByID(toolbar->GetID(id));
+        frame();
+    };
+    auto& session = layer_->session();
+    const auto revision = session.document().scene_revision();
+    press("###scene.play");
+    ASSERT_TRUE(session.playing());
+    press("###entity.create");
+    EXPECT_FALSE(session.selected_entity());
+    EXPECT_EQ(session.document().scene_revision(), revision);
+    press("###scene.stop");
+    ASSERT_FALSE(session.playing());
+    press("###entity.create");
+    EXPECT_TRUE(session.selected_entity());
+    EXPECT_EQ(session.document().scene_revision(), revision + 1);
+}
+
+struct WorkspaceTools {
+    static constexpr auto id = "test.workspace_tools";
+    int& runs_;
+    int& inspector_calls_;
+    void register_editor(editor::PluginRegistration& r) {
+        using namespace editor;
+        r.window({ .id_ = "tools", .title_ = "Scene Tools", .dock_ = DockArea::Left, .default_open_ = false });
+        r.panel({ "tools.main", "tools", Region::Content, [](UILayout& ui, const EditorContext&) {
+            ui.action("tools.count");
+        } });
+        r.panel({ .id_ = "tools.selection", .window_ = "inspector", .region_ = Region::Content,
+            .draw_ = [this](UILayout& ui, const EditorContext& ctx) {
+                ++inspector_calls_;
+                EXPECT_EQ(ctx.target_entity(), ctx.session().selected_entity());
+                ui.button("Edit selection");
+                EXPECT_EQ(bool(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled), ctx.session().playing());
+            }, .title_ = "Selection tools", .poll_ = [](const EditorContext& ctx) { return bool(ctx.target_entity()); } });
+        r.add_operator({ "tools.count", "Count", {}, [this](const EditorContext&) {
+            ++runs_;
+            return OperatorResult::Finished;
+        } });
+        r.toolbar("tools.count", ToolbarGroup::Right);
+    }
+};
+
+TEST_F(EditorLayerTest, RuntimePluginExtendsInspectorAndToolbarAndJoinsAnExistingDockWithoutReset) {
+    int runs = 0, inspector_calls = 0;
+    auto& registry = layer_->registry();
+    const editor::EditorContext context(layer_->session());
+    auto* hierarchy = ImGui::FindWindowByName("###window.hierarchy");
+    ASSERT_NE(hierarchy, nullptr);
+    const auto dock = hierarchy->DockId;
+    ASSERT_NE(dock, 0u);
+    const auto toolbar_count = registry.toolbar().size();
+    registry.add_plugin<WorkspaceTools>(runs, inspector_calls);
+    frame();
+    EXPECT_EQ(inspector_calls, 0);
+    EXPECT_FALSE(registry.checked("view.tools", context));
+    EXPECT_EQ(ImGui::FindWindowByName("###window.tools"), nullptr);
+    layer_->session().document().create_entity();
+    auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+    ASSERT_NE(toolbar, nullptr);
+    ImGui::ActivateItemByID(toolbar->GetID("###tools.count"));
+    frame();
+    EXPECT_EQ(runs, 1);
+    EXPECT_EQ(inspector_calls, 1);
+    layer_->play();
+    frame();
+    EXPECT_EQ(inspector_calls, 2);
+    layer_->stop();
+    registry.execute("view.tools", context);
+    frame();
+    frame();
+    auto* tools = ImGui::FindWindowByName("###window.tools");
+    ASSERT_NE(tools, nullptr);
+    EXPECT_EQ(tools->DockId, dock);
+    EXPECT_EQ(hierarchy->DockId, dock);
+    EXPECT_TRUE(registry.checked("view.tools", context));
+    const auto calls = inspector_calls;
+    ASSERT_TRUE(registry.remove_plugin(WorkspaceTools::id));
+    frame();
+    EXPECT_EQ(inspector_calls, calls);
+    EXPECT_FALSE(tools->Active);
+    EXPECT_EQ(registry.toolbar().size(), toolbar_count);
+    EXPECT_FALSE(registry.find("view.tools"));
+    EXPECT_FALSE(registry.find("tools.count"));
+}
+
+TEST_F(EditorLayerTest, VisibilityRoundTripsInTheSameIniAsDockingAndResetRestoresDefaults) {
+    auto& registry = layer_->registry();
+    auto& workspace = registry.workspace();
+    const editor::EditorContext context(layer_->session());
+    registry.execute("view.inspector", context);
+    frame();
+    EXPECT_FALSE(ImGui::FindWindowByName("###window.inspector")->Active);
+    const std::string saved = ImGui::SaveIniSettingsToMemory();
+    EXPECT_NE(saved.find("[VulcalWorkspace][Windows]"), std::string::npos);
+    EXPECT_NE(saved.find("inspector=0"), std::string::npos);
+    EXPECT_NE(saved.find("[Docking][Data]"), std::string::npos);
+    workspace.set_open("inspector", true);
+    ImGui::LoadIniSettingsFromMemory(saved.c_str());
+    EXPECT_FALSE(registry.checked("view.inspector", context));
+    frame();
+    EXPECT_FALSE(ImGui::FindWindowByName("###window.inspector")->Active);
+    ImGui::ActivateItemByID(ImGui::FindWindowByName("##EditorToolbar")->GetID("###view.reset_layout"));
+    frame();
+    frame();
+    EXPECT_TRUE(registry.checked("view.inspector", context));
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
+    EXPECT_TRUE(inspector->Active);
+    EXPECT_NE(inspector->DockId, 0u);
+    EXPECT_GT(inspector->Pos.x, ImGui::FindWindowByName("###window.viewport")->Pos.x);
 }
 
 TEST_F(EditorLayerTest, ViewMenuStateAndGizmoKeysFollowRegisteredOperators) {

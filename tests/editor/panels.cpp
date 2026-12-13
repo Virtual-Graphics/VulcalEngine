@@ -113,6 +113,36 @@ protected:
     editor::EditorRegistry registry_{ context_ };
 };
 
+TEST_F(EditorPanels, WorkspaceOrdersRegionsAndRecoversFromThrowingPanelCallbacks) {
+    using namespace editor;
+    std::string order;
+    bool fail = true;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.window({ "test.tools", "Test Tools" });
+        r.panel({ "test.footer", "test.tools", Region::Footer, [&](UILayout&, const auto&) { order += 'F'; } });
+        r.panel({ "test.content", "test.tools", Region::Content, [&](UILayout& ui, const auto&) {
+            EXPECT_THROW(registry_.remove_plugin(TestDrawers::id), std::logic_error);
+            order += 'C';
+            if (fail) throw std::runtime_error("Panel error");
+            ui.label("Ready");
+        } });
+        r.panel({ "test.header", "test.tools", Region::Header, [&](UILayout&, const auto&) { order += 'H'; } });
+    });
+    ImGui::NewFrame();
+    const auto* outer = ImGui::GetCurrentWindow();
+    EXPECT_THROW(registry_.workspace().draw_window("test.tools"), std::runtime_error);
+    EXPECT_EQ(ImGui::GetCurrentWindow(), outer);
+    ImGui::Render();
+    EXPECT_EQ(order, "HC");
+    fail = false;
+    order.clear();
+    ImGui::NewFrame();
+    registry_.workspace().draw_window("test.tools");
+    ImGui::Render();
+    EXPECT_EQ(order, "HCF");
+    EXPECT_TRUE(registry_.remove_plugin(TestDrawers::id));
+}
+
 TEST_F(EditorPanels, LeftClickSelectsEntityAndBlankClickClearsSelection) {
     auto entity = context_.scene().create_entity("Entity");
     frame();
