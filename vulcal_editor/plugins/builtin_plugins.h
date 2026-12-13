@@ -31,6 +31,11 @@ struct AssetPlugin {
     void register_editor(PluginRegistration& registration);
 };
 
+struct HistoryPlugin {
+    static constexpr auto id = "vulcal.history";
+    void register_editor(PluginRegistration& registration);
+};
+
 struct ScenePlugin {
     static constexpr auto id = "vulcal.scene";
     EditorActions& actions_;

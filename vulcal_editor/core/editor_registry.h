@@ -101,6 +101,7 @@ public:
     std::span<const ToolbarEntry> toolbar() const { return toolbar_; }
 
     const Operator* find(std::string_view id) const;
+    std::string label(std::string_view id, const EditorContext& context) const;
     bool poll(std::string_view id, const EditorContext& context) const;
     bool checked(std::string_view id, const EditorContext& context) const;
     OperatorResult execute(std::string_view id, const EditorContext& context) const;

@@ -100,12 +100,14 @@ protected:
         frame();
     }
 
-    void press_ctrl_shortcut(ImGuiKey key) {
+    void press_ctrl_shortcut(ImGuiKey key, bool shift = false) {
         auto& io = ImGui::GetIO();
         io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        if (shift) io.AddKeyEvent(ImGuiMod_Shift, true);
         io.AddKeyEvent(key, true);
         frame();
         io.AddKeyEvent(key, false);
+        if (shift) io.AddKeyEvent(ImGuiMod_Shift, false);
         io.AddKeyEvent(ImGuiMod_Ctrl, false);
         frame();
         frame();
@@ -467,17 +469,78 @@ TEST(EditorPlayLifecycle, LayerDestructionStopsScriptsWhileRuntimeEntitiesAreAli
     EXPECT_NE(observer.output().find("Destroyed Entity at 999"), std::string::npos);
 }
 
+TEST_F(EditorLayerTest, HistoryMenuToolbarAndShortcutsUseTheSameDocumentOperators) {
+    using namespace editor;
+    using namespace vulcal::scene;
+    auto& registry = layer_->registry();
+    auto& session = layer_->session();
+    const EditorContext ctx(session);
+    ASSERT_GE(registry.main_menus().size(), 4u);
+    EXPECT_EQ(registry.main_menus()[1], "Edit");
+    EXPECT_FALSE(registry.poll("edit.undo", ctx));
+    EXPECT_EQ(registry.label("edit.undo", ctx), "Undo");
+    const auto entity = session.document().create_entity();
+    const auto id = entity.get_component<IDComponent>().id_;
+    frame();
+    EXPECT_EQ(registry.label("edit.undo", ctx), "Undo Create Entity");
+    press_ctrl_shortcut(ImGuiKey_Z);
+    EXPECT_FALSE(session.scene().find_by_id(id));
+    EXPECT_EQ(registry.label("edit.redo", ctx), "Redo Create Entity");
+    press_ctrl_shortcut(ImGuiKey_Z, true);
+    EXPECT_TRUE(session.scene().find_by_id(id));
+    auto* toolbar = ImGui::FindWindowByName("##EditorToolbar");
+    ASSERT_NE(toolbar, nullptr);
+    ImGui::ActivateItemByID(toolbar->GetID("###edit.undo"));
+    frame();
+    EXPECT_FALSE(session.scene().find_by_id(id));
+    click({ 60, ImGui::GetFontSize() * 0.5f });
+    frame();
+    ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
+    ASSERT_NE(menu, nullptr);
+    ImGui::ActivateItemByID(menu->GetID("###edit.redo"));
+    frame();
+    EXPECT_TRUE(session.scene().find_by_id(id));
+    layer_->play();
+    EXPECT_EQ(registry.execute("edit.undo", ctx), OperatorResult::Disabled);
+    EXPECT_EQ(registry.execute("edit.redo", ctx), OperatorResult::Disabled);
+    layer_->stop();
+    EXPECT_TRUE(registry.poll("edit.undo", ctx));
+}
+
+TEST_F(EditorLayerTest, TextInputConsumesUndoWithoutDeletingTheEntity) {
+    using namespace vulcal::scene;
+    auto& session = layer_->session();
+    const auto entity = session.document().create_entity();
+    frame();
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
+    ASSERT_NE(inspector, nullptr);
+    click({ inspector->DC.CursorStartPos.x + 42, inspector->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
+    auto& io = ImGui::GetIO();
+    ASSERT_TRUE(io.WantTextInput);
+    io.AddInputCharactersUTF8("X");
+    frame();
+    EXPECT_NE(entity.get_component<TagComponent>().name_, "Entity");
+    press_ctrl_shortcut(ImGuiKey_Z);
+    ASSERT_EQ(session.selected_entity(), entity);
+    EXPECT_EQ(entity.get_component<TagComponent>().name_, "Entity");
+    EXPECT_TRUE(io.WantTextInput);
+    press_ctrl_shortcut(ImGuiKey_Z);
+    ASSERT_EQ(session.selected_entity(), entity);
+    EXPECT_TRUE(io.WantTextInput);
+}
+
 TEST_F(EditorLayerTest, SceneMenuStartsAndStopsPlay) {
     ASSERT_FALSE(layer_->session().has_project());
     ASSERT_TRUE(layer_->session().scene().registry().view<vulcal::scene::ScriptComponent>().empty());
-    click({ 60.0f, ImGui::GetFontSize() * 0.5f });
+    click({ 105.0f, ImGui::GetFontSize() * 0.5f });
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
     const auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
     ASSERT_NE(menu, nullptr);
     click({ menu->DC.CursorStartPos.x + 30.0f, menu->DC.CursorStartPos.y + ImGui::GetFontSize() * 0.5f });
     EXPECT_TRUE(layer_->session().playing());
-    click({ 60.0f, ImGui::GetFontSize() * 0.5f });
+    click({ 105.0f, ImGui::GetFontSize() * 0.5f });
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
     menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;

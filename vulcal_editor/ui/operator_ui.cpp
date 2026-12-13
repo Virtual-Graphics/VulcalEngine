@@ -14,17 +14,18 @@ namespace {
 struct OperatorState {
     bool enabled_;
     bool checked_;
+    std::string label_;
     std::string failure_;
 };
 
 // Never unwind a plugin predicate through an open menu or a property drawer.
-OperatorState state(const EditorRegistry& registry, const EditorContext& context, std::string_view id) {
+OperatorState state(const EditorRegistry& registry, const EditorContext& context, const Operator& op) {
     try {
-        return { registry.poll(id, context), registry.checked(id, context), {} };
+        return { registry.poll(op.id_, context), registry.checked(op.id_, context), registry.label(op.id_, context), {} };
     } catch (const std::exception& e) {
-        return { false, false, e.what() };
+        return { false, false, op.label_, e.what() };
     } catch (...) {
-        return { false, false, "Failed to query operator state" };
+        return { false, false, op.label_, "Failed to query operator state" };
     }
 }
 
@@ -33,7 +34,7 @@ OperatorState state(const EditorRegistry& registry, const EditorContext& context
 bool UIActions::button(std::string_view id, bool icon_only) {
     const auto* op = registry_.find(id);
     if (!op) return false;
-    const auto [enabled, checked, failure] = state(registry_, context_, id);
+    const auto [enabled, checked, title, failure] = state(registry_, context_, *op);
     auto label = op->icon_.empty() ? op->label_ : icon_only ? op->icon_ : op->icon_ + " " + op->label_;
     label += "###" + op->id_;
     ImGui::BeginDisabled(!enabled);
@@ -46,7 +47,7 @@ bool UIActions::button(std::string_view id, bool icon_only) {
     if (checked) ImGui::PopStyleColor();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
-        std::string text = op->label_;
+        std::string text = title;
         if (const auto chord = registry_.shortcut(id)) text += std::string("  ") + ImGui::GetKeyChordName(chord);
         if (!op->description_.empty()) text += "\n" + op->description_;
         if (!failure.empty()) text += "\n" + failure;
@@ -74,9 +75,9 @@ std::string_view draw_operator_menu(const EditorRegistry& registry, const Editor
         if (entry.popup_ != popup || entry.menu_ != name) continue;
         const auto& op = *registry.find(entry.operator_id_);
         const auto chord = registry.shortcut(op.id_);
-        const auto [enabled, checked, failure] = state(registry, context, op.id_);
+        const auto [enabled, checked, title, failure] = state(registry, context, op);
         if (entry.separator_before_) ImGui::Separator();
-        const auto label = (op.icon_.empty() ? op.label_ : op.icon_ + " " + op.label_) + "###" + op.id_;
+        const auto label = (op.icon_.empty() ? title : op.icon_ + " " + title) + "###" + op.id_;
         if (ImGui::MenuItem(label.c_str(), chord ? ImGui::GetKeyChordName(chord) : nullptr, checked, enabled)) clicked = op.id_;
         if (!failure.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", failure.c_str());

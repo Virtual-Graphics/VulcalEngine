@@ -15,7 +15,7 @@ namespace {
 bool editing(const EditorContext& ctx) { return !ctx.session().playing(); }
 bool project_open(const EditorContext& ctx) { return editing(ctx) && ctx.session().has_project(); }
 bool can_save(const EditorContext& ctx) { return project_open(ctx) && ctx.session().has_scene(); }
-OperatorResult dialog_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
+OperatorResult operator_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
 
 template<typename Component>
 bool selected_with(const EditorContext& ctx) {
@@ -32,7 +32,7 @@ void ProjectPlugin::register_editor(PluginRegistration& r) {
         return OperatorResult::Finished;
     }, {}, {}, ICON_LC_FOLDER_PLUS });
     r.add_operator({ "project.open", "Open Project...", editing,
-                     [this](const EditorContext&) { return dialog_result(actions_.open_project()); }, {}, {}, ICON_LC_FOLDER_OPEN });
+                     [this](const EditorContext&) { return operator_result(actions_.open_project()); }, {}, {}, ICON_LC_FOLDER_OPEN });
     r.add_operator({ "project.build_settings", "Build Settings...", project_open, [this](const EditorContext&) {
         settings_.open();
         return OperatorResult::Finished;
@@ -53,7 +53,7 @@ void AssetPlugin::register_editor(PluginRegistration& r) {
     using namespace vulcal::scene;
     const auto picker = [&](const char* id, const char* label, Operator::Predicate poll, bool (EditorActions::*choose)()) {
         r.add_operator({ .id_ = id, .label_ = label, .poll_ = std::move(poll),
-            .execute_ = [this, choose](const EditorContext&) { return dialog_result((actions_.*choose)()); },
+            .execute_ = [this, choose](const EditorContext&) { return operator_result((actions_.*choose)()); },
             .icon_ = ICON_LC_FOLDER_OPEN });
     };
     picker("asset.import_mesh", "Import mesh", selected_with<MeshRendererComponent>, &EditorActions::import_mesh_asset);
@@ -63,17 +63,42 @@ void AssetPlugin::register_editor(PluginRegistration& r) {
     picker("script.assign", "Choose script", selected_with<ScriptComponent>, &EditorActions::assign_script);
 }
 
+void HistoryPlugin::register_editor(PluginRegistration& r) {
+    r.add_operator({ .id_ = "edit.undo", .label_ = "Undo",
+        .poll_ = [](const EditorContext& ctx) { return ctx.document().can_undo(); },
+        .execute_ = [](const EditorContext& ctx) { return operator_result(ctx.document().undo()); },
+        .icon_ = ICON_LC_UNDO_2,
+        .context_label_ = [](const EditorContext& ctx) {
+            const auto label = ctx.document().undo_label();
+            return label.empty() ? "Undo" : "Undo " + std::string(label);
+        } });
+    r.add_operator({ .id_ = "edit.redo", .label_ = "Redo",
+        .poll_ = [](const EditorContext& ctx) { return ctx.document().can_redo(); },
+        .execute_ = [](const EditorContext& ctx) { return operator_result(ctx.document().redo()); },
+        .icon_ = ICON_LC_REDO_2,
+        .context_label_ = [](const EditorContext& ctx) {
+            const auto label = ctx.document().redo_label();
+            return label.empty() ? "Redo" : "Redo " + std::string(label);
+        } });
+    r.menu("Edit", "edit.undo");
+    r.menu("Edit", "edit.redo");
+    r.toolbar("edit.undo");
+    r.toolbar("edit.redo");
+    r.bind(ImGuiMod_Ctrl | ImGuiKey_Z, "edit.undo");
+    r.bind(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, "edit.redo");
+}
+
 void ScenePlugin::register_editor(PluginRegistration& r) {
     r.add_operator({ "scene.new", "New Scene", project_open, [](const EditorContext& ctx) {
         ctx.document().new_scene();
         return OperatorResult::Finished;
     } });
     r.add_operator({ "scene.open", "Open Scene...", project_open,
-                     [this](const EditorContext&) { return dialog_result(actions_.open_scene()); } });
+                     [this](const EditorContext&) { return operator_result(actions_.open_scene()); } });
     r.add_operator({ "scene.save", "Save Scene", can_save,
-                     [this](const EditorContext&) { return dialog_result(actions_.save_scene()); }, {}, {}, ICON_LC_SAVE });
+                     [this](const EditorContext&) { return operator_result(actions_.save_scene()); }, {}, {}, ICON_LC_SAVE });
     r.add_operator({ "scene.save_as", "Save Scene As...", can_save,
-                     [this](const EditorContext&) { return dialog_result(actions_.save_scene_as()); } });
+                     [this](const EditorContext&) { return operator_result(actions_.save_scene_as()); } });
     r.add_operator({ "scene.play", "Play", [](const EditorContext& ctx) { return editing(ctx) && ctx.session().has_scene(); },
                      [this](const EditorContext&) { play_(); return OperatorResult::Finished; }, {}, {}, ICON_LC_PLAY });
     r.add_operator({ "scene.stop", "Stop", [](const EditorContext& ctx) { return ctx.session().playing(); },

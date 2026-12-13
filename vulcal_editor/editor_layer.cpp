@@ -104,6 +104,7 @@ void EditorLayer::on_attach() {
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
     registry_.add_plugin<ProjectPlugin>(*actions_, *new_project_dialog_, *build_settings_dialog_, viewport_);
+    registry_.add_plugin<HistoryPlugin>();
     registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
     registry_.add_plugin<HierarchyPlugin>();
     registry_.add_plugin<InspectorPlugin>();

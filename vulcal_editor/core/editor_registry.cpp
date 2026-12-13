@@ -193,6 +193,14 @@ ImGuiKeyChord EditorRegistry::shortcut(std::string_view id) const {
     return it == bindings_.end() ? ImGuiKey_None : it->chord_;
 }
 
+std::string EditorRegistry::label(std::string_view id, const EditorContext& context) const {
+    DispatchScope scope(dispatch_depth_);
+    const auto* op = find(id);
+    if (!op) return {};
+    if (op->context_label_ && &context.session() == &session_) return op->context_label_(context);
+    return op->label_;
+}
+
 bool EditorRegistry::poll(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
