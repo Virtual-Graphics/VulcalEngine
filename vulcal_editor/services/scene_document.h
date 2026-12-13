@@ -37,6 +37,7 @@ public:
     void set_scene(std::unique_ptr<vulcal::scene::Scene> scene);
     void new_scene();
     void open_scene(const std::filesystem::path& scene_file);
+    bool has_scene_file() const { return !project_manager_.current_scene_file().empty(); }
     SaveResult save_scene();
     void save_scene_as(std::filesystem::path scene_file);
 

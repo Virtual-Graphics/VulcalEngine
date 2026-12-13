@@ -14,7 +14,6 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class EditorActions;
 class EditorContext;
 class PluginRegistration;
 class ViewportPanel;
@@ -65,7 +64,8 @@ struct ComponentDrawers {
 
 struct AssetPlugin {
     static constexpr auto id = "vulcal.asset";
-    EditorActions& actions_;
+    vulcal::asset::AssetManager& assets_;
+    vulcal::asset::GPUResourceRegistry& gpu_;
     void register_editor(PluginRegistration& registration);
 };
 
@@ -76,8 +76,6 @@ struct HistoryPlugin {
 
 struct ScenePlugin {
     static constexpr auto id = "vulcal.scene";
-    EditorActions& actions_;
-    std::function<void()> play_;
     void register_editor(PluginRegistration& registration);
 };
 

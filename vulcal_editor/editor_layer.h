@@ -22,7 +22,6 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class EditorActions;
 class ErrorDialog;
 
 // Assembles editor services and panels, manages their lifetime and frame order.
@@ -39,7 +38,6 @@ public:
     EditorSession& session() { return session_; }
     const EditorSession& session() const { return session_; }
     EditorRegistry& registry() { return registry_; }
-    EditorActions& actions();
     void play();
     void stop();
 
@@ -53,7 +51,6 @@ private:
     std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
 
     EditorSession session_;
-    std::unique_ptr<EditorActions> actions_;
     std::unique_ptr<ErrorDialog> error_dialog_;
 
     ViewportPanel viewport_;

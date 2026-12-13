@@ -2,7 +2,6 @@
 
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 
 #include <IconsLucide.h>
@@ -12,30 +11,9 @@ namespace {
 
 bool editing(const EditorContext& ctx) { return !ctx.session().playing(); }
 bool project_open(const EditorContext& ctx) { return editing(ctx) && ctx.session().has_project(); }
-bool editable_project_scene(const EditorContext& ctx) { return ctx.session().has_project() && ctx.session().can_edit_scene(); }
 OperatorResult operator_result(bool accepted) { return accepted ? OperatorResult::Finished : OperatorResult::Cancelled; }
 
-template<typename Component>
-bool selected_with(const EditorContext& ctx) {
-    const auto target = ctx.target_entity();
-    return editable_project_scene(ctx) && target && target == ctx.session().selected_entity() && target.has_component<Component>();
-}
-
 } // namespace
-
-void AssetPlugin::register_editor(PluginRegistration& r) {
-    using namespace vulcal::scene;
-    const auto picker = [&](const char* id, const char* label, Operator::Predicate poll, bool (EditorActions::*choose)()) {
-        r.add_operator({ .id_ = id, .label_ = label, .poll_ = std::move(poll),
-            .execute_ = [this, choose](const EditorContext&) { return operator_result((actions_.*choose)()); },
-            .icon_ = ICON_LC_FOLDER_OPEN });
-    };
-    picker("asset.import_mesh", "Import mesh", selected_with<MeshRendererComponent>, &EditorActions::import_mesh_asset);
-    picker("asset.import_material", "Import material", selected_with<MeshRendererComponent>, &EditorActions::import_material_asset);
-    picker("asset.import_texture", "Import texture", selected_with<SpriteRendererComponent>, &EditorActions::import_texture_asset);
-    picker("asset.import_skybox", "Import skybox", selected_with<EnvironmentComponent>, &EditorActions::import_skybox_texture_asset);
-    picker("script.assign", "Choose script", selected_with<ScriptComponent>, &EditorActions::assign_script);
-}
 
 void HistoryPlugin::register_editor(PluginRegistration& r) {
     r.add_operator({ .id_ = "edit.undo", .label_ = "Undo",
@@ -60,37 +38,6 @@ void HistoryPlugin::register_editor(PluginRegistration& r) {
     r.toolbar("edit.redo");
     r.bind(ImGuiMod_Ctrl | ImGuiKey_Z, "edit.undo");
     r.bind(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z, "edit.redo");
-}
-
-void ScenePlugin::register_editor(PluginRegistration& r) {
-    r.add_operator({ "scene.new", "New Scene", project_open, [](const EditorContext& ctx) {
-        ctx.document().new_scene();
-        return OperatorResult::Finished;
-    } });
-    r.add_operator({ "scene.open", "Open Scene...", project_open,
-                     [this](const EditorContext&) { return operator_result(actions_.open_scene()); } });
-    r.add_operator({ "scene.save", "Save Scene", editable_project_scene,
-                     [this](const EditorContext&) { return operator_result(actions_.save_scene()); }, {}, {}, ICON_LC_SAVE });
-    r.add_operator({ "scene.save_as", "Save Scene As...", editable_project_scene,
-                     [this](const EditorContext&) { return operator_result(actions_.save_scene_as()); } });
-    r.add_operator({ "scene.play", "Play", [](const EditorContext& ctx) { return ctx.session().can_edit_scene(); },
-                     [this](const EditorContext&) { play_(); return OperatorResult::Finished; }, {}, {}, ICON_LC_PLAY });
-    r.add_operator({ "scene.stop", "Stop", [](const EditorContext& ctx) { return ctx.session().playing(); },
-                     [](const EditorContext& ctx) { ctx.session().end_play(); return OperatorResult::Finished; }, {}, {}, ICON_LC_SQUARE });
-
-    r.toolbar("scene.save");
-    r.toolbar("scene.play", ToolbarGroup::Center, ToolbarStyle::Positive);
-    r.toolbar("scene.stop", ToolbarGroup::Center, ToolbarStyle::Destructive);
-    r.menu("File", "scene.new", true);
-    r.menu("File", "scene.open");
-    r.menu("File", "scene.save");
-    r.menu("File", "scene.save_as");
-    r.menu("Scene", "scene.play");
-    r.menu("Scene", "scene.stop");
-    r.bind(ImGuiMod_Ctrl | ImGuiKey_N, "scene.new");
-    r.bind(ImGuiMod_Ctrl | ImGuiKey_O, "scene.open");
-    r.bind(ImGuiMod_Ctrl | ImGuiKey_S, "scene.save");
-    r.bind(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, "scene.save_as");
 }
 
 void ViewPlugin::register_editor(PluginRegistration& r) {

@@ -7,7 +7,6 @@
 #include "base/path_utils.h"
 #include "common/imgui/imgui_integration.h"
 #include "vulcal_editor/dialogs/error_dialog.h"
-#include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
@@ -22,7 +21,6 @@
 #include <IconsLucide.h>
 #include <imgui.h>
 #include <ImGuizmo.h>
-#include <stdexcept>
 #include <utility>
 
 namespace editor {
@@ -37,19 +35,7 @@ EditorLayer::EditorLayer()
 
 EditorLayer::~EditorLayer() { stop(); }
 
-EditorActions& EditorLayer::actions() {
-    if (!actions_) throw std::logic_error("Editor actions require an attached editor layer");
-    return *actions_;
-}
-
-void EditorLayer::play() {
-    if (session_.playing()) return;
-    viewport_.release_camera();
-    session_.begin_play();
-    if (!session_.uses_primary_camera()) {
-        base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
-    }
-}
+void EditorLayer::play() { session_.begin_play(); }
 
 void EditorLayer::stop() { session_.end_play(); }
 
@@ -96,21 +82,20 @@ void EditorLayer::on_attach() {
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
-    actions_                             = std::make_unique<EditorActions>(session_, assets_, *gpu_resources_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
     registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<BuildPlugin>();
     registry_.add_plugin<HistoryPlugin>();
-    registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
+    registry_.add_plugin<ScenePlugin>();
     registry_.add_plugin<HierarchyPlugin>();
     registry_.add_plugin<InspectorPlugin>();
     registry_.add_plugin<ViewportPlugin>(viewport_, application().get_graphics_device(), imgui_->renderer());
     registry_.add_plugin<ViewPlugin>(registry_.workspace(), show_debug_lines_, viewport_);
     registry_.add_plugin<EntityPlugin>();
-    registry_.add_plugin<AssetPlugin>(*actions_);
+    registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<ComponentDrawers>();
-    actions_->new_scene();
+    session_.document().new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);
 }
@@ -120,7 +105,6 @@ void EditorLayer::on_detach() {
     registry_.clear();
     viewport_.release_resources();
     error_dialog_.reset();
-    actions_.reset();
     imgui_.reset();
     extractor_.reset();
     gpu_resources_.reset();
@@ -138,14 +122,14 @@ void EditorLayer::on_update(base::Timestep dt) {
     registry_.workspace().draw();
     session_.document().end_edit_frame();
     registry_.draw_operator_dialog();
-    if (!session_.playing()) {
+    if (session_.playing()) viewport_.release_camera();
+    else {
         viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
     }
     if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
         registry_.interaction().run_guarded([&] { registry_.invoke(id, registry_.context()); });
     }
     if (auto error = registry_.interaction().take_error()) error_dialog_->open(std::move(*error));
-    if (auto error = actions_->take_error()) error_dialog_->open(std::move(*error));
     error_dialog_->draw();
     imgui_->end_frame();
     update_window_title();

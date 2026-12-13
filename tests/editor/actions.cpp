@@ -2,7 +2,6 @@
 #include "asset/res/mesh_asset.h"
 #include "asset/gpu_resource_registry.h"
 #include "common/nfd/file_dialog.h"
-#include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
@@ -54,8 +53,8 @@ protected:
             return open_path_;
         };
         files.save_file = [this](const auto&, const auto&, const auto&) { return save_path_; };
-        actions_ = std::make_unique<editor::EditorActions>(context_, assets_, *gpu_resources_,
-            editor::EditorActions::Dialogs{ files.open_file, files.save_file });
+        registry_.add_plugin<editor::ScenePlugin>();
+        registry_.add_plugin<editor::AssetPlugin>(assets_, *gpu_resources_);
         registry_.add_plugin<editor::ProjectPlugin>(assets_, *gpu_resources_);
         registry_.add_plugin<editor::BuildPlugin>(editor::BuildPlugin::Tools{
             .find_executable = [this](std::string_view name) {
@@ -75,7 +74,6 @@ protected:
 
     void TearDown() override {
         registry_.clear();
-        actions_.reset();
         gpu_resources_.reset();
         renderer_.reset();
         graphics_.reset();
@@ -83,6 +81,8 @@ protected:
         SDL_QuitSubSystem(SDL_INIT_VIDEO);
         std::filesystem::remove_all(directory_);
     }
+
+    editor::OperatorResult invoke(std::string_view id) { return registry_.invoke(id, registry_.context()); }
 
     void draw(vulchovy::render::MeshHandle mesh) {
         vulchovy::render::RenderData data;
@@ -167,7 +167,6 @@ protected:
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     editor::EditorSession context_;
     editor::EditorRegistry registry_{ context_ };
-    std::unique_ptr<editor::EditorActions> actions_;
     std::optional<std::filesystem::path> open_path_;
     std::optional<std::filesystem::path> save_path_;
     std::string last_filter_;
@@ -241,14 +240,14 @@ TEST_F(EditorActionsTest, SavesUnnamedSceneThenReusesItsPath) {
     const auto entity = context_.document().create_entity();
     const auto scene  = context_.project_directory() / "level.vscene";
     save_path_        = scene;
-    actions_->save_scene();
+    invoke("scene.save");
     ASSERT_TRUE(std::filesystem::exists(scene));
     EXPECT_FALSE(context_.document().scene_dirty());
 
     context_.document().set_component(entity, vulcal::scene::TagComponent{ .name_ = "Saved again" });
     ASSERT_TRUE(context_.document().scene_dirty());
     save_path_.reset();
-    actions_->save_scene();
+    invoke("scene.save");
     EXPECT_FALSE(context_.document().scene_dirty());
     const auto loaded = vulcal::scene::SceneSerializer::deserialize(scene);
     bool found        = false;
@@ -267,16 +266,16 @@ TEST_F(EditorActionsTest, PlayingRejectsActionsBeforeOpeningDialogsOrChangingCac
     const auto gpu = gpu_resources_->resolve(id);
     context_.begin_play();
     EXPECT_EQ(registry_.invoke("project.open", registry_.context()), editor::OperatorResult::Disabled);
-    EXPECT_THROW(actions_->open_scene(), std::logic_error);
-    EXPECT_THROW(actions_->save_scene_as(), std::logic_error);
-    EXPECT_THROW(actions_->save_scene(), std::logic_error);
-    EXPECT_THROW(actions_->new_scene(), std::logic_error);
+    EXPECT_EQ(invoke("scene.open"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("scene.save_as"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("scene.save"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("scene.new"), editor::OperatorResult::Disabled);
     EXPECT_EQ(registry_.execute("project.new", registry_.context(), editor::NewProjectParams{ directory_ / "blocked", "Blocked" }),
               editor::OperatorResult::Disabled);
-    EXPECT_THROW(actions_->assign_script(), std::logic_error);
-    EXPECT_THROW(actions_->import_mesh_asset(), std::logic_error);
-    EXPECT_THROW(actions_->import_material_asset(), std::logic_error);
-    EXPECT_THROW(actions_->import_texture_asset(), std::logic_error);
+    EXPECT_EQ(invoke("script.assign"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_mesh"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_material"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_texture"), editor::OperatorResult::Disabled);
     EXPECT_TRUE(last_filter_.empty());
     EXPECT_EQ(assets_.load_mesh(id), cpu);
     EXPECT_EQ(gpu_resources_->resolve(id), gpu);
@@ -286,7 +285,7 @@ TEST_F(EditorActionsTest, PlayingRejectsActionsBeforeOpeningDialogsOrChangingCac
 
 TEST_F(EditorActionsTest, CancelledSaveLeavesSceneUnnamedAndSelectionUnchanged) {
     const auto selected = context_.document().create_entity();
-    EXPECT_FALSE(actions_->save_scene());
+    EXPECT_EQ(invoke("scene.save"), editor::OperatorResult::Cancelled);
     EXPECT_TRUE(context_.document().scene_dirty());
     EXPECT_EQ(context_.document().save_scene(), editor::SceneDocument::SaveResult::NeedsPath);
     EXPECT_EQ(context_.selected_entity(), selected);
@@ -341,12 +340,12 @@ TEST_F(EditorActionsTest, FailedProjectOpenPreservesSceneAndCaches) {
 
 TEST_F(EditorActionsTest, SceneOpenClearsSelectionWithoutResettingAssets) {
     save_path_ = context_.project_directory() / "level.vscene";
-    actions_->save_scene_as();
+    invoke("scene.save_as");
     context_.document().create_entity();
     const auto id  = assets_.add_mesh(triangle());
     const auto gpu = gpu_resources_->resolve(id);
     open_path_     = save_path_;
-    actions_->open_scene();
+    invoke("scene.open");
     EXPECT_FALSE(context_.selected_entity());
     EXPECT_EQ(context_.scene().registry().view<vulcal::scene::TagComponent>().size(), 3u);
     EXPECT_EQ(gpu_resources_->resolve(id), gpu);
@@ -359,7 +358,7 @@ TEST_F(EditorActionsTest, UndoImportRestoresOnlyTheReferenceAndKeepsCookedData) 
     doc.add_component<MeshRendererComponent>(entity);
     open_path_ = context_.assets_directory() / "triangle.obj";
     write_obj(-1.0f);
-    ASSERT_TRUE(actions_->import_mesh_asset());
+    ASSERT_EQ(invoke("asset.import_mesh"), editor::OperatorResult::Finished);
     const auto id = entity.get_component<MeshRendererComponent>().mesh_asset_id_;
     ASSERT_FALSE(id.is_nil());
     ASSERT_TRUE(doc.undo());
@@ -375,7 +374,7 @@ TEST_F(EditorActionsTest, ReimportRefreshesSelectedEntityCpuAndGpuData) {
     target.add_component<vulcal::scene::MeshRendererComponent>();
     open_path_ = context_.assets_directory() / "triangle.obj";
     write_obj(-1.0f);
-    actions_->import_mesh_asset();
+    invoke("asset.import_mesh");
     const auto id = target.get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_;
     EXPECT_EQ(last_filter_, "obj");
     EXPECT_EQ(last_directory_, context_.assets_directory());
@@ -386,7 +385,7 @@ TEST_F(EditorActionsTest, ReimportRefreshesSelectedEntityCpuAndGpuData) {
     const auto material = gpu_resources_->resolve(vulcal::asset::MaterialAssetID{});
 
     write_obj(-2.0f);
-    actions_->import_mesh_asset();
+    invoke("asset.import_mesh");
     EXPECT_EQ(target.get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_, id);
     const auto reloaded = assets_.load_mesh(id);
     ASSERT_TRUE(reloaded);
@@ -403,7 +402,7 @@ TEST_F(EditorActionsTest, ImportTextureRefreshesSelectedEntityTextureCache) {
     open_path_ = context_.assets_directory() / "sprite.bmp";
     write_bmp(*open_path_, 10, 20, 30);
 
-    actions_->import_texture_asset();
+    invoke("asset.import_texture");
     const auto id = target.get_component<vulcal::scene::SpriteRendererComponent>().texture_asset_id_;
     EXPECT_EQ(last_filter_, "png,jpg,jpeg,bmp,tga");
     EXPECT_EQ(last_directory_, context_.assets_directory());
@@ -418,7 +417,7 @@ TEST_F(EditorActionsTest, ImportTextureRefreshesSelectedEntityTextureCache) {
     ASSERT_NE(gpu.value_, 0u);
 
     write_bmp(*open_path_, 40, 50, 60);
-    actions_->import_texture_asset();
+    invoke("asset.import_texture");
     EXPECT_EQ(target.get_component<vulcal::scene::SpriteRendererComponent>().texture_asset_id_, id);
     const auto reloaded = assets_.load_texture(id);
     ASSERT_TRUE(reloaded);
@@ -432,9 +431,9 @@ TEST_F(EditorActionsTest, ImportTextureRequiresSelectedSpriteRenderer) {
     target.add_component<vulcal::scene::SpriteRendererComponent>();
     context_.document().create_entity();
 
-    EXPECT_THROW(actions_->import_texture_asset(), std::invalid_argument);
+    EXPECT_EQ(invoke("asset.import_texture"), editor::OperatorResult::Disabled);
     context_.select(target);
-    actions_->import_texture_asset();
+    EXPECT_EQ(invoke("asset.import_texture"), editor::OperatorResult::Cancelled);
     EXPECT_TRUE(target.get_component<vulcal::scene::SpriteRendererComponent>().texture_asset_id_.is_nil());
 }
 
@@ -447,7 +446,7 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
         output << "format_version: 1\nalbedo: [0.2, 0.3, 0.4]\nmetallic: 0.1\nroughness: 0.4\n";
     }
 
-    actions_->import_material_asset();
+    invoke("asset.import_material");
     const auto id = target.get_component<vulcal::scene::MeshRendererComponent>().material_asset_id_;
     EXPECT_EQ(last_filter_, "vmat");
     EXPECT_EQ(last_directory_, context_.assets_directory());
@@ -463,7 +462,7 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
         std::ofstream output(*open_path_);
         output << "format_version: 1\nalbedo: [0.8, 0.7, 0.6]\nmetallic: 0.9\nroughness: 0.2\n";
     }
-    actions_->import_material_asset();
+    invoke("asset.import_material");
     EXPECT_EQ(target.get_component<vulcal::scene::MeshRendererComponent>().material_asset_id_, id);
     const auto reloaded = assets_.load_material(id);
     ASSERT_TRUE(reloaded);
@@ -477,22 +476,21 @@ TEST_F(EditorActionsTest, ImportMaterialRefreshesSelectedEntityMaterialCache) {
 
 TEST_F(EditorActionsTest, PickerOperatorsRevalidateSelectionAndReportCancellation) {
     using namespace editor;
-    EditorRegistry registry(context_);
-    registry.add_plugin<AssetPlugin>(*actions_);
+    auto& registry = registry_;
     const auto target = context_.document().create_entity();
     const EditorContext request(context_, target);
     EXPECT_FALSE(registry.poll("script.assign", request));
     target.add_component<vulcal::scene::ScriptComponent>();
-    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Cancelled);
+    EXPECT_EQ(registry.invoke("script.assign", request), OperatorResult::Cancelled);
     EXPECT_EQ(last_filter_, "lua");
     const auto other = context_.document().create_entity();
     other.add_component<vulcal::scene::ScriptComponent>();
     open_path_ = context_.assets_directory() / "selected.lua";
     std::ofstream(*open_path_) << "return {}";
-    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Disabled);
+    EXPECT_EQ(registry.invoke("script.assign", request), OperatorResult::Disabled);
     EXPECT_TRUE(other.get_component<vulcal::scene::ScriptComponent>().script_path_.empty());
     context_.select(target);
-    EXPECT_EQ(registry.execute("script.assign", request), OperatorResult::Finished);
+    EXPECT_EQ(registry.invoke("script.assign", request), OperatorResult::Finished);
     EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "assets/selected.lua");
 }
 
@@ -503,7 +501,7 @@ TEST_F(EditorActionsTest, AssignsProjectRelativeScriptPathFromProject) {
     std::filesystem::create_directories(open_path_->parent_path());
     std::ofstream(*open_path_) << "return {}\n";
 
-    actions_->assign_script();
+    invoke("script.assign");
 
     EXPECT_EQ(last_filter_, "lua");
     EXPECT_EQ(last_directory_, context_.assets_directory());
@@ -520,7 +518,7 @@ TEST_F(EditorActionsTest, RejectsScriptSelectionOutsideProject) {
     open_path_                                                           = directory_ / "outside.lua";
     std::ofstream(*open_path_) << "return {}\n";
 
-    EXPECT_THROW(actions_->assign_script(), std::invalid_argument);
+    EXPECT_THROW(invoke("script.assign"), std::invalid_argument);
     EXPECT_EQ(target.get_component<vulcal::scene::ScriptComponent>().script_path_, "Assets/Scripts/old.lua");
 }
 
@@ -535,7 +533,7 @@ TEST_F(EditorActionsTest, RejectsScriptSymlinkThatResolvesOutsideProject) {
     if (error) GTEST_SKIP() << "symlink creation unavailable: " << error.message();
     open_path_ = alias;
 
-    EXPECT_THROW(actions_->assign_script(), std::invalid_argument);
+    EXPECT_THROW(invoke("script.assign"), std::invalid_argument);
     EXPECT_TRUE(target.get_component<vulcal::scene::ScriptComponent>().script_path_.empty());
 }
 
@@ -544,15 +542,15 @@ TEST_F(EditorActionsTest, ImportRequiresSelectedMeshRenderer) {
     target.add_component<vulcal::scene::MeshRendererComponent>();
     context_.document().create_entity();
 
-    EXPECT_THROW(actions_->import_mesh_asset(), std::invalid_argument);
-    EXPECT_THROW(actions_->import_material_asset(), std::invalid_argument);
-    EXPECT_THROW(actions_->import_texture_asset(), std::invalid_argument);
+    EXPECT_EQ(invoke("asset.import_mesh"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_material"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_texture"), editor::OperatorResult::Disabled);
     EXPECT_TRUE(target.get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_.is_nil());
 
     context_.select(vulcal::scene::Entity{});
-    EXPECT_THROW(actions_->import_mesh_asset(), std::invalid_argument);
-    EXPECT_THROW(actions_->import_material_asset(), std::invalid_argument);
-    EXPECT_THROW(actions_->import_texture_asset(), std::invalid_argument);
+    EXPECT_EQ(invoke("asset.import_mesh"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_material"), editor::OperatorResult::Disabled);
+    EXPECT_EQ(invoke("asset.import_texture"), editor::OperatorResult::Disabled);
 }
 
 TEST_F(EditorActionsTest, CancelledImportPreservesSelectedMeshAndCaches) {
@@ -563,7 +561,7 @@ TEST_F(EditorActionsTest, CancelledImportPreservesSelectedMeshAndCaches) {
     const auto cpu                                                              = assets_.load_mesh(id);
     const auto gpu                                                              = gpu_resources_->resolve(id);
 
-    actions_->import_mesh_asset();
+    EXPECT_EQ(invoke("asset.import_mesh"), editor::OperatorResult::Cancelled);
     EXPECT_EQ(context_.selected_entity(), target);
     EXPECT_EQ(target.get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_, id);
     EXPECT_EQ(assets_.load_mesh(id), cpu);
@@ -579,7 +577,7 @@ TEST_F(EditorActionsTest, FailedImportPreservesSelectedMeshAndCaches) {
     const auto gpu                                                              = gpu_resources_->resolve(id);
     open_path_                                                                  = context_.assets_directory() / "missing.obj";
 
-    EXPECT_THROW(actions_->import_mesh_asset(), std::invalid_argument);
+    EXPECT_THROW(invoke("asset.import_mesh"), std::invalid_argument);
     EXPECT_EQ(context_.selected_entity(), target);
     EXPECT_EQ(target.get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_, id);
     EXPECT_EQ(assets_.load_mesh(id), cpu);
@@ -587,12 +585,12 @@ TEST_F(EditorActionsTest, FailedImportPreservesSelectedMeshAndCaches) {
 }
 
 TEST_F(EditorActionsTest, GuardedOperationRecordsTheLatestError) {
-    actions_->run_guarded([] { throw std::runtime_error("first"); });
-    actions_->run_guarded([] { throw std::runtime_error("second"); });
-    const auto error = actions_->take_error();
+    registry_.interaction().run_guarded([] { throw std::runtime_error("first"); });
+    registry_.interaction().run_guarded([] { throw std::runtime_error("second"); });
+    const auto error = registry_.interaction().take_error();
     ASSERT_TRUE(error);
     EXPECT_EQ(*error, "second");
-    EXPECT_FALSE(actions_->take_error());
+    EXPECT_FALSE(registry_.interaction().take_error());
 }
 
 } // namespace

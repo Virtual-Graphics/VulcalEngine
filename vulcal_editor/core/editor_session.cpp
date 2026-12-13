@@ -1,4 +1,5 @@
 #include "vulcal_editor/core/editor_session.h"
+#include "base/logger.h"
 
 namespace editor {
 
@@ -8,6 +9,7 @@ void EditorSession::begin_play() {
     document_.prepare_edit();
     play_.start(scene(), selection_, project_directory());
     ++document_.generation_;
+    if (!uses_primary_camera()) base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
 }
 
 void EditorSession::end_play() {
