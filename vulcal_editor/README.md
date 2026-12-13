@@ -110,7 +110,36 @@ registry.execute("tools.rename_entity", ctx, RenameTools::Params{ "Sun" });  // 
 - **目标与生命周期**：[派发器](operators/operator_dispatch.cpp) 在等待前记录文档代次和目标 UUID，恢复时重新解析，空目标也不会转向新选择。普通编辑和撤销不改变代次；换场景、换项目或切换 Play 使旧调用失效。卸载所属插件会在销毁定义前释放调用；被依赖关系拒绝的卸载不会打断它。
 - **标准能力**：注册表派发的回调和 `registry.context()` 提供 `ctx.operators()` 与 `ctx.interaction()`。后者提供 `files.open_file`、`files.save_file`、`files.pick_folder` 和 `report_error`。独立构造的 `EditorContext(session)` 可作为派发输入，但它本身没有宿主。资源缓存、构建工具等长期依赖通过插件构造参数传入，不放进 Context。
 
-### 内置插件的使用方式
+## F3 命令搜索与操作选择菜单
+
+按 **F3** 或选择 **Edit → Command Search**，输入操作名称、稳定 ID、分类或描述。可以用空格分隔多个词，英文匹配忽略 ASCII 大小写。例如 `new project` 和 `project.new` 都能找到新建项目。用 ↑ / ↓ 循环选择可用项，Enter 或鼠标点击运行，Esc 关闭。灰色条目当前不可用。悬停可查看完整标题、ID、描述及状态查询异常。编辑文本、操控相机或已有弹窗时，全局 F3 会让出输入。
+
+[CommandSearchPlugin](plugins/command_search_plugin.cpp) 通过 `r.add_operator`、`r.menu` 和 `r.bind` 注册。其他插件只要注册操作，就能被[搜索](plugins/command_search.cpp)发现。没有菜单的 `script.assign` 和窗口自动生成的 `view.inspector` 都可以直接搜索。同一操作有多个入口时只显示一次。分类取首个主菜单名，缺省时使用 ID 的前缀。
+
+- `ctx.operators().operators()` 按注册顺序返回只读视图。在当前绘制期间使用 `operator_state(registry, ctx, op)` 查询可用性、勾选状态和动态标题，`registry.shortcut(op.id_)` 提供快捷键。状态查询应当无副作用，某一项抛错只会禁用该项。
+- `registry.revision()` 在成功发布插件变更或清空后更新。视图和其中的指针只借用到下次变更。搜索草稿只保留输入文本、选中 ID 和注册表版本。列表刷新或选中项失效的当帧会忽略 Enter，以免把按键交给替换后的同名操作。
+- 搜索沿用打开时的文档和目标。搜索 `entity.create` 并执行后，重新打开搜索可以看到 `Undo Create Entity`。选择 `project.new` 会进入已有参数表单，选择 `project.open` 会调用文件选择器。关闭搜索本身不会生成撤销记录。
+
+### 为插件添加操作选择菜单
+
+`Invoke::ActionMenu` 适合从一组已有操作中选择下一步。下面的代码可放进插件的 `register_editor(PluginRegistration& r)`，通过 F3 搜索 `tools.project` 即可打开。
+
+```cpp
+using namespace editor;
+r.add_operator({
+    .id_ = "tools.project",
+    .label_ = "Project Actions",
+    .invoke_ = Invoke::ActionMenu,
+    .draw_ = [](UILayout& ui, const EditorContext&) {
+        ui.action("project.new");
+        ui.action("project.open");
+    },
+});
+```
+
+菜单必须提供 `draw_`，可用原生参数保存筛选等交互状态。省略 `execute_`、`ready_` 和场景事务策略。宿主在选择后先释放菜单草稿并退出 ImGui 弹窗，再派发 `ui.action()` 记录的请求。普通按钮走 `invoke`，显式参数预设沿用 `execute`。选择的操作负责校验和事务。直接对菜单调用 `execute` 返回 `Disabled`。需要自定义列表时，可像搜索插件一样在绘制期间用 `ui.actions().defer(id, ctx.target_entity())` 提交选择，避免在当前弹窗中直接打开另一个弹窗。
+
+## 内置插件的使用方式
 
 原先通过 `layer.actions()` 调用的工作流已改用 `layer.registry()`。例如包含 `plugins/builtin_plugins.h` 后，可以通过 `registry.execute("project.new", registry.context(), editor::NewProjectParams{ directory, "Demo" })` 在已有目录创建项目。打开场景、另存为、导入资源和选择脚本都接受 `editor::FileParams{ path }`。`scene.save` 在无文件名时仅通过 `invoke` 询问路径，直接执行不会弹出系统窗口。
 
@@ -302,6 +331,7 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [ProjectSession](project/project_session.cpp) | 准备新项目，成功后切换资产缓存和活动文档 |
 | [EditorRegistry](core/editor_registry.h) | 原子发布插件贡献，管理操作定义、当前调用和插件生命周期 |
 | [标准交互](core/editor_interaction.h) | 可注入的文件选择与错误报告；[操作对话框](dialogs/operator_dialog.cpp) 统一绘制确认和参数 UI |
+| [CommandSearchPlugin](plugins/command_search_plugin.cpp) | 从操作注册表生成 F3 搜索结果，复用操作选择菜单和标准派发 |
 | [HistoryPlugin 与 ViewPlugin](plugins/builtin_plugins.cpp) | 注册编辑历史、重置布局与相应的菜单和工具栏项 |
 | [ViewportPlugin](plugins/viewport_plugin.cpp) | 持有视口面板、Gizmo 操作、相机输入、场景渲染、调试线和拾取 |
 | [Workspace](workspace/workspace.h) | 组织菜单、工具栏、停靠窗口、面板区域与状态栏，保存窗口显隐，派发面板请求 |
@@ -337,6 +367,8 @@ SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug/tests/editor
 SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug -E '^RHIRenderingTest\.' --output-on-failure
 ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 ```
+
+搜索测试覆盖[匹配、排序和动态状态](../tests/editor/registry.cpp)、[键盘导航、鼠标选择、插件替换和文档失效](../tests/editor/panels.cpp)以及[真实编辑器层的 F3、Edit 菜单和参数弹窗交接](../tests/editor/layer.cpp)。手动检查时，先用 F3 搜索 `new project` 打开表单并取消，再搜索 `create entity` 和 `undo create`，确认场景恢复。缩窄窗口后，检查图标、快捷键和长标题裁切。
 
 历史相关测试覆盖[嵌套取消与回滚失败](../tests/editor/history.cpp)、[Operator 事务与插件卸载](../tests/editor/registry.cpp)、[多目标交互](../tests/editor/document_history.cpp)、[组件快照](../tests/ecs/main.cpp)、[文档保存点和结构恢复](../tests/editor/document_history.cpp)、[连续编辑与取消](../tests/editor/panels.cpp)以及[资源引用回放](../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
 
