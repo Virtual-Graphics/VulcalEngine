@@ -16,7 +16,7 @@ ProjectSession::ProjectSession(EditorContext& context, vulcal::asset::AssetManag
 
 void ProjectSession::create(const std::filesystem::path& directory, const std::string& name) {
     context_.require_edit_mode();
-    ProjectManager project;
+    ProjectManager project(context_.schema());
     project.set_scene(project.create_scene());
     project.create_project(directory, name);
     activate(std::move(project));
@@ -24,7 +24,7 @@ void ProjectSession::create(const std::filesystem::path& directory, const std::s
 
 void ProjectSession::open(const std::filesystem::path& project_file) {
     context_.require_edit_mode();
-    ProjectManager project;
+    ProjectManager project(context_.schema());
     project.open_project(project_file);
     const auto last_scene = project.resolved_last_edited_scene();
     if (!last_scene.empty()) {

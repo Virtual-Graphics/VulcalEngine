@@ -43,6 +43,7 @@ public:
     EditorContext& context() { return context_; }
     const EditorContext& context() const { return context_; }
     EditorActions& actions();
+    PropertyEditor& property_editor() { return inspector_.properties(); }
     void play();
     void stop();
 

@@ -2,10 +2,12 @@
 #include "vulcal_editor/project/project.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 
 namespace vulcal::scene {
 class Scene;
+class SceneSchema;
 }
 
 namespace editor {
@@ -15,6 +17,9 @@ namespace editor {
 class ProjectManager {
 public:
     ProjectManager();
+    // Borrow the editor's registry for the entire project, including Save and Save As.
+    explicit ProjectManager(const vulcal::scene::SceneSchema& schema);
+    ProjectManager(const vulcal::scene::SceneSchema&&) = delete;
     ProjectManager(const ProjectManager&) = delete;
     ProjectManager& operator=(const ProjectManager&) = delete;
     ProjectManager(ProjectManager&&) noexcept;
@@ -52,6 +57,7 @@ public:
 private:
     void remember_last_edited_scene(const std::filesystem::path& scene_file);
 
+    std::reference_wrapper<const vulcal::scene::SceneSchema> schema_;
     std::filesystem::path current_project_file_;
     ProjectInfo current_project_info_;
     std::filesystem::path current_scene_file_;

@@ -31,7 +31,7 @@ bool EditorContext::uses_primary_camera() const {
 void EditorContext::begin_play() {
     if (playing()) return;
     const auto id = selection_id(selected_entity());
-    auto copy = std::make_unique<vulcal::scene::Scene>(scene());
+    auto copy = std::make_unique<vulcal::scene::Scene>(scene(), schema_);
     selected_ = copy->find_by_id(id);
     runtime_scene_ = std::move(copy);
 }
@@ -164,7 +164,7 @@ void EditorContext::duplicate_selected_entity() {
     const auto source = selected_entity();
     if (!source) return;
 
-    auto duplicate = scene().duplicate_entity(source);
+    auto duplicate = scene().duplicate_entity(source, schema_);
     mark_scene_changed();
     select(duplicate);
 }
@@ -176,6 +176,31 @@ void EditorContext::destroy_entity(vulcal::scene::Entity entity) {
     scene().destroy_entity(entity);
     if (selected_ == entity) selected_ = {};
     mark_scene_changed();
+}
+
+bool EditorContext::component_occupied(const vulcal::scene::ComponentBinding& binding) const {
+    using vulcal::scene::EnvironmentComponent;
+    return binding.type_ == typeid(EnvironmentComponent) && !scene().registry().view<const EnvironmentComponent>().empty();
+}
+
+void EditorContext::add_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding) {
+    require_edit_entity(entity);
+    if (binding.required_ || component_occupied(binding)) throw std::logic_error("Cannot add this component");
+    binding.attach_(entity);
+    mark_scene_changed();
+}
+
+void EditorContext::remove_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding) {
+    require_edit_entity(entity);
+    if (!binding.find_(scene().registry(), entity.handle())) return;
+    binding.remove_(entity);
+    mark_scene_changed();
+}
+
+void EditorContext::edit_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding,
+                                   const vulcal::scene::ComponentBinding::Edit& edit) {
+    require_edit_entity(entity);
+    if (binding.edit_(entity, edit)) mark_scene_changed();
 }
 
 void EditorContext::require_edit_entity(vulcal::scene::Entity entity) const {

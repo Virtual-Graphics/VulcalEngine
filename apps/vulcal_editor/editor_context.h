@@ -1,7 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/project/project_manager.h"
-#include "scene/scene.h"
+#include "scene/scene_schema.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -27,6 +27,9 @@ public:
         Saved,
         NeedsPath,
     };
+
+    vulcal::scene::SceneSchema& schema() { return schema_; }
+    const vulcal::scene::SceneSchema& schema() const { return schema_; }
 
     bool has_scene() const { return project_manager_.has_scene(); }
 
@@ -81,23 +84,17 @@ public:
         mark_scene_changed();
     }
 
-    template<typename Component>
-    void add_component(vulcal::scene::Entity entity) {
-        require_edit_entity(entity);
-        if constexpr (std::is_same_v<Component, vulcal::scene::EnvironmentComponent>) {
-            if (!scene().registry().view<Component>().empty()) throw std::logic_error("Only one of this component is supported per scene");
-        }
-        scene().add_component<Component>(entity);
-        mark_scene_changed();
-    }
+    bool component_occupied(const vulcal::scene::ComponentBinding& binding) const;
+    void add_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding);
+    void remove_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding);
+    void edit_component(vulcal::scene::Entity entity, const vulcal::scene::ComponentBinding& binding,
+                        const vulcal::scene::ComponentBinding::Edit& edit);
 
     template<typename Component>
-    void remove_component(vulcal::scene::Entity entity) {
-        require_edit_entity(entity);
-        if (!scene().has_component<Component>(entity)) return;
-        scene().remove_component<Component>(entity);
-        mark_scene_changed();
-    }
+    void add_component(vulcal::scene::Entity entity) { add_component(entity, schema_.binding(typeid(Component))); }
+
+    template<typename Component>
+    void remove_component(vulcal::scene::Entity entity) { remove_component(entity, schema_.binding(typeid(Component))); }
 
 private:
     friend class ProjectSession;
@@ -106,7 +103,8 @@ private:
     void reset_scene_document() noexcept;
     void mark_scene_changed() noexcept { ++scene_revision_; }
 
-    ProjectManager project_manager_;
+    vulcal::scene::SceneSchema schema_;
+    ProjectManager project_manager_{ schema_ };
     std::unique_ptr<vulcal::scene::Scene> runtime_scene_;
     vulcal::scene::Entity selected_;
     std::uint64_t scene_revision_ = 0;
