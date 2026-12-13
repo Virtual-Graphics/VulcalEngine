@@ -141,8 +141,12 @@ UIActions& UILayout::actions() const {
 }
 
 bool UILayout::action(std::string_view id, bool icon_only) {
+    return preset_action(id, icon_only, {});
+}
+
+bool UILayout::preset_action(std::string_view id, bool icon_only, OperatorPreset preset) {
     next();
-    return actions_ && actions_->button(id, icon_only);
+    return actions_ && actions_->button(id, icon_only, std::move(preset));
 }
 
 void UILayout::record(bool changed) {

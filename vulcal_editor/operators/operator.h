@@ -2,11 +2,15 @@
 
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace editor {
 
 class EditorContext;
 class UILayout;
+class EditorRegistry;
+
+using OperatorPreset = std::move_only_function<void(const EditorRegistry&, std::string_view, const EditorContext&)>;
 
 enum class OperatorResult { Finished, Cancelled, Disabled, Pending };
 enum class TransactionPolicy { None, Scene };

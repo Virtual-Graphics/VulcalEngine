@@ -140,16 +140,18 @@ void EditorLayer::on_update(base::Timestep dt) {
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
     viewport_.begin_frame();
-    registry_.workspace().draw(*actions_);
+    registry_.workspace().draw();
     session_.document().end_edit_frame();
+    registry_.draw_operator_dialog();
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!session_.playing()) {
         viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
     }
     if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
-        actions_->run_guarded([&] { registry_.execute(id, EditorContext(session_)); });
+        registry_.interaction().run_guarded([&] { registry_.invoke(id, registry_.context()); });
     }
+    if (auto error = registry_.interaction().take_error()) error_dialog_->open(std::move(*error));
     if (auto error = actions_->take_error()) error_dialog_->open(std::move(*error));
     error_dialog_->draw();
     imgui_->end_frame();

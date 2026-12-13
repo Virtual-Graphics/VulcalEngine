@@ -55,6 +55,7 @@ protected:
         ImGui::SetNextWindowSize({ 650.0f, 650.0f });
         registry_.workspace().draw_window("inspector");
         context_.document().end_edit_frame();
+        registry_.draw_operator_dialog();
         ImGui::Render();
     }
 
@@ -887,6 +888,69 @@ TEST_F(EditorPanels, ActionInPropertyDrawerExecutesAfterDraftCommitAndOnlyOnce) 
     click({ button.x + 5, button.y + 5 });
     frame();
     EXPECT_EQ(runs, 1);
+}
+
+TEST_F(EditorPanels, ReflectedDraftAndPresetButtonShareExecutionWithoutSharingParameters) {
+    using namespace editor;
+    struct Options { bool grid = false; };
+    ImVec2 button;
+    std::vector<bool> results;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.parameter_types().type<Options>("Options").property("grid", &Options::grid);
+        r.add_operator<Options>({ .id_ = "options.apply", .label_ = "Grid Settings",
+            .execute_ = [&](const EditorContext&, const Options& p) {
+                results.push_back(p.grid);
+                return OperatorResult::Finished;
+            }, .invoke_ = Invoke::PropertiesDialog });
+        r.property_drawer<Options>("grid", [](const PropertyField& field) {
+            field.value_.set(true);
+            return true;
+        });
+        r.panel({ "options.preset", "hierarchy", Region::Header, [&](UILayout& ui, const EditorContext& ctx) {
+            EXPECT_EQ(&ctx.operators(), &registry_);
+            ui.action("options.apply", Options{ false });
+            button = ImGui::GetItemRectMin();
+        } });
+    });
+    frame();
+    frame();
+    click({ button.x + 4, button.y + 4 });
+    ASSERT_EQ(results, (std::vector<bool>{ false }));
+    ASSERT_EQ(registry_.invoke("options.apply", registry_.context()), OperatorResult::Pending);
+    frame();
+    frame();
+    ASSERT_EQ(results.size(), 1u);
+    auto* dialog = ImGui::FindWindowByName("Grid Settings");
+    ASSERT_NE(dialog, nullptr);
+    ImGui::ActivateItemByID(dialog->GetID("OK"));
+    frame();
+    EXPECT_EQ(results, (std::vector<bool>{ false, true }));
+    EXPECT_TRUE(registry_.pending_operator().empty());
+}
+
+TEST_F(EditorPanels, ConfirmationClosesOnEscapeOrOwnerUnloadWithoutExecuting) {
+    using namespace editor;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.add_operator({ .id_ = "tools.confirm", .label_ = "Confirm Action",
+            .execute_ = [](const EditorContext&) { ADD_FAILURE(); return OperatorResult::Finished; },
+            .description_ = "Apply this operation?", .invoke_ = Invoke::Confirm });
+    });
+    auto open = [&] {
+        ASSERT_EQ(registry_.invoke("tools.confirm", registry_.context()), OperatorResult::Pending);
+        frame();
+        frame();
+        EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
+    };
+    open();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    frame();
+    EXPECT_TRUE(registry_.pending_operator().empty());
+    open();
+    ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    frame();
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
 }
 
 } // namespace

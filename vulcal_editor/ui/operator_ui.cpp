@@ -31,7 +31,7 @@ OperatorState state(const EditorRegistry& registry, const EditorContext& context
 
 } // namespace
 
-bool UIActions::button(std::string_view id, bool icon_only) {
+bool UIActions::button(std::string_view id, bool icon_only, OperatorPreset preset) {
     const auto* op = registry_.find(id);
     if (!op) return false;
     const auto [enabled, checked, title, failure] = state(registry_, context_, *op);
@@ -42,6 +42,7 @@ bool UIActions::button(std::string_view id, bool icon_only) {
     const bool clicked = icon_only && !op->icon_.empty() ? ui::icon_button(label.c_str()) : ImGui::Button(label.c_str());
     if (clicked) {
         pending_ = op->id_;
+        preset_ = std::move(preset);
         target_.reset();
     }
     if (checked) ImGui::PopStyleColor();
@@ -59,13 +60,16 @@ bool UIActions::button(std::string_view id, bool icon_only) {
 void UIActions::defer(std::string_view id, vulcal::scene::Entity target) {
     if (id.empty()) return;
     pending_ = id;
+    preset_ = {};
     target_ = target;
 }
 
 void UIActions::execute_pending() {
     if (pending_.empty()) return;
     const auto target = std::exchange(target_, {});
-    registry_.execute(std::exchange(pending_, {}), target ? EditorContext(context_.session(), target) : context_);
+    const auto id = std::exchange(pending_, {});
+    if (auto preset = std::exchange(preset_, {})) preset(registry_, id, context_);
+    else registry_.invoke(id, target ? registry_.context(target) : context_);
 }
 
 std::string_view draw_operator_menu(const EditorRegistry& registry, const EditorContext& context,

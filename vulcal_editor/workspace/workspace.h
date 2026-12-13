@@ -7,7 +7,6 @@
 
 namespace editor {
 
-class EditorActions;
 class EditorRegistry;
 class UILayout;
 
@@ -62,7 +61,7 @@ public:
     void set_open(std::string_view id, bool open);
     void reset_layout();
     void install_settings();
-    void draw(EditorActions& actions);
+    void draw();
     void draw_window(std::string_view id);
 
 private:

@@ -2,7 +2,6 @@
 #include "vulcal_editor/workspace/workspace_bars.h"
 
 #include "vulcal_editor/core/editor_registry.h"
-#include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/ui/operator_ui.h"
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/ui/ui_scope.h"
@@ -166,7 +165,7 @@ void Workspace::draw_window(std::string_view id) {
             break;
         }
     }
-    const EditorContext context(registry_.session_, registry_.session_.selected_entity());
+    const auto context = registry_.context(registry_.session_.selected_entity());
     UIActions requests(registry_, context);
     bool open = true;
     {
@@ -186,7 +185,7 @@ void Workspace::draw_window(std::string_view id) {
 // Use independent, unsaved tab content on small displays. Do not resize, undock
 // or rename any of the user's regular windows just to fit the smaller surface.
 void Workspace::draw_compact() {
-    const EditorContext context(registry_.session_, registry_.session_.selected_entity());
+    const auto context = registry_.context(registry_.session_.selected_entity());
     UIActions requests(registry_, context);
     {
         const auto* viewport = ImGui::GetMainViewport();
@@ -216,20 +215,21 @@ void Workspace::draw_compact() {
     requests.execute_pending();
 }
 
-void Workspace::draw(EditorActions& actions) {
+void Workspace::draw() {
+    auto& interaction = registry_.interaction();
     EditorRegistry::DispatchScope guard(registry_.dispatch_depth_);
-    const EditorContext context(registry_.session_);
-    actions.run_guarded([&] {
+    const auto context = registry_.context();
+    interaction.run_guarded([&] {
         const auto id = draw_main_menu(registry_, context);
-        if (!id.empty()) registry_.execute(id, context);
+        if (!id.empty()) registry_.invoke(id, context);
     });
-    actions.run_guarded([&] { draw_toolbar(registry_, context); });
+    interaction.run_guarded([&] { draw_toolbar(registry_, context); });
     const bool compact = ImGui::GetMainViewport()->WorkSize.x < ImGui::GetFontSize() * 52;
     dock_windows(compact);
-    if (compact) actions.run_guarded([&] { draw_compact(); });
+    if (compact) interaction.run_guarded([&] { draw_compact(); });
     else {
         for (const auto* window: registry_.windows()) {
-            actions.run_guarded([&] { draw_window(window->id_); });
+            interaction.run_guarded([&] { draw_window(window->id_); });
         }
     }
     draw_status_bar(context);

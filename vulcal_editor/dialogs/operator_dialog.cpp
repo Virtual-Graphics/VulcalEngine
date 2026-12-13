@@ -1,0 +1,95 @@
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/operator_ui.h"
+#include "vulcal_editor/ui/ui_scope.h"
+
+#include <algorithm>
+#include <imgui.h>
+
+namespace editor {
+namespace {
+
+constexpr auto modal_flags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings;
+
+void inline_error(const std::string& error, float width) {
+    if (error.empty()) return;
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    ImGui::TextColored({ 1.0f, 0.4f, 0.3f, 1.0f }, "%s", error.c_str());
+    ImGui::PopTextWrapPos();
+}
+
+} // namespace
+
+void EditorRegistry::draw_operator_dialog() {
+    require_idle();
+    const auto* op = find(pending_operator());
+    const auto title = op ? (op->dialog_title_.empty() ? op->label_ : op->dialog_title_) : std::string{};
+    // A pending call can disappear outside an ImGui frame (unload, Play, replacement).
+    // Close the old popup without ever calling its former plugin again.
+    if (!open_dialog_.empty() && open_dialog_ != title) {
+        if (ImGui::BeginPopupModal(open_dialog_.c_str(), nullptr, modal_flags)) {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
+        open_dialog_.clear();
+    }
+    if (!op) return;
+    if (open_dialog_.empty()) {
+        ImGui::OpenPopup(title.c_str());
+        open_dialog_ = title;
+    }
+    const auto* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
+    const float width = std::min(30 * ImGui::GetFontSize(), viewport->WorkSize.x * 0.9f);
+    const float outer_width = width + 2 * ImGui::GetStyle().WindowPadding.x;
+    ImGui::SetNextWindowSizeConstraints({ outer_width, 0 }, { outer_width, viewport->WorkSize.y * 0.95f });
+    if (!ImGui::BeginPopupModal(title.c_str(), nullptr, modal_flags)) {
+        if (!ImGui::IsPopupOpen(title.c_str())) {
+            cancel_operator();
+            open_dialog_.clear();
+        }
+        return;
+    }
+    ui::ScopeExit end{ [] { ImGui::EndPopup(); } };
+    bool submit = false;
+    try {
+        DispatchScope scope(dispatch_depth_);
+        const auto ctx = *resolve(*pending_);
+        UIActions actions(*this, ctx);
+        UILayout ui(*operators_.at(op->id_).types_, actions);
+        if (op->invoke_ == Invoke::Confirm && !op->custom_draw_) {
+            ui.hint(op->description_.empty() ? "Confirm this operation?" : op->description_);
+        } else {
+            pending_->call_->draw(ui, ctx);
+        }
+        if (ui.changed()) pending_->error_.clear();
+        actions.execute_pending();
+        inline_error(pending_->error_, width);
+        ui.separator();
+        const auto current = resolve(*pending_);
+        ui.enabled(current && poll(op->id_, *current) && pending_->call_->ready(*current), [&](UILayout& footer) {
+            submit = footer.primary_button(op->confirm_label_.c_str());
+        });
+        ui.same_line();
+    } catch (const std::exception& error) {
+        inline_error(error.what(), width);
+    } catch (...) {
+        inline_error("Could not draw operator properties", width);
+    }
+    if (ImGui::Button("Cancel") || (!ImGui::IsAnyItemActive() && ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
+        cancel_operator();
+    } else if (submit) {
+        try {
+            confirm_operator();
+        } catch (const std::exception& error) {
+            pending_->error_ = error.what();
+        } catch (...) {
+            pending_->error_ = "Unknown editor operation error";
+        }
+    }
+    if (!pending_) {
+        ImGui::CloseCurrentPopup();
+        open_dialog_.clear();
+    }
+}
+
+} // namespace editor

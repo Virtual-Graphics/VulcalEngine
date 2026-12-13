@@ -60,6 +60,7 @@ add_library(vulcal_editor_lib STATIC
     plugins/builtin_plugins.cpp
     editor_layer.cpp
     editor_actions.cpp
+    dialogs/operator_dialog.cpp
     dialogs/dialog.cpp
     dialogs/new_project_dialog.cpp
     dialogs/build_settings_dialog.cpp

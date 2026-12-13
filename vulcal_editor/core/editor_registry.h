@@ -126,6 +126,7 @@ public:
     std::string_view pending_operator() const;
     OperatorResult confirm_operator() const;
     void cancel_operator() const;
+    void draw_operator_dialog();
     ImGuiKeyChord shortcut(std::string_view id) const;
     std::span<const std::string> main_menus() const { return main_menus_; }
     std::span<const MenuEntry> menus() const { return menus_; }
@@ -183,6 +184,7 @@ private:
     std::unordered_map<std::string_view, Binding> operators_;
     mutable EditorInteraction interaction_;
     mutable std::optional<Pending> pending_;
+    std::string open_dialog_;
     std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;

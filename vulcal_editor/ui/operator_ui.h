@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/operators/operator.h"
 
 #include <optional>
 #include <string>
@@ -14,7 +15,7 @@ class UIActions {
 public:
     UIActions(const EditorRegistry& registry, EditorContext context) : registry_(registry), context_(context) {}
     const EditorRegistry& registry() const { return registry_; }
-    bool button(std::string_view id, bool icon_only = false);
+    bool button(std::string_view id, bool icon_only = false, OperatorPreset preset = {});
     void defer(std::string_view id, vulcal::scene::Entity target);
     void execute_pending();
 
@@ -22,6 +23,7 @@ private:
     const EditorRegistry& registry_;
     EditorContext context_;
     std::string pending_;
+    OperatorPreset preset_;
     std::optional<vulcal::scene::Entity> target_;
 };
 

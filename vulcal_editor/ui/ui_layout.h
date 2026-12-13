@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/ui/property_ui.h"
+#include "vulcal_editor/operators/operator.h"
 
 #include <vector>
 
@@ -46,6 +47,12 @@ public:
     bool primary_button(const char* label);
     UIActions& actions() const;
     bool action(std::string_view id, bool icon_only = false);
+    template<typename Params> requires std::is_class_v<Params>
+    bool action(std::string_view id, Params params, bool icon_only = false) {
+        return preset_action(id, icon_only, [params = std::move(params)](const auto& registry, auto key, const auto& ctx) mutable {
+            registry.execute(key, ctx, std::move(params));
+        });
+    }
     void custom(const std::function<bool()>& draw);
 
     void properties(vulcal::reflect::ValueRef object);
@@ -60,6 +67,7 @@ private:
     void field(vulcal::reflect::ValueRef object, const vulcal::reflect::PropertyInfo& property,
                std::optional<vulcal::reflect::Range> range);
     void clipped_text(std::string_view text, float width, bool framed = false);
+    bool preset_action(std::string_view id, bool icon_only, OperatorPreset preset);
     void next();
     void record(bool changed);
 
