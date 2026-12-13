@@ -5,9 +5,9 @@
 ## 从复制实体看一次完整操作
 
 1. [EntityPlugin](plugins/entity_plugin.cpp) 注册 `entity.duplicate`，将它接到 `hierarchy.entity` 右键菜单和 `Ctrl+D`。
-2. [HierarchyPanel](panels/hierarchy_panel.cpp) 将右键行对应的实体传给 [EditorContext](core/editor_context.h)。快捷键不传显式目标，使用当前选择。右键打开菜单本身不改变选择。
+2. [HierarchyPlugin](panels/hierarchy_panel.cpp) 将右键行对应的实体传给 [EditorContext](core/editor_context.h)。快捷键不传显式目标，使用当前选择。右键打开菜单本身不改变选择。
 3. [菜单和快捷键](ui/operator_ui.cpp) 查询同一份注册数据。相机捕获、文本输入、活动控件和弹窗会阻止全局快捷键。菜单使用 Operator ID 建立 ImGui 控件 ID，显示名可以独立修改。
-4. Hierarchy 在遍历结束后执行操作。[EditorRegistry](core/editor_registry.cpp) 在执行前再次检查 `poll`。Play 期间、目标失效或存在 Environment 组件时禁止复制。显式目标失效时不会退回到选中项。
+4. [Workspace](workspace/workspace.cpp) 在 Hierarchy 窗口绘制结束后执行操作。[EditorRegistry](core/editor_registry.cpp) 在执行前再次检查 `poll`。Play 期间、目标失效或存在 Environment 组件时禁止复制。显式目标失效时不会退回到选中项。
 5. [SceneDocument](services/scene_document.cpp) 使用会话的 Schema 复制实体，成功后增加修订号并选中副本。失败时原选择和修订号保持不变。
 
 ## 新增一个静态插件
@@ -55,8 +55,43 @@ editor_layer.registry().add_plugin<SelectionTools>();
 - `EditorRegistry` 绑定一个 `EditorSession`。插件 ID 和操作 ID 分别唯一。同一菜单内不允许重复引用同一操作，全局按键组合也必须唯一。发生冲突或注册函数抛出异常时，注册表不会留下部分条目。
 - 插件实例地址稳定，回调可以捕获 `this`。通过构造参数借用的服务需要比插件活得更久。临时 `PluginRegistration` 只在注册期间有效。注册表回滚覆盖注册项，插件持有的资源由插件析构负责。
 - `poll_` 和 `checked_` 应当只查询状态。操作返回 `Finished`、`Cancelled` 或 `Disabled`。调用未知 ID 会抛出异常。编辑器通过 `EditorActions::run_guarded()` 将执行异常交给错误对话框。绘制菜单时遇到状态查询异常会禁用相应条目，悬停可查看错误。
-- 在回调之外调用 `remove_plugin(id)`。仍被其他插件引用时，先移除依赖方。编辑器关闭时按注册逆序清理。注册表变更后应重新查询 `find()` 结果和菜单、按键视图。
+- 在回调之外调用 `remove_plugin(id)`。仍被其他插件引用时，先移除依赖方。编辑器关闭时按注册逆序清理。注册表变更后应重新查询 `find()`、`find_window()` 的结果和菜单、按键、窗口、面板、工具栏视图。
 - `EditorContext` 只在本次调用期间借用。需要跨帧跟踪实体的工具应在当前场景中重新解析 UUID。场景切换、进入和退出 Play 都可能改变实体所在的场景。
+
+## 注册窗口、面板与工具栏
+
+窗口是可停靠的容器，面板负责绘制窗口内的一段内容。下例添加一个默认关闭的 Scene Tools 窗口，在工具栏右侧放置开关，并在 Inspector 的组件列表与 Add Component 之间插入一个折叠区。无须修改 `EditorLayer` 或手写 ImGui 窗口。
+
+```cpp
+#include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/ui/ui_layout.h"
+#include <IconsLucide.h>
+
+struct SceneTools {
+    static constexpr auto id = "tools.scene";
+
+    void register_editor(editor::PluginRegistration& r) {
+        using namespace editor;
+        r.window({ .id_ = "scene_tools", .title_ = "Scene Tools", .dock_ = DockArea::Left,
+                   .icon_ = ICON_LC_BOXES, .default_open_ = false });
+        r.panel({ "scene_tools.main", "scene_tools", Region::Content,
+            [](UILayout& ui, const EditorContext&) { ui.action("entity.create"); } });
+        r.panel({ .id_ = "scene_tools.selection", .window_ = "inspector",
+            .draw_ = [](UILayout& ui, const EditorContext&) { ui.action("entity.duplicate"); },
+            .title_ = "Selection tools",
+            .poll_ = [](const EditorContext& ctx) { return static_cast<bool>(ctx.target_entity()); } });
+        r.toolbar("view.scene_tools", ToolbarGroup::Right);
+    }
+};
+```
+
+在 `push_layer` 之后调用 `editor_layer.registry().add_plugin<SceneTools>();`。打开 **View → Scene Tools**，即可在左侧标签页创建实体。选中实体后，Inspector 才会显示 Selection tools。通过 `editor_layer.registry().remove_plugin(SceneTools::id);` 可同时移除窗口、面板、菜单项和按钮。
+
+- **窗口**：`r.window` 自动注册 `view.<窗口 ID>` 操作和 View 菜单项。窗口和面板 ID 各自全局唯一，仅使用英文字母、数字、`.`、`_` 和 `-`。更改标题或图标时保持 ID 不变，以保留停靠位置。`DockArea` 支持 `Left`、`Center`、`Right` 和 `Floating`（默认）。
+- **区域**：按 `Header` → `Content`（默认）→ `Footer` 绘制，同一区域按注册顺序排列。`poll_` 为假时隐藏面板，`title_` 非空时生成折叠区。Play 期间 [Inspector](panels/inspector_panel.cpp) 的扩展控件与内置控件一起禁用。像 [Viewport](panels/viewport_panel.cpp) 这样的 `canvas_` 窗口可扩展 Header，但最多有一个 Content，不能添加 Footer。
+- **工具栏**：`r.toolbar` 复用已有 Operator 的图标、可用性和执行逻辑，每个操作只能绑定一次。可指定 `ToolbarGroup`（左、中、右）和 `ToolbarStyle`（`Icon`、`Label`、`Positive`、`Destructive`）。宽度不足时先收起文字，再将按钮移入 `…` 菜单。
+- **布局**：`registry.workspace()` 提供 `is_open`、`set_open` 和 `reset_layout`。窗口显隐与 ImGui 停靠位置一同写入 `vulcal_editor.ini`。窄窗口临时使用标签页，不覆盖常规停靠布局。**View → Reset Layout** 恢复各窗口的默认显隐与停靠区域。
 
 ## 用 UILayout 绘制属性和表单
 
@@ -97,7 +132,7 @@ bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs
 
 - `ui.changed()` 汇总属性、文本框和 `custom` 的写入。`ui.edit_state()` 还记录当帧的开始、结束和 Esc 取消信号。文本框按 Esc 恢复原文时，恢复本身也可能算一次写入。普通按钮点击不会自动标记文档为已修改。这些信号不等同于撤销历史。
 - 需要操作按钮时，按本次绘制的目标构造 [UIActions](ui/operator_ui.h)，例如 `editor::UIActions actions(registry, editor::EditorContext(session, entity));`，再用 `editor::UILayout ui(types, actions);` 或 `editor::UILayout ui(actions);`。`ui.action("script.assign", true)` 绘制仅图标按钮，点击只记录操作 ID，不在 Drawer 里执行。
-- [Inspector](panels/inspector_panel.cpp) 先完成组件草稿提交，结束遍历并关闭窗口作用域，再调用 `actions.execute_pending()`。资源导入和脚本选择会在执行前重新检查编辑模式、项目、目标实体和组件，防止选择变化时修改其他实体。不要从 Drawer 直接增删组件或切换场景。
+- 注册面板收到的 `UILayout` 已带有当前窗口的 `UIActions`。[Inspector](panels/inspector_panel.cpp) 先完成组件草稿提交和遍历，再由 Workspace 关闭窗口作用域并调用 `execute_pending()`。资源导入和脚本选择会在执行前重新检查编辑模式、项目、目标实体和组件，防止选择变化时修改其他实体。不要从 Drawer 直接增删组件或切换场景。
 
 ## 状态与生命周期
 
@@ -108,12 +143,13 @@ bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs
 | [Selection](services/selection.h) | 验证当前场景中的实体句柄，在编辑场景与 Play 副本之间按 UUID 恢复选择 |
 | [PlaySession](services/play_session.cpp) | 创建播放副本，项目有脚本根目录时启动脚本，退出时在释放场景前停止脚本 |
 | [ProjectSession](project/project_session.cpp) | 准备新项目，成功后切换资产缓存和活动文档 |
-| [内置插件](plugins/builtin_plugins.cpp) | 注册项目、场景、窗口显隐、布局与 Gizmo 操作 |
-| [EditorLayer](editor_layer.cpp) | 装配服务和插件，驱动帧循环、窗口布局、渲染与拾取 |
+| [内置插件](plugins/builtin_plugins.cpp) | 注册项目、场景、重置布局与 Gizmo 操作，以及相应的菜单和工具栏项 |
+| [Workspace](workspace/workspace.h) | 组织菜单、工具栏、停靠窗口、面板区域与状态栏，保存窗口显隐，派发面板请求 |
+| [EditorLayer](editor_layer.cpp) | 装配服务和插件，驱动帧循环、渲染与拾取 |
 
 原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
 
-静态 C++ 插件可以注册操作、菜单、快捷键、对象布局和属性控件。面板、停靠布局和渲染调度仍由 `EditorLayer` 组织。窗口注册、Undo/Redo、Lua 编辑器插件和动态库加载尚未实现。
+每个 `EditorRegistry` 持有一个工作区。目前支持静态 C++ 插件，尚不支持多套工作区预设切换、Undo/Redo、Lua 编辑器插件或动态库加载。
 
 ## 验证
 
@@ -136,3 +172,5 @@ ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 建议优先检查[注册回滚与隔离](../tests/editor/registry.cpp)、[右键目标与选择](../tests/editor/panels.cpp)、[脚本启动失败](../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
 
 检查界面时，启动后直接选中 Sun，确认 Light 的色块与 RGB 值一致。缩窄 Inspector，检查标签换行、XYZ 轴标记和组件标题的 `…` 菜单。编辑实体名后按 Esc，应恢复原名。再从 File 新建项目，在 Build Settings 中检查长路径、重置和取消，确认取消不会写回项目配置。
+
+检查工作区时，调整 Inspector 的宽度，关闭它并重启。确认它仍处于关闭状态，从 View 重新打开后应保留原宽度。将主窗口缩到 540 px 宽，在标签页中切换 Inspector 和 Viewport，再放大，检查原有停靠位置。最后点击工具栏 Play、Stop 和 Reset Layout，检查状态栏、控件可用性和默认布局。
