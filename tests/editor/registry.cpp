@@ -86,6 +86,67 @@ struct BadPlugin {
     }
 };
 
+TEST(EditorRegistry, OnlySuccessfulOwnerRemovalResolvesTheActiveTool) {
+    std::vector<int> events;
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<TestPlugin>(events);
+    registry.add_plugin<Extension>(events);
+    auto& doc = session.document();
+    doc.set_scene(std::make_unique<vulcal::scene::Scene>());
+    const auto entity = session.scene().create_entity();
+    using vulcal::scene::TagComponent;
+    auto tool = doc.begin_interaction("Preview", TestPlugin::id);
+    tool.set_component(entity, TagComponent{ "Temporary" });
+    EXPECT_THROW(registry.remove_plugin(TestPlugin::id), std::invalid_argument);
+    ASSERT_TRUE(tool.active());
+    ASSERT_TRUE(registry.remove_plugin(Extension::id));
+    EXPECT_TRUE(tool.active());
+    EXPECT_EQ(entity.get_component<TagComponent>().name_, "Temporary");
+    ASSERT_TRUE(registry.remove_plugin(TestPlugin::id));
+    EXPECT_FALSE(tool.active());
+    EXPECT_EQ(entity.get_component<TagComponent>(), TagComponent{});
+    EXPECT_FALSE(doc.scene_dirty());
+    registry.add_plugin<TestPlugin>(events);
+    tool = doc.begin_interaction("Keep", TestPlugin::id, EditDecision::Commit);
+    tool.set_component(entity, TagComponent{ "Committed" });
+    registry.clear();
+    EXPECT_FALSE(tool.active());
+    EXPECT_EQ(doc.undo_label(), "Keep");
+    ASSERT_TRUE(doc.undo());
+    EXPECT_EQ(entity.get_component<TagComponent>(), TagComponent{});
+}
+
+TEST(EditorRegistry, FailedToolCancellationDoesNotPublishAPartialUninstall) {
+    struct Counter { int value_; };
+    struct Policy {
+        static int capture(const Counter& value) { return value.value_; }
+        static Counter restore(int state) {
+            if (state < 0) throw std::runtime_error("Invalid counter");
+            return Counter{ state };
+        }
+    };
+    std::vector<int> events;
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<TestPlugin>(events);
+    session.schema().component<Counter, Policy>("test.counter", "counter");
+    auto& doc = session.document();
+    doc.new_scene();
+    const auto entity = session.scene().create_entity();
+    entity.add_component<Counter>(Counter{ -1 });
+    auto tool = doc.begin_interaction("Preview", TestPlugin::id);
+    tool.set_component(entity, Counter{ 1 });
+    EXPECT_THROW(registry.remove_plugin(TestPlugin::id), std::runtime_error);
+    EXPECT_TRUE(registry.has_plugin(TestPlugin::id));
+    EXPECT_NE(registry.find("test.run"), nullptr);
+    EXPECT_TRUE(events.empty());
+    EXPECT_TRUE(doc.history_faulted());
+    EXPECT_TRUE(doc.scene_dirty());
+    EXPECT_FALSE(tool.active());
+    EXPECT_TRUE(registry.remove_plugin(TestPlugin::id));
+}
+
 TEST(EditorRegistry, FailedRegistrationDoesNotPublishPartialContributions) {
     std::vector<int> events;
     EditorSession session;

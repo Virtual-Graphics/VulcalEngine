@@ -197,7 +197,7 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
                 }
                 const auto label = gizmo_op_ == GizmoOperation::Translate ? "Move Entity"
                         : gizmo_op_ == GizmoOperation::Rotate ? "Rotate Entity" : "Scale Entity";
-                session.document().set_component(selected, transform, { "gizmo", dragging, gizmo_cancelled_, label });
+                session.document().set_component(selected, transform, { "gizmo", dragging, gizmo_cancelled_, label, ViewportPlugin::id });
             }
         }
 

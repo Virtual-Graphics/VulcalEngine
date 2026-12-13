@@ -63,7 +63,9 @@ public:
     std::string_view redo_label() const;
     bool undo();
     bool redo();
-    [[nodiscard]] SceneInteraction begin_interaction(std::string label);
+    [[nodiscard]] SceneInteraction begin_interaction(std::string label, std::string_view owner = {},
+                                                     EditDecision on_unload = EditDecision::Cancel);
+    void release_interaction(std::string_view owner);
     void finish_interaction();
     void cancel_interaction();
     void end_edit_frame();

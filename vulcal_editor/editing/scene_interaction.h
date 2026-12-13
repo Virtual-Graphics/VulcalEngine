@@ -1,9 +1,11 @@
 #pragma once
 
 #include "scene/scene_schema.h"
+#include "vulcal_editor/history/edit_history.h"
 
 #include <memory>
 #include <string_view>
+#include <vector>
 
 namespace editor {
 
@@ -16,6 +18,9 @@ struct EditInteraction {
     bool active_ = false;
     bool cancelled_ = false;
     std::string_view label_;
+    std::string_view owner_;
+    std::vector<std::string_view> contributors_;
+    EditDecision on_unload_ = EditDecision::Commit;
 };
 
 // Move-only tool handle. The document owns all snapshots. A handle expires on

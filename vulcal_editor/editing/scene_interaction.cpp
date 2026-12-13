@@ -18,16 +18,20 @@ struct ScenePreview {
     SceneDocument& document_;
     std::string label_;
     std::string source_; // Nonempty only for a frame-driven widget.
+    std::string owner_;
+    EditDecision on_unload_;
+    std::vector<std::string> contributors_;
     std::vector<Change> changes_;
     bool touched_ = false;
 
     bool continuing(base::UUID id, const ComponentBinding& binding, const EditInteraction& gesture) const {
-        return !source_.empty() && source_ == gesture.source_ && !changes_.empty() &&
+        return !source_.empty() && source_ == gesture.source_ && owner_ == gesture.owner_ && !changes_.empty() &&
                changes_.front().id_ == id && changes_.front().key_ == binding.key_;
     }
 };
 
 SceneInteraction& SceneInteraction::operator=(SceneInteraction&& other) noexcept {
+    if (this == &other) return *this;
     SceneInteraction previous(std::move(*this));
     preview_ = std::move(other.preview_);
     return *this;
@@ -87,12 +91,12 @@ bool SceneDocument::scene_dirty() const {
     }));
 }
 
-SceneInteraction SceneDocument::begin_interaction(std::string label) {
+SceneInteraction SceneDocument::begin_interaction(std::string label, std::string_view owner, EditDecision on_unload) {
     require_idle();
     history_.require_healthy();
     if (label.empty() || !project_manager_.has_scene()) throw std::logic_error("A scene interaction needs a scene and a label");
     finish_interaction();
-    preview_ = std::make_shared<ScenePreview>(*this, std::move(label));
+    preview_ = std::make_shared<ScenePreview>(*this, std::move(label), std::string{}, std::string(owner), on_unload);
     return SceneInteraction(preview_);
 }
 
@@ -134,7 +138,10 @@ void SceneDocument::apply_edit(Entity entity, const Binding& binding, Snapshot a
             history_.execute(std::move(label), component_record(id, binding.key_, before, after));
             return;
         }
-        preview_ = std::make_shared<ScenePreview>(*this, std::move(label), std::string(interaction.source_));
+        auto preview = std::make_shared<ScenePreview>(*this, std::move(label), std::string(interaction.source_),
+                                                       std::string(interaction.owner_), interaction.on_unload_);
+        for (auto id: interaction.contributors_) preview->contributors_.emplace_back(id);
+        preview_ = std::move(preview);
     }
     try {
         update_preview(entity, binding, std::move(after));
@@ -158,6 +165,13 @@ void SceneDocument::resolve_interaction(EditDecision decision) {
         throw;
     }
     preview_.reset();
+}
+
+void SceneDocument::release_interaction(std::string_view owner) {
+    if (!preview_ || owner.empty()) return;
+    if (preview_->owner_ == owner || std::ranges::contains(preview_->contributors_, owner)) {
+        resolve_interaction(preview_->on_unload_);
+    }
 }
 
 void SceneDocument::finish_interaction() { resolve_interaction(EditDecision::Commit); }

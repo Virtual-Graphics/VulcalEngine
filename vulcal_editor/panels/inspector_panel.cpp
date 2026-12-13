@@ -23,7 +23,7 @@ EditInteraction interaction(SceneDocument& document, const UILayout& ui) {
     // Tab or a click can transfer focus between fields of the same component
     // without an inactive frame. Do not merge the two edits.
     if (state.began_) document.finish_interaction();
-    return { "inspector", state.active_, state.cancelled_ };
+    return { "inspector", state.active_, state.cancelled_, {}, InspectorPlugin::id, state.contributors_ };
 }
 
 bool component_menu() {

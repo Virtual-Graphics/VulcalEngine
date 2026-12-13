@@ -1,5 +1,7 @@
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/core/editor_context.h"
+#include "vulcal_editor/ui/ui_layout.h"
+#include "base/logger.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -32,7 +34,14 @@ void PluginRegistration::bind(ImGuiKeyChord chord, std::string id) {
     bindings_.push_back({ chord, std::move(id) });
 }
 
-EditorRegistry::~EditorRegistry() { clear(); }
+EditorRegistry::~EditorRegistry() {
+    try {
+        clear();
+    } catch (...) {
+        base::log::error("[editor] Failed to resolve an interaction during plugin teardown");
+        while (!plugins_.empty()) plugins_.pop_back();
+    }
+}
 
 void EditorRegistry::require_idle() const {
     if (dispatch_depth_) throw std::logic_error("Cannot change plugins during editor callbacks");
@@ -70,7 +79,6 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
     auto it = std::ranges::find_if(plugins_, [&](const auto& entry) { return entry->id_ == id; });
     if (it == plugins_.end()) return false;
     // Refuse to orphan another plugin's panel, menu, toolbar or key binding.
-    session_.document().finish_interaction();
     rebuild_bindings(it->get());
     plugins_.erase(it);
     return true;
@@ -78,7 +86,8 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
-    session_.document().finish_interaction();
+    DispatchScope scope(dispatch_depth_);
+    for (const auto& plugin: plugins_) session_.document().release_interaction(plugin->id_);
     windows_.clear();
     panels_.clear();
     toolbar_.clear();
@@ -121,11 +130,12 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         }
         for (const auto& [type, drawer]: registration.objects_) {
             auto& slot = drawers[type].object_;
-            if (!drawer || slot) throw std::invalid_argument("Invalid or duplicate object drawer in " + plugin->id_);
-            slot = &drawer;
+            if (!drawer || slot.callback_) throw std::invalid_argument("Invalid or duplicate object drawer in " + plugin->id_);
+            slot = { &drawer, plugin->id_ };
         }
         for (const auto& field: registration.fields_) {
-            if (!field.draw_ || field.name_.empty() || !drawers[field.type_].fields_.emplace(field.name_, &field.draw_).second)
+            const OwnedDrawer<PropertyDrawer> drawer{ &field.draw_, plugin->id_ };
+            if (!field.draw_ || field.name_.empty() || !drawers[field.type_].fields_.emplace(field.name_, drawer).second)
                 throw std::invalid_argument("Invalid or duplicate property drawer: " + field.name_);
         }
         for (const auto& op: registration.operators_) {
@@ -155,6 +165,12 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
             bindings.push_back(binding);
         }
     }
+    // Validate every dependent binding first. A rejected removal must not
+    // commit a drag, and a failed cancellation must not publish new bindings.
+    if (exclude) {
+        DispatchScope scope(dispatch_depth_);
+        session_.document().release_interaction(exclude->id_);
+    }
     windows_.swap(windows);
     panels_.swap(panels);
     toolbar_.swap(toolbar);
@@ -167,9 +183,11 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
 
 bool EditorRegistry::draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const {
     const auto it = drawers_.find(object.type());
-    if (it == drawers_.end() || !it->second.object_) return false;
+    if (it == drawers_.end() || !it->second.object_.callback_) return false;
     DispatchScope scope(dispatch_depth_);
-    (*it->second.object_)(ui, object);
+    const auto& drawer = it->second.object_;
+    (*drawer.callback_)(ui, object);
+    if (ui.changed()) ui.edit_.contributors_.push_back(drawer.owner_);
     return true;
 }
 
@@ -178,7 +196,10 @@ bool EditorRegistry::draw_property(std::type_index type, const PropertyField& fi
         const auto& fields = it->second.fields_;
         if (const auto found = fields.find(field.property_.name()); found != fields.end()) {
             DispatchScope scope(dispatch_depth_);
-            return (*found->second)(field);
+            const auto& drawer = found->second;
+            const bool changed = (*drawer.callback_)(field);
+            if (changed) field.ui_.edit_.contributors_.push_back(drawer.owner_);
+            return changed;
         }
     }
     return field.draw_default();

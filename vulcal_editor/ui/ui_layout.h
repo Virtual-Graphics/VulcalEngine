@@ -2,6 +2,8 @@
 
 #include "vulcal_editor/ui/property_ui.h"
 
+#include <vector>
+
 namespace editor {
 
 class EditorRegistry;
@@ -17,6 +19,8 @@ public:
         bool changed_ = false;
         bool ended_ = false;
         bool cancelled_ = false;
+        // Borrowed only until the current draw is submitted to the document.
+        std::vector<std::string_view> contributors_;
     };
 
     UILayout() = default;
@@ -51,6 +55,7 @@ public:
     const EditState& edit_state() const { return edit_; }
 
 private:
+    friend class EditorRegistry;
     const vulcal::reflect::TypeInfo& type_of(vulcal::reflect::ValueRef object) const;
     void field(vulcal::reflect::ValueRef object, const vulcal::reflect::PropertyInfo& property,
                std::optional<vulcal::reflect::Range> range);

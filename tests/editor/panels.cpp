@@ -326,6 +326,8 @@ TEST_F(EditorPanels, MovingFocusWithinOneComponentAndUnloadingItsDrawerFinishSep
         frame();
         EXPECT_TRUE(doc.interacting());
     }
+    ASSERT_TRUE(registry_.remove_plugin(editor::ComponentDrawers::id)); // Draws other fields, not this pair.
+    EXPECT_TRUE(doc.interacting());
     ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
     EXPECT_FALSE(doc.interacting());
     ASSERT_TRUE(doc.undo());

@@ -115,9 +115,14 @@ private:
     friend class Workspace;
     bool draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const;
     bool draw_property(std::type_index type, const PropertyField& field) const;
+    template<typename Drawer>
+    struct OwnedDrawer {
+        const Drawer* callback_ = nullptr;
+        std::string_view owner_;
+    };
     struct Drawers {
-        const ObjectDrawer* object_ = nullptr;
-        std::unordered_map<std::string_view, const PropertyDrawer*> fields_;
+        OwnedDrawer<ObjectDrawer> object_;
+        std::unordered_map<std::string_view, OwnedDrawer<PropertyDrawer>> fields_;
     };
     struct DispatchScope {
         explicit DispatchScope(unsigned& depth) : depth_(depth) { ++depth_; }
