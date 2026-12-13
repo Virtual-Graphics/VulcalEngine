@@ -3,13 +3,13 @@
 #include "base/path_utils.h"
 #include "common/nfd/file_dialog.h"
 #include "vulcal_editor/editor_actions.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
 
 namespace editor {
 
-BuildSettingsDialog::BuildSettingsDialog(const EditorContext& context, EditorActions& actions)
+BuildSettingsDialog::BuildSettingsDialog(const EditorSession& context, EditorActions& actions)
         : Dialog("Build Settings"), context_(context), actions_(actions) {}
 
 void BuildSettingsDialog::open() {

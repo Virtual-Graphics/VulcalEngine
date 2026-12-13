@@ -39,24 +39,15 @@ EditorActions& EditorLayer::actions() {
 }
 
 void EditorLayer::play() {
-    if (context_.playing()) return;
+    if (session_.playing()) return;
     viewport_.release_camera();
-    context_.begin_play();
-    if (!context_.uses_primary_camera()) {
+    session_.begin_play();
+    if (!session_.uses_primary_camera()) {
         base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
-    }
-    try {
-        script_runtime_.start(context_.scene(), context_.project_directory());
-    } catch (...) {
-        stop();
-        throw;
     }
 }
 
-void EditorLayer::stop() {
-    script_runtime_.stop();
-    context_.end_play();
-}
+void EditorLayer::stop() { session_.end_play(); }
 
 void EditorLayer::on_attach() {
     base_window_title_ = application().get_window().title();
@@ -96,13 +87,13 @@ void EditorLayer::on_attach() {
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
-    actions_                             = std::make_unique<EditorActions>(context_, assets_, *gpu_resources_);
-    new_project_dialog_                  = std::make_unique<NewProjectDialog>(context_, *actions_);
-    build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(context_, *actions_);
+    actions_                             = std::make_unique<EditorActions>(session_, assets_, *gpu_resources_);
+    new_project_dialog_                  = std::make_unique<NewProjectDialog>(session_, *actions_);
+    build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(session_, *actions_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
     actions_->new_scene();
-    const auto entity_count = context_.scene().registry().view<vulcal::scene::TagComponent>().size();
+    const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);
 }
 
@@ -124,7 +115,7 @@ void EditorLayer::on_detach() {
 void EditorLayer::draw_file_menu() {
     if (!ImGui::BeginMenu("File")) return;
 
-    ImGui::BeginDisabled(context_.playing());
+    ImGui::BeginDisabled(session_.playing());
 
     if (ImGui::MenuItem("New Project...")) {
         viewport_.release_camera();
@@ -134,17 +125,17 @@ void EditorLayer::draw_file_menu() {
 
     ImGui::Separator();
 
-    ImGui::BeginDisabled(!context_.has_project());
-    if (ImGui::MenuItem("Build Settings...", nullptr, false, context_.has_project())) {
+    ImGui::BeginDisabled(!session_.has_project());
+    if (ImGui::MenuItem("Build Settings...", nullptr, false, session_.has_project())) {
         build_settings_dialog_->open();
     }
-    if (ImGui::MenuItem("Build", nullptr, false, context_.has_project() && !context_.playing()))
+    if (ImGui::MenuItem("Build", nullptr, false, session_.has_project() && !session_.playing()))
         actions_->run_guarded([this] { actions_->build_project(); });
     ImGui::Separator();
     if (ImGui::MenuItem("New Scene", "Ctrl+N")) actions_->run_guarded([this] { actions_->new_scene(); });
     if (ImGui::MenuItem("Open Scene...", "Ctrl+O")) actions_->run_guarded([this] { actions_->open_scene(); });
 
-    ImGui::BeginDisabled(!context_.has_scene());
+    ImGui::BeginDisabled(!session_.has_scene());
     if (ImGui::MenuItem("Save Scene", "Ctrl+S")) actions_->run_guarded([this] { actions_->save_scene(); });
     if (ImGui::MenuItem("Save Scene As...", "Ctrl+Shift+S")) actions_->run_guarded([this] { actions_->save_scene_as(); });
     ImGui::EndDisabled();
@@ -157,16 +148,16 @@ void EditorLayer::draw_file_menu() {
 }
 
 void EditorLayer::handle_shortcuts() {
-    if (context_.playing() || viewport_.controlling_camera() || ImGui::GetIO().WantTextInput ||
+    if (session_.playing() || viewport_.controlling_camera() || ImGui::GetIO().WantTextInput ||
         ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
         return;
 
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal)) {
-        actions_->run_guarded([this] { context_.duplicate_selected_entity(); });
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal) && session_.selected_entity()) {
+        actions_->run_guarded([this] { session_.document().duplicate_entity(session_.selected_entity()); });
         return;
     }
 
-    if (!context_.has_project()) return;
+    if (!session_.has_project()) return;
 
     const bool new_scene     = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, ImGuiInputFlags_RouteGlobal);
     const bool open_scene    = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal);
@@ -176,13 +167,13 @@ void EditorLayer::handle_shortcuts() {
         actions_->run_guarded([this] { actions_->new_scene(); });
     } else if (open_scene) {
         actions_->run_guarded([this] { actions_->open_scene(); });
-    } else if (context_.has_scene() && save_scene_as) {
+    } else if (session_.has_scene() && save_scene_as) {
         actions_->run_guarded([this] { actions_->save_scene_as(); });
-    } else if (context_.has_scene() && save_scene) {
+    } else if (session_.has_scene() && save_scene) {
         actions_->run_guarded([this] { actions_->save_scene(); });
     }
 
-    if (!context_.playing() && !viewport_.controlling_camera() &&
+    if (!session_.playing() && !viewport_.controlling_camera() &&
         !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl) {
         if (ImGui::IsKeyPressed(ImGuiKey_Q)) viewport_.set_gizmo_operation(GizmoOperation::None);
         else if (ImGui::IsKeyPressed(ImGuiKey_W)) viewport_.set_gizmo_operation(GizmoOperation::Translate);
@@ -195,9 +186,9 @@ void EditorLayer::draw_workspace() {
     if (ImGui::BeginMainMenuBar()) {
         draw_file_menu();
         if (ImGui::BeginMenu("Scene")) {
-            if (ImGui::MenuItem("Play", nullptr, false, context_.has_scene() && !context_.playing()))
+            if (ImGui::MenuItem("Play", nullptr, false, session_.has_scene() && !session_.playing()))
                 actions_->run_guarded([this] { play(); });
-            if (ImGui::MenuItem("Stop", nullptr, false, context_.playing()))
+            if (ImGui::MenuItem("Stop", nullptr, false, session_.playing()))
                 actions_->run_guarded([this] { stop(); });
             ImGui::EndMenu();
         }
@@ -240,16 +231,16 @@ void EditorLayer::draw_workspace() {
 
 void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
-    if (context_.playing()) script_runtime_.update(dt.get_seconds());
+    session_.update_play(dt.get_seconds());
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
     draw_workspace();
-    hierarchy_.draw(context_, hierarchy_open_);
-    inspector_.draw(context_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &context_);
+    hierarchy_.draw(session_, hierarchy_open_);
+    inspector_.draw(session_, inspector_open_, actions_.get());
+    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
-    if (!context_.playing()) {
+    if (!session_.playing()) {
         viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
     }
     handle_shortcuts();
@@ -261,10 +252,10 @@ void EditorLayer::on_update(base::Timestep dt) {
 
 void EditorLayer::update_window_title() {
     auto title = base_window_title_;
-    if (context_.has_scene()) {
+    if (session_.has_scene()) {
         title += " - ";
-        title += base::path_to_utf8(context_.suggested_scene_name());
-        if (context_.scene_dirty()) title += " *";
+        title += base::path_to_utf8(session_.document().suggested_scene_name());
+        if (session_.document().scene_dirty()) title += " *";
     }
     application().get_window().set_title(std::move(title));
 }
@@ -284,12 +275,12 @@ void EditorLayer::on_render() {
             if (viewport_.visible()) {
                 vulcal::scene::SceneExtractor::Options options;
                 options.aspect_ = viewport_.aspect();
-                if (!context_.uses_primary_camera()) {
+                if (!session_.uses_primary_camera()) {
                     options.camera_override_ = viewport_.camera_data();
                 }
                 const auto main = vulchovy::render::import_render_attachments(fg, "Viewport", viewport_.attachments());
                 bb.add<vulchovy::render::MainTargetData>(main);
-                const auto render_data = extractor_->extract(context_.scene(), options);
+                const auto render_data = extractor_->extract(session_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
 
                 if (show_debug_lines_ && !debug_lines.empty()) {
@@ -318,13 +309,13 @@ void EditorLayer::on_render() {
     if (pick_request) {
         const std::uint32_t pick_id = renderer_->wait_and_read_pick_id();
         vulcal::scene::Entity picked;
-        if (pick_id != 0 && context_.has_scene()) {
-            const vulcal::scene::Entity candidate{ static_cast<entt::entity>(pick_id - 1u), context_.scene() };
+        if (pick_id != 0 && session_.has_scene()) {
+            const vulcal::scene::Entity candidate{ static_cast<entt::entity>(pick_id - 1u), session_.scene() };
             if (candidate.valid()) {
                 picked = candidate;
             }
         }
-        context_.select(picked);
+        session_.select(picked);
     }
 }
 

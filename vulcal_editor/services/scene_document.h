@@ -13,37 +13,20 @@
 
 namespace editor {
 
-class ProjectSession;
+class EditorSession;
+class PlaySession;
+class Selection;
 
-// Shared document and selection state. The context owns the project and scene
-// so panels never keep references to an old scene.
-class EditorContext {
+// The edit document is the only mutation path for tools, actions and inspectors.
+class SceneDocument {
 public:
-    EditorContext() = default;
-    EditorContext(const EditorContext&) = delete;
-    EditorContext& operator=(const EditorContext&) = delete;
+    SceneDocument(const SceneDocument&) = delete;
+    SceneDocument& operator=(const SceneDocument&) = delete;
 
     enum class SaveResult {
         Saved,
         NeedsPath,
     };
-
-    vulcal::scene::SceneSchema& schema() { return schema_; }
-    const vulcal::scene::SceneSchema& schema() const { return schema_; }
-
-    bool has_scene() const { return project_manager_.has_scene(); }
-
-    bool playing() const { return runtime_scene_ != nullptr; }
-    bool uses_primary_camera() const;
-    // Switch the active scene and rebind the current selection by UUID.
-    void begin_play();
-    // The owner must stop scripts before releasing their referenced scene.
-    void end_play();
-    void require_edit_mode() const;
-
-    // Editor mutations should go through the entity and component operations.
-    vulcal::scene::Scene& scene();
-    const vulcal::scene::Scene& scene() const;
 
     void set_scene(std::unique_ptr<vulcal::scene::Scene> scene);
     void new_scene();
@@ -51,22 +34,11 @@ public:
     SaveResult save_scene();
     void save_scene_as(std::filesystem::path scene_file);
 
-    bool has_project() const { return project_manager_.has_project(); }
-    std::filesystem::path project_directory() const;
-    std::filesystem::path project_file() const;
-    std::filesystem::path assets_directory() const;
-    std::filesystem::path library_directory() const;
-    std::filesystem::path build_directory() const;
-    const ProjectInfo& project_info() const;
-    void set_build_info(BuildInfo build_info);
-
     std::filesystem::path scene_dialog_directory() const;
     std::filesystem::path suggested_scene_name() const;
 
-    vulcal::scene::Entity selected_entity() const;
-    void select(vulcal::scene::Entity entity);
     vulcal::scene::Entity create_entity();
-    void duplicate_selected_entity();
+    void duplicate_entity(vulcal::scene::Entity source);
     void destroy_entity(vulcal::scene::Entity entity);
 
     // Advances for document replacement and successful edits, including edits
@@ -97,16 +69,20 @@ public:
     void remove_component(vulcal::scene::Entity entity) { remove_component(entity, schema_.binding(typeid(Component))); }
 
 private:
-    friend class ProjectSession;
-    void activate_project(ProjectManager&& project) noexcept;
+    friend class EditorSession;
+    SceneDocument(ProjectManager& project, Selection& selection, const PlaySession& play,
+                  const vulcal::scene::SceneSchema& schema)
+        : project_manager_(project), selection_(selection), play_(play), schema_(schema) {}
+
+    vulcal::scene::Scene& scene() const;
     void require_edit_entity(vulcal::scene::Entity entity) const;
     void reset_scene_document() noexcept;
     void mark_scene_changed() noexcept { ++scene_revision_; }
 
-    vulcal::scene::SceneSchema schema_;
-    ProjectManager project_manager_{ schema_ };
-    std::unique_ptr<vulcal::scene::Scene> runtime_scene_;
-    vulcal::scene::Entity selected_;
+    ProjectManager& project_manager_;
+    Selection& selection_;
+    const PlaySession& play_;
+    const vulcal::scene::SceneSchema& schema_;
     std::uint64_t scene_revision_ = 0;
     std::uint64_t saved_scene_revision_ = 0;
 };

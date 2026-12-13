@@ -1,4 +1,4 @@
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "scene/components.h"
@@ -24,7 +24,7 @@ protected:
         int width = 0, height = 0;
         io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
         io.Fonts->SetTexID(ImTextureID{ 1 });
-        context_.set_scene(std::make_unique<vulcal::scene::Scene>());
+        context_.document().set_scene(std::make_unique<vulcal::scene::Scene>());
     }
 
     void TearDown() override { ImGui::DestroyContext(); }
@@ -92,7 +92,7 @@ protected:
         frame();
     }
 
-    editor::EditorContext context_;
+    editor::EditorSession context_;
     editor::HierarchyPanel hierarchy_;
     editor::InspectorPanel inspector_;
     bool open_ = true;
@@ -118,7 +118,7 @@ TEST_F(EditorPanels, BlankContextMenuCreatesAndSelectsEntity) {
 }
 
 TEST_F(EditorPanels, EntityContextMenuDeletesEntityAndClearsInspectorSelection) {
-    auto entity = context_.create_entity();
+    auto entity = context_.document().create_entity();
     frame();
     frame();
     click(first_row(), ImGuiMouseButton_Right);
@@ -144,11 +144,11 @@ TEST_F(EditorPanels, DuplicateNamesRemainIndependentlySelectable) {
 }
 
 TEST_F(EditorPanels, InspectorEditsNameThroughTextInput) {
-    auto entity = context_.create_entity();
-    const auto revision = context_.scene_revision();
+    auto entity = context_.document().create_entity();
+    const auto revision = context_.document().scene_revision();
     frame();
     frame();
-    EXPECT_EQ(context_.scene_revision(), revision);
+    EXPECT_EQ(context_.document().scene_revision(), revision);
     auto* window = ImGui::FindWindowByName("Inspector");
     click({ window->DC.CursorStartPos.x + 40.0f, window->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
     auto& io = ImGui::GetIO();
@@ -160,11 +160,11 @@ TEST_F(EditorPanels, InspectorEditsNameThroughTextInput) {
     io.AddInputCharactersUTF8("Renamed entity");
     frame();
     EXPECT_EQ(entity.get_component<vulcal::scene::TagComponent>().name_, "Renamed entity");
-    EXPECT_GT(context_.scene_revision(), revision);
+    EXPECT_GT(context_.document().scene_revision(), revision);
 }
 
 TEST_F(EditorPanels, InspectorPreventsSingularScaleFromNumericInput) {
-    auto entity = context_.create_entity();
+    auto entity = context_.document().create_entity();
     frame();
     frame();
     auto* window = ImGui::FindWindowByName("Inspector");
@@ -189,7 +189,7 @@ TEST_F(EditorPanels, InspectorPreventsSingularScaleFromNumericInput) {
 }
 
 TEST_F(EditorPanels, InspectorAddsAndRemovesOptionalComponentThroughMenus) {
-    auto entity = context_.create_entity();
+    auto entity = context_.document().create_entity();
     frame();
     frame();
     open_add_component();
@@ -205,7 +205,7 @@ TEST_F(EditorPanels, InspectorAddsAndRemovesOptionalComponentThroughMenus) {
 }
 
 TEST_F(EditorPanels, InspectorAddsScriptComponentThroughMenu) {
-    auto entity = context_.create_entity();
+    auto entity = context_.document().create_entity();
     frame();
     frame();
     open_add_component();
@@ -232,20 +232,20 @@ TEST_F(EditorPanels, RegisteredComponentUsesDefaultWidgetsAndMenuWithoutACustomD
             .property("locked", &Movement::locked_, ReadOnly{}, Transient{})
             .property("speed", &Movement::speed_, Range{ 0, 12 }, Step{ 0.25 })
             .property("mode", &Movement::mode_);
-    const auto entity = context_.create_entity();
+    const auto entity = context_.document().create_entity();
     frame();
     frame();
     open_add_component();
     choose_popup_action(6);
     ASSERT_TRUE(entity.has_component<Movement>());
     const auto& component = entity.get_component<Movement>();
-    const auto revision = context_.scene_revision();
+    const auto revision = context_.document().scene_revision();
     click(inspector_row(6));
     EXPECT_TRUE(component.enabled_);
     EXPECT_FALSE(component.hidden_);
     click(inspector_row(7));
     EXPECT_TRUE(component.locked_);
-    EXPECT_EQ(context_.scene_revision(), revision + 1);
+    EXPECT_EQ(context_.document().scene_revision(), revision + 1);
     enter_number(inspector_row(8), "150");
     EXPECT_FLOAT_EQ(component.speed_, 12.0f);
     click(inspector_row(9));
@@ -264,7 +264,7 @@ TEST_F(EditorPanels, IntegerWidgetsPreserveValuesBeyondDoublePrecision) {
     context_.schema().component<Counters>("test.counters", "counters")
             .property("delta", &Counters::delta_)
             .property("ticks", &Counters::ticks_);
-    const auto entity = context_.create_entity();
+    const auto entity = context_.document().create_entity();
     const auto& counters = entity.add_component<Counters>();
     frame();
     frame();
@@ -283,7 +283,7 @@ TEST_F(EditorPanels, DrawerOverridesAreScopedAndCanDelegateToDefaultWidgets) {
     context_.schema().component<Custom>("test.custom", "custom")
             .property("speed", &Custom::speed_, DisplayName{ "Rate" }, Step{ 0.25 })
             .property("enabled", &Custom::enabled_);
-    const auto entity = context_.create_entity();
+    const auto entity = context_.document().create_entity();
     auto& custom = entity.add_component<Custom>();
     int calls = 0;
     inspector_.properties().component<Custom>([](const editor::InspectorGroup& group) {
@@ -297,21 +297,21 @@ TEST_F(EditorPanels, DrawerOverridesAreScopedAndCanDelegateToDefaultWidgets) {
         field.value_.set(0.0f);
         return true;
     });
-    const auto revision = context_.scene_revision();
+    const auto revision = context_.document().scene_revision();
     frame();
     frame();
     EXPECT_EQ(calls, 2);
-    EXPECT_EQ(context_.scene_revision(), revision);
+    EXPECT_EQ(context_.document().scene_revision(), revision);
     click(inspector_row(6));
     EXPECT_FLOAT_EQ(custom.speed_, 0.0f);
     click(inspector_row(7));
     EXPECT_TRUE(custom.enabled_);
-    EXPECT_EQ(context_.scene_revision(), revision + 2);
+    EXPECT_EQ(context_.document().scene_revision(), revision + 2);
 }
 
 TEST_F(EditorPanels, TransformRotationStoresRadiansAndCameraBoundsFollowTheOtherPlane) {
     using namespace vulcal::scene;
-    const auto entity = context_.create_entity();
+    const auto entity = context_.document().create_entity();
     auto& camera = entity.add_component<CameraComponent>();
     camera.perspective_far_ = 3.0f;
     frame();
@@ -327,7 +327,7 @@ TEST_F(EditorPanels, TransformRotationStoresRadiansAndCameraBoundsFollowTheOther
 
 TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {
     using namespace vulcal::scene;
-    const auto entity = context_.create_entity();
+    const auto entity = context_.document().create_entity();
     auto& light = entity.add_component<LightComponent>();
     bool range = false;
     bool shadows = false;
@@ -360,7 +360,7 @@ TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {
 
 TEST_F(EditorPanels, InspectorAllowsMultipleSceneLights) {
     context_.scene().create_entity("Sun").add_component<vulcal::scene::LightComponent>();
-    auto entity = context_.create_entity();
+    auto entity = context_.document().create_entity();
     frame();
     frame();
     open_add_component();
@@ -369,7 +369,7 @@ TEST_F(EditorPanels, InspectorAllowsMultipleSceneLights) {
 }
 
 TEST_F(EditorPanels, PlayingHierarchyAllowsSelectionButDisablesCreateAndDelete) {
-    context_.create_entity();
+    context_.document().create_entity();
     context_.begin_play();
     context_.select({});
     frame();
@@ -389,7 +389,7 @@ TEST_F(EditorPanels, PlayingHierarchyAllowsSelectionButDisablesCreateAndDelete) 
 }
 
 TEST_F(EditorPanels, PlayingInspectorDisablesNameAndAddComponent) {
-    context_.create_entity();
+    context_.document().create_entity();
     context_.begin_play();
     const auto runtime = context_.selected_entity();
     frame();
@@ -406,7 +406,7 @@ TEST_F(EditorPanels, PlayingInspectorDisablesNameAndAddComponent) {
 }
 
 TEST_F(EditorPanels, PlayingInspectorDisablesTransformAndComponentRemoval) {
-    auto edit = context_.create_entity();
+    auto edit = context_.document().create_entity();
     edit.add_component<vulcal::scene::ScriptComponent>().script_path_ = "assets/test.lua";
     context_.begin_play();
     const auto runtime = context_.selected_entity();

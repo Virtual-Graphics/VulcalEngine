@@ -4,7 +4,7 @@
 #include "common/imgui/imgui_renderer.h"
 #include "rhi/device.h"
 #include "scene/components.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #define GLM_ENABLE_EXPERIMENTAL
 #include <SDL3/SDL.h>
@@ -112,7 +112,7 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
 } // namespace
 
 void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
-                         EditorContext* context) {
+                         EditorSession* context) {
     const auto& limits = device.limits();
     visible_          = false;
     focused_          = false;
@@ -201,7 +201,7 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
                             } else if (gizmo_op_ == GizmoOperation::Scale) {
                                 transform.scale_ = scale_out;
                             }
-                            context->set_component(selected, transform);
+                            context->document().set_component(selected, transform);
                         }
                     }
                 }

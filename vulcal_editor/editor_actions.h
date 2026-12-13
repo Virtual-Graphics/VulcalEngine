@@ -22,7 +22,7 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class EditorContext;
+class EditorSession;
 
 // User operation workflows shared by menus and shortcuts. Dependencies outlive
 // the actions; errors propagate to the UI for presentation.
@@ -37,8 +37,8 @@ public:
         std::function<int(const std::filesystem::path&, const std::vector<std::string>&)> run_process;
     };
 
-    EditorActions(EditorContext& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources);
-    EditorActions(EditorContext& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources,
+    EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources);
+    EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources,
                   Dialogs dialogs);
 
     void create_project(const std::filesystem::path& directory, const std::string& name);
@@ -77,7 +77,7 @@ private:
     vulcal::scene::Entity require_selected_mesh_renderer(const char* asset_name) const;
     vulcal::scene::Entity require_selected_sprite_renderer(const char* asset_name) const;
     vulcal::scene::Entity require_selected_script() const;
-    EditorContext& context_;
+    EditorSession& context_;
     ProjectSession projects_;
     vulcal::asset::AssetManager& assets_;
     vulcal::asset::GPUResourceRegistry& gpu_resources_;

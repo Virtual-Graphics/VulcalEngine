@@ -1,7 +1,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 
 #include "vulcal_editor/editor_actions.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
@@ -11,7 +11,7 @@ namespace editor {
 namespace {
 using namespace vulcal;
 
-void draw_components(EditorContext& context, scene::Entity entity, const PropertyEditor& properties, InspectorActions& actions) {
+void draw_components(EditorSession& context, scene::Entity entity, const PropertyEditor& properties, InspectorActions& actions) {
     const auto& schema = context.schema();
     const auto& registry = context.scene().registry();
     for (const auto& binding: schema.components()) {
@@ -28,17 +28,17 @@ void draw_components(EditorContext& context, scene::Entity entity, const Propert
             ImGui::EndPopup();
         }
         if (remove && !context.playing()) {
-            context.remove_component(entity, binding);
+            context.document().remove_component(entity, binding);
         } else if (expanded) {
             const auto draw = [&](reflect::ValueRef object) { return properties.draw(schema.registry(), object, actions); };
             if (context.playing()) draw(*component);
-            else context.edit_component(entity, binding, draw);
+            else context.document().edit_component(entity, binding, draw);
         }
         ImGui::PopID();
     }
 }
 
-void add_component_menu(EditorContext& context, scene::Entity entity) {
+void add_component_menu(EditorSession& context, scene::Entity entity) {
     ImGui::TextDisabled("Right-click optional component headers to remove.");
     if (ImGui::Button("Add Component")) ImGui::OpenPopup("AddComponentMenu");
     if (!ImGui::BeginPopup("AddComponentMenu")) return;
@@ -49,10 +49,10 @@ void add_component_menu(EditorContext& context, scene::Entity entity) {
         if (attributes.has<reflect::Hidden>()) continue;
         const auto label = inspector_label(binding.key_, attributes);
         const bool attached = binding.find_(context.scene().registry(), entity.handle()).has_value();
-        const bool occupied = context.component_occupied(binding);
+        const bool occupied = context.document().component_occupied(binding);
         ImGui::PushID(binding.key_.c_str());
         if (ImGui::MenuItem(label.c_str(), nullptr, false, !attached && !occupied && !context.playing())) {
-            context.add_component(entity, binding);
+            context.document().add_component(entity, binding);
         }
         if ((attached || occupied) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", attached ? "Entity already has this component." : "Only one per scene is currently supported.");
@@ -66,7 +66,7 @@ void add_component_menu(EditorContext& context, scene::Entity entity) {
 
 InspectorPanel::InspectorPanel() { register_builtin_drawers(properties_); }
 
-void InspectorPanel::draw(EditorContext& context, bool& open, EditorActions* actions) const {
+void InspectorPanel::draw(EditorSession& context, bool& open, EditorActions* actions) const {
     if (!open) return;
     InspectorActions requests{ context.has_project() && actions && !context.playing() };
     if (ImGui::Begin("Inspector", &open)) {
@@ -75,7 +75,7 @@ void InspectorPanel::draw(EditorContext& context, bool& open, EditorActions* act
             const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
             ImGui::PushID(id.c_str());
             auto tag = entity.get_component<scene::TagComponent>();
-            if (ImGui::InputText("Name", &tag.name_)) context.set_component(entity, std::move(tag));
+            if (ImGui::InputText("Name", &tag.name_)) context.document().set_component(entity, std::move(tag));
             ImGui::TextDisabled("UUID: %s", id.c_str());
             draw_components(context, entity, properties_, requests);
             add_component_menu(context, entity);

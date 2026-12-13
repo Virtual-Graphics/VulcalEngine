@@ -12,7 +12,7 @@
 #include "common/nfd/file_dialog.h"
 #include "common/process.h"
 #include "common/project_paths.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 #include "scene/components.h"
 
 #include <stdexcept>
@@ -39,7 +39,7 @@ std::filesystem::path absolute_path(const std::filesystem::path& path) {
 
 } // namespace
 
-EditorActions::EditorActions(EditorContext& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources)
+EditorActions::EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources)
         : EditorActions(context, assets, gpu_resources,
                         Dialogs{
                             .open_file = [](const auto& filter, const auto& directory) { return apps::nfd::open_file(filter, directory); },
@@ -51,7 +51,7 @@ EditorActions::EditorActions(EditorContext& context, vulcal::asset::AssetManager
                             },
                         }) {}
 
-EditorActions::EditorActions(EditorContext& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources,
+EditorActions::EditorActions(EditorSession& context, vulcal::asset::AssetManager& assets, vulcal::asset::GPUResourceRegistry& gpu_resources,
                              Dialogs dialogs)
         : context_(context),
           projects_(context, assets, &gpu_resources),
@@ -114,21 +114,21 @@ void EditorActions::set_build_settings(const std::filesystem::path& scene_file, 
     context_.set_build_info(BuildInfo{ .open_scene = relative_scene, .build_dir = resolved_build_dir });
 }
 
-void EditorActions::new_scene() { context_.new_scene(); }
+void EditorActions::new_scene() { context_.document().new_scene(); }
 
 void EditorActions::open_scene() {
     context_.require_edit_mode();
-    if (auto path = dialogs_.open_file(scene_filter, context_.scene_dialog_directory())) context_.open_scene(*path);
+    if (auto path = dialogs_.open_file(scene_filter, context_.document().scene_dialog_directory())) context_.document().open_scene(*path);
 }
 
 void EditorActions::save_scene() {
-    if (context_.save_scene() == EditorContext::SaveResult::NeedsPath) save_scene_as();
+    if (context_.document().save_scene() == SceneDocument::SaveResult::NeedsPath) save_scene_as();
 }
 
 void EditorActions::save_scene_as() {
     context_.require_edit_mode();
-    if (auto path = dialogs_.save_file(scene_filter, context_.scene_dialog_directory(), context_.suggested_scene_name())) {
-        context_.save_scene_as(*path);
+    if (auto path = dialogs_.save_file(scene_filter, context_.document().scene_dialog_directory(), context_.document().suggested_scene_name())) {
+        context_.document().save_scene_as(*path);
     }
 }
 
@@ -175,7 +175,7 @@ void EditorActions::assign_script() {
         if (relative.empty()) {
             throw std::invalid_argument("The selected script is outside the project directory");
         }
-        context_.set_component(target, vulcal::scene::ScriptComponent{ .script_path_ = base::path_to_utf8(relative) });
+        context_.document().set_component(target, vulcal::scene::ScriptComponent{ .script_path_ = base::path_to_utf8(relative) });
     }
 }
 
@@ -186,7 +186,7 @@ void EditorActions::import_mesh_asset() {
         const auto id = apps::asset_import::ObjAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
         auto mesh = target.get_component<vulcal::scene::MeshRendererComponent>();
         mesh.mesh_asset_id_ = id;
-        context_.set_component(target, mesh);
+        context_.document().set_component(target, mesh);
         base::log::debug("[editor] assigned mesh asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
@@ -203,7 +203,7 @@ void EditorActions::import_material_asset() {
                 apps::asset_import::MaterialAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
         auto mesh = target.get_component<vulcal::scene::MeshRendererComponent>();
         mesh.material_asset_id_ = id;
-        context_.set_component(target, mesh);
+        context_.document().set_component(target, mesh);
         base::log::debug("[editor] assigned material asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
@@ -219,7 +219,7 @@ void EditorActions::import_texture_asset() {
         const auto id = apps::asset_import::TextureAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
         auto sprite = target.get_component<vulcal::scene::SpriteRendererComponent>();
         sprite.texture_asset_id_ = id;
-        context_.set_component(target, sprite);
+        context_.document().set_component(target, sprite);
         base::log::debug("[editor] assigned texture asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
@@ -241,7 +241,7 @@ void EditorActions::import_skybox_texture_asset() {
         const auto id = apps::asset_import::TextureAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
         auto environment = target.get_component<vulcal::scene::EnvironmentComponent>();
         environment.skybox_texture_ = id;
-        context_.set_component(target, environment);
+        context_.document().set_component(target, environment);
         base::log::debug("[editor] assigned skybox texture asset {} to entity '{}' ({})", id.to_string(),
                          target.get_component<vulcal::scene::TagComponent>().name_,
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());

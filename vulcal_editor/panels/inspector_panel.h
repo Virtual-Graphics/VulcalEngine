@@ -5,13 +5,13 @@
 namespace editor {
 
 class EditorActions;
-class EditorContext;
+class EditorSession;
 
 class InspectorPanel {
 public:
     InspectorPanel();
     PropertyEditor& properties() { return properties_; }
-    void draw(EditorContext& context, bool& open, EditorActions* actions = nullptr) const;
+    void draw(EditorSession& context, bool& open, EditorActions* actions = nullptr) const;
 
 private:
     PropertyEditor properties_;

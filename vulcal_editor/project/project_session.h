@@ -10,13 +10,13 @@ class GPUResourceRegistry;
 
 namespace editor {
 
-class EditorContext;
+class EditorSession;
 class ProjectManager;
 
 // Switches the active document and its asset resources together.
 class ProjectSession {
 public:
-    ProjectSession(EditorContext& context, vulcal::asset::AssetManager& assets,
+    ProjectSession(EditorSession& context, vulcal::asset::AssetManager& assets,
                    vulcal::asset::GPUResourceRegistry* gpu_resources = nullptr);
 
     void create(const std::filesystem::path& directory, const std::string& name);
@@ -25,7 +25,7 @@ public:
 private:
     void activate(ProjectManager&& project);
 
-    EditorContext& context_;
+    EditorSession& context_;
     vulcal::asset::AssetManager& assets_;
     vulcal::asset::GPUResourceRegistry* gpu_resources_;
 };

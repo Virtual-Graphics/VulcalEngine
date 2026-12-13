@@ -4,14 +4,14 @@
 #include "base/path_utils.h"
 #include "common/nfd/file_dialog.h"
 #include "vulcal_editor/editor_actions.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
 #include <misc/cpp/imgui_stdlib.h>
 
 namespace editor {
 
-NewProjectDialog::NewProjectDialog(const EditorContext& context, EditorActions& actions)
+NewProjectDialog::NewProjectDialog(const EditorSession& context, EditorActions& actions)
         : Dialog("New Project"), context_(context), actions_(actions) {}
 
 void NewProjectDialog::open() {

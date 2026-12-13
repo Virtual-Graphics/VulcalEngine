@@ -1,4 +1,4 @@
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 #include "vulcal_editor/project/project_session.h"
 #include "asset/asset_manager.h"
 #include "scene/components.h"
@@ -8,16 +8,16 @@
 #include <stdexcept>
 
 TEST(EditorPlay, ClonesSceneAndRoutesSelectionWithoutChangingEditData) {
-    editor::EditorContext context;
-    context.new_scene();
-    auto edit = context.create_entity();
+    editor::EditorSession context;
+    context.document().new_scene();
+    auto edit = context.document().create_entity();
     edit.add_component<vulcal::scene::ScriptComponent>().script_path_ = "assets/move.lua";
     auto* edit_scene = &context.scene();
     const auto id = edit.get_component<vulcal::scene::IDComponent>().id_;
     context.begin_play();
     ASSERT_TRUE(context.playing());
     EXPECT_NE(&context.scene(), edit_scene);
-    const editor::EditorContext& read_only = context;
+    const editor::EditorSession& read_only = context;
     EXPECT_EQ(&read_only.scene(), &context.scene());
     const auto runtime = context.selected_entity();
     ASSERT_TRUE(runtime);
@@ -36,9 +36,9 @@ TEST(EditorPlay, ClonesSceneAndRoutesSelectionWithoutChangingEditData) {
 }
 
 TEST(EditorPlay, ClonesSpriteRendererComponent) {
-    editor::EditorContext context;
-    context.new_scene();
-    auto edit    = context.create_entity();
+    editor::EditorSession context;
+    context.document().new_scene();
+    auto edit    = context.document().create_entity();
     auto& sprite = edit.add_component<vulcal::scene::SpriteRendererComponent>();
     sprite.texture_asset_id_ = vulcal::asset::TextureAssetID{ 123 };
     sprite.sorting_order_    = 7;
@@ -57,10 +57,10 @@ TEST(EditorPlay, ClonesSpriteRendererComponent) {
 }
 
 TEST(EditorPlay, RestoresCurrentRuntimeSelectionByUuidRatherThanEntityHandle) {
-    editor::EditorContext context;
-    context.new_scene();
-    auto first = context.create_entity();
-    auto second = context.create_entity();
+    editor::EditorSession context;
+    context.document().new_scene();
+    auto first = context.document().create_entity();
+    auto second = context.document().create_entity();
     context.select(first);
     context.begin_play();
     vulcal::scene::Entity runtime_second;
@@ -86,10 +86,10 @@ TEST(EditorPlay, RestoresCurrentRuntimeSelectionByUuidRatherThanEntityHandle) {
 }
 
 TEST(EditorPlay, DeletedRuntimeSelectionClearsOnStopAndTransitionsAreIdempotent) {
-    editor::EditorContext context;
+    editor::EditorSession context;
     EXPECT_THROW(context.begin_play(), std::logic_error);
-    context.new_scene();
-    auto edit = context.create_entity();
+    context.document().new_scene();
+    auto edit = context.document().create_entity();
     context.begin_play();
     auto* runtime = &context.scene();
     context.begin_play();
@@ -102,8 +102,8 @@ TEST(EditorPlay, DeletedRuntimeSelectionClearsOnStopAndTransitionsAreIdempotent)
 }
 
 TEST(EditorPlay, UsesPrimaryCameraOnlyWhilePlayingAndOnlyWhenPresent) {
-    editor::EditorContext context;
-    context.new_scene();
+    editor::EditorSession context;
+    context.document().new_scene();
     auto camera_entity = context.scene().create_entity("Camera");
     auto& camera       = camera_entity.add_component<vulcal::scene::CameraComponent>();
     camera.primary_    = false;
@@ -120,25 +120,42 @@ TEST(EditorPlay, UsesPrimaryCameraOnlyWhilePlayingAndOnlyWhenPresent) {
 }
 
 TEST(EditorPlay, RejectsDocumentProjectAndStructuralEditsWhilePlaying) {
-    editor::EditorContext context;
-    context.new_scene();
-    context.create_entity();
+    editor::EditorSession context;
+    context.document().new_scene();
+    context.document().create_entity();
     context.begin_play();
     auto* runtime = &context.scene();
     auto selected = context.selected_entity();
-    EXPECT_THROW(context.save_scene(), std::logic_error);
-    EXPECT_THROW(context.save_scene_as("blocked.vscene"), std::logic_error);
-    EXPECT_THROW(context.new_scene(), std::logic_error);
-    EXPECT_THROW(context.open_scene("missing.vscene"), std::logic_error);
-    EXPECT_THROW(context.set_scene(std::make_unique<vulcal::scene::Scene>()), std::logic_error);
+    EXPECT_THROW(context.document().save_scene(), std::logic_error);
+    EXPECT_THROW(context.document().save_scene_as("blocked.vscene"), std::logic_error);
+    EXPECT_THROW(context.document().new_scene(), std::logic_error);
+    EXPECT_THROW(context.document().open_scene("missing.vscene"), std::logic_error);
+    EXPECT_THROW(context.document().set_scene(std::make_unique<vulcal::scene::Scene>()), std::logic_error);
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     EXPECT_THROW(projects.create("missing", "Blocked"), std::logic_error);
     EXPECT_THROW(projects.open("missing.vproj"), std::logic_error);
-    EXPECT_THROW(context.create_entity(), std::logic_error);
-    EXPECT_THROW(context.destroy_entity(selected), std::logic_error);
+    EXPECT_THROW(context.document().create_entity(), std::logic_error);
+    EXPECT_THROW(context.document().destroy_entity(selected), std::logic_error);
     EXPECT_EQ(&context.scene(), runtime);
     EXPECT_EQ(context.selected_entity(), selected);
     EXPECT_FALSE(context.has_project());
     context.end_play();
+}
+
+TEST(EditorPlay, FailureToStartScriptsLeavesTheEditDocumentAndSelectionIntact) {
+    editor::EditorSession session;
+    vulcal::asset::AssetManager assets;
+    editor::ProjectSession projects(session, assets);
+    const auto directory = std::filesystem::temp_directory_path() / base::UUID::generate().to_string();
+    ASSERT_TRUE(std::filesystem::create_directory(directory));
+    projects.create(directory, "RemovedProject");
+    const auto entity = session.document().create_entity();
+    session.document().add_component<vulcal::scene::ScriptComponent>(entity);
+    const auto revision = session.document().scene_revision();
+    std::filesystem::remove_all(directory);
+    EXPECT_THROW(session.begin_play(), std::invalid_argument);
+    EXPECT_FALSE(session.playing());
+    EXPECT_EQ(entity, session.selected_entity());
+    EXPECT_EQ(session.document().scene_revision(), revision);
 }

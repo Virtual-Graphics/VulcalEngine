@@ -125,7 +125,7 @@ void save_and_load(const std::filesystem::path& path) {
 
 ## 接入 Inspector
 
-在编辑器初始化时、打开项目之前调用一次 `register_timer(layer.context().schema())`，其中 `layer` 是 `editor::EditorLayer`。现在可以从 **Add Component → Timer** 添加组件，用下拉框选择状态、拖动或输入秒数，右键组件标题移除。这个例子不需要写任何 ImGui 代码。保存、另存、重新打开项目、复制实体和进入 Play 使用同一份注册表。
+在编辑器初始化时、打开项目之前调用一次 `register_timer(layer.session().schema())`，其中 `layer` 是 `editor::EditorLayer`。现在可以从 **Add Component → Timer** 添加组件，用下拉框选择状态、拖动或输入秒数，右键组件标题移除。这个例子不需要写任何 ImGui 代码。保存、另存、重新打开项目、复制实体和进入 Play 使用同一份注册表。
 
 默认按注册顺序绘制属性。布尔值使用复选框，字符串使用文本输入框，浮点数、32/64 位整数和 `glm::vec2/3/4` 使用拖动控件，已注册的枚举使用下拉框。网格、材质和纹理 ID 默认只显示标签。没有默认控件的字段会显示提示，可为其单独指定绘制函数。
 
@@ -210,7 +210,7 @@ end
 
 ### 编辑器和独立运行
 
-编辑器 Play 使用 `layer.context().schema()` 和运行时场景副本。独立 Player 在 `app.push_layer(...)` 前调用 `register_timer(player_layer->schema())`，让场景加载和脚本使用同一份配置。自行使用运行时时，构造 `vulcal::script::ScriptRuntime runtime(schema)`；省略参数时只使用内置配置。注册表必须比运行时存活得更久，启动脚本前完成注册。
+编辑器 Play 使用 `layer.session().schema()` 和运行时场景副本。独立 Player 在 `app.push_layer(...)` 前调用 `register_timer(player_layer->schema())`，让场景加载和脚本使用同一份配置。自行使用运行时时，构造 `vulcal::script::ScriptRuntime runtime(schema)`；省略参数时只使用内置配置。注册表必须比运行时存活得更久，启动脚本前完成注册。
 
 `.vpak` 包含场景数据和 Lua 文件，不包含 C++ 类型实现。自定义组件的注册函数需要编译进使用它的编辑器和 Player，不能仅靠场景文件或脚本动态定义新的 C++ 类型。
 
@@ -226,5 +226,5 @@ end
 
 ```sh
 cmake --build --preset linux-debug --target reflection_test ecs_test editor_state_test editor_panel_test
-ctest --test-dir build/linux-debug -R '^Reflection|^ScriptRuntime\.|^SceneSerializer\.|^EditorContext\.|^EditorPanels\.' --output-on-failure
+ctest --test-dir build/linux-debug -R '^Reflection|^ScriptRuntime\.|^SceneSerializer\.|^EditorSession\.|^EditorPanels\.' --output-on-failure
 ```

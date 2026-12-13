@@ -1,5 +1,7 @@
 add_library(vulcal_editor_state STATIC
-    editor_context.cpp
+    core/editor_session.cpp
+    services/play_session.cpp
+    services/scene_document.cpp
     editor_camera.cpp
     project/scene/default_scene.cpp
     project/project_manager.cpp

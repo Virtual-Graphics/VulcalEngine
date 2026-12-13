@@ -1,0 +1,35 @@
+#include "vulcal_editor/core/editor_session.h"
+
+namespace editor {
+
+void EditorSession::begin_play() {
+    if (!playing()) play_.start(scene(), selection_, project_directory());
+}
+
+void EditorSession::end_play() {
+    if (playing()) play_.stop(*project_manager_.current_scene(), selection_);
+}
+
+vulcal::scene::Scene& EditorSession::scene() {
+    auto* active = playing() ? play_.scene() : project_manager_.current_scene();
+    if (!active) throw std::logic_error("No scene is currently open");
+    return *active;
+}
+
+const vulcal::scene::Scene& EditorSession::scene() const {
+    auto* active = active_scene();
+    if (!active) throw std::logic_error("No scene is currently open");
+    return *active;
+}
+
+void EditorSession::activate_project(ProjectManager&& project) noexcept {
+    project_manager_ = std::move(project);
+    document_.reset_scene_document();
+}
+
+void EditorSession::set_build_info(BuildInfo info) {
+    require_edit_mode();
+    project_manager_.set_build_info(std::move(info));
+}
+
+} // namespace editor

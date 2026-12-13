@@ -1,12 +1,12 @@
 #include "vulcal_editor/panels/hierarchy_panel.h"
 
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
 
 namespace editor {
 
-void HierarchyPanel::draw(EditorContext& context, bool& open) const {
+void HierarchyPanel::draw(EditorSession& context, bool& open) const {
     if (!open) return;
     if (ImGui::Begin("Hierarchy", &open)) {
         vulcal::scene::Entity pending_delete;
@@ -34,8 +34,8 @@ void HierarchyPanel::draw(EditorContext& context, bool& open) const {
         }
         if (!over_entity && ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) context.select({});
         // Registry storage is never mutated while its entity view is being traversed.
-        if (pending_delete) context.destroy_entity(pending_delete);
-        if (create) context.create_entity();
+        if (pending_delete) context.document().destroy_entity(pending_delete);
+        if (create) context.document().create_entity();
     }
     ImGui::End();
 }

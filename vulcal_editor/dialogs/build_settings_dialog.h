@@ -7,17 +7,17 @@
 namespace editor {
 
 class EditorActions;
-class EditorContext;
+class EditorSession;
 
 class BuildSettingsDialog final : public Dialog {
 public:
-    BuildSettingsDialog(const EditorContext& context, EditorActions& actions);
+    BuildSettingsDialog(const EditorSession& context, EditorActions& actions);
     void open();
 
 private:
     void draw_contents() override;
 
-    const EditorContext& context_;
+    const EditorSession& context_;
     EditorActions& actions_;
     std::filesystem::path scene_file_;
     std::filesystem::path output_directory_;

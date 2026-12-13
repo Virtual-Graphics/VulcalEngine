@@ -3,14 +3,14 @@
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
 #include "base/logger.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 
 #include <exception>
 #include <utility>
 
 namespace editor {
 
-ProjectSession::ProjectSession(EditorContext& context, vulcal::asset::AssetManager& assets,
+ProjectSession::ProjectSession(EditorSession& context, vulcal::asset::AssetManager& assets,
                                vulcal::asset::GPUResourceRegistry* gpu_resources)
         : context_(context), assets_(assets), gpu_resources_(gpu_resources) {}
 

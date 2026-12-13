@@ -1,5 +1,5 @@
 #include "vulcal_editor/editor_camera.h"
-#include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/core/editor_session.h"
 #include "vulcal_editor/project/project.h"
 #include "vulcal_editor/project/project_session.h"
 
@@ -22,45 +22,45 @@ std::filesystem::path temporary_directory() {
     return std::filesystem::temp_directory_path() / ("vulcal_editor_test_" + suffix);
 }
 
-TEST(EditorContext, StartsWithoutSceneAndRejectsEntityCreation) {
-    editor::EditorContext context;
+TEST(EditorSession, StartsWithoutSceneAndRejectsEntityCreation) {
+    editor::EditorSession context;
     EXPECT_FALSE(context.has_scene());
     EXPECT_FALSE(context.selected_entity());
-    EXPECT_THROW(context.create_entity(), std::logic_error);
+    EXPECT_THROW(context.document().create_entity(), std::logic_error);
 }
 
-TEST(EditorContext, SceneRevisionTracksCommittedEditsWithoutCountingNoOps) {
-    editor::EditorContext context;
-    context.new_scene();
-    const auto initial = context.scene_revision();
-    const auto entity = context.create_entity();
-    EXPECT_EQ(context.scene_revision(), initial + 1);
+TEST(EditorSession, SceneRevisionTracksCommittedEditsWithoutCountingNoOps) {
+    editor::EditorSession context;
+    context.document().new_scene();
+    const auto initial = context.document().scene_revision();
+    const auto entity = context.document().create_entity();
+    EXPECT_EQ(context.document().scene_revision(), initial + 1);
 
     context.select({});
-    context.set_component(entity, vulcal::scene::TagComponent{});
-    context.remove_component<vulcal::scene::ScriptComponent>(entity);
-    EXPECT_EQ(context.scene_revision(), initial + 1);
+    context.document().set_component(entity, vulcal::scene::TagComponent{});
+    context.document().remove_component<vulcal::scene::ScriptComponent>(entity);
+    EXPECT_EQ(context.document().scene_revision(), initial + 1);
 
-    context.set_component(entity, vulcal::scene::TagComponent{ .name_ = "Changed" });
-    context.add_component<vulcal::scene::ScriptComponent>(entity);
-    context.remove_component<vulcal::scene::ScriptComponent>(entity);
-    EXPECT_EQ(context.scene_revision(), initial + 4);
+    context.document().set_component(entity, vulcal::scene::TagComponent{ .name_ = "Changed" });
+    context.document().add_component<vulcal::scene::ScriptComponent>(entity);
+    context.document().remove_component<vulcal::scene::ScriptComponent>(entity);
+    EXPECT_EQ(context.document().scene_revision(), initial + 4);
 
     context.begin_play();
-    EXPECT_THROW(context.set_component(entity, vulcal::scene::TagComponent{ .name_ = "Blocked" }), std::logic_error);
+    EXPECT_THROW(context.document().set_component(entity, vulcal::scene::TagComponent{ .name_ = "Blocked" }), std::logic_error);
     context.end_play();
-    EXPECT_EQ(context.scene_revision(), initial + 4);
+    EXPECT_EQ(context.document().scene_revision(), initial + 4);
     EXPECT_EQ(entity.get_component<vulcal::scene::TagComponent>().name_, "Changed");
 
-    context.destroy_entity(entity);
-    EXPECT_EQ(context.scene_revision(), initial + 5);
+    context.document().destroy_entity(entity);
+    EXPECT_EQ(context.document().scene_revision(), initial + 5);
 }
 
-TEST(EditorContext, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) {
+TEST(EditorSession, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) {
     using namespace vulcal::scene;
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<Scene>());
-    const auto source = context.create_entity();
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<Scene>());
+    const auto source = context.document().create_entity();
     source.add_component<MeshRendererComponent>(MeshRendererComponent{
         .mesh_asset_id_ = vulcal::asset::MeshAssetID{ 123 },
         .material_asset_id_ = vulcal::asset::MaterialAssetID{ 456 },
@@ -71,8 +71,8 @@ TEST(EditorContext, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) 
     auto camera = CameraComponent{ .projection_type_ = CameraComponent::ProjectionType::Orthographic, .orthographic_far_ = 50.0f };
     source.add_component<CameraComponent>(camera);
 
-    const auto revision = context.scene_revision();
-    context.duplicate_selected_entity();
+    const auto revision = context.document().scene_revision();
+    context.document().duplicate_entity(context.selected_entity());
     const auto copy = context.selected_entity();
     ASSERT_TRUE(copy);
     ASSERT_NE(copy, source);
@@ -83,42 +83,42 @@ TEST(EditorContext, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) 
     camera.primary_ = false;
     EXPECT_EQ(copy.get_component<CameraComponent>(), camera);
     EXPECT_TRUE(source.get_component<CameraComponent>().primary_);
-    EXPECT_EQ(context.scene_revision(), revision + 1);
+    EXPECT_EQ(context.document().scene_revision(), revision + 1);
 }
 
-TEST(EditorContext, InspectorSchemaIsUsedForSaveAsSaveOpenAndProjectRestore) {
+TEST(EditorSession, InspectorSchemaIsUsedForSaveAsSaveOpenAndProjectRestore) {
     struct Health {
         float current_ = 100.0f;
         bool operator==(const Health&) const = default;
     };
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
-    editor::EditorContext context;
+    editor::EditorSession context;
     context.schema().component<Health>("test.health", "health").property("current", &Health::current_);
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.create(directory, "Demo");
-    const auto entity = context.create_entity();
+    const auto entity = context.document().create_entity();
     const auto id = entity.get_component<vulcal::scene::IDComponent>().id_;
-    context.add_component<Health>(entity);
+    context.document().add_component<Health>(entity);
     const auto path = directory / "assets" / "test.vscene";
-    context.save_scene_as(path);
+    context.document().save_scene_as(path);
     const auto& binding = context.schema().binding(typeid(Health));
-    context.edit_component(entity, binding, [](vulcal::reflect::ValueRef draft) {
+    context.document().edit_component(entity, binding, [](vulcal::reflect::ValueRef draft) {
         draft.set(Health{ 50.0f });
         return false;
     });
-    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_FALSE(context.document().scene_dirty());
     EXPECT_FLOAT_EQ(entity.get_component<Health>().current_, 100.0f);
-    context.open_scene(path);
+    context.document().open_scene(path);
     const auto restored = context.scene().find_by_id(id);
     ASSERT_TRUE(restored.has_component<Health>());
-    context.edit_component(restored, binding, [](vulcal::reflect::ValueRef draft) {
+    context.document().edit_component(restored, binding, [](vulcal::reflect::ValueRef draft) {
         draft.set(Health{ 25.0f });
         return true;
     });
-    EXPECT_TRUE(context.scene_dirty());
-    EXPECT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
+    EXPECT_TRUE(context.document().scene_dirty());
+    EXPECT_EQ(context.document().save_scene(), editor::SceneDocument::SaveResult::Saved);
     projects.open(directory / "Demo.vproj");
     const auto copy = context.scene().find_by_id(id);
     ASSERT_TRUE(copy.has_component<Health>());
@@ -126,19 +126,19 @@ TEST(EditorContext, InspectorSchemaIsUsedForSaveAsSaveOpenAndProjectRestore) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, ProjectComponentsFollowDuplicationAndAreIsolatedDuringPlay) {
+TEST(EditorSession, ProjectComponentsFollowDuplicationAndAreIsolatedDuringPlay) {
     struct Stats { int score_ = 0; };
-    editor::EditorContext context;
+    editor::EditorSession context;
     context.schema().component<Stats>("game.stats", "stats").property("score", &Stats::score_);
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    const auto original = context.create_entity();
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    const auto original = context.document().create_entity();
     original.add_component<Stats>().score_ = 12;
-    context.duplicate_selected_entity();
+    context.document().duplicate_entity(context.selected_entity());
     const auto copy = context.selected_entity();
     ASSERT_TRUE(copy.has_component<Stats>());
     EXPECT_EQ(copy.get_component<Stats>().score_, 12);
     copy.get_component<Stats>().score_ = 20;
-    const auto revision = context.scene_revision();
+    const auto revision = context.document().scene_revision();
     context.begin_play();
     const auto runtime = context.selected_entity();
     ASSERT_TRUE(runtime.has_component<Stats>());
@@ -148,19 +148,19 @@ TEST(EditorContext, ProjectComponentsFollowDuplicationAndAreIsolatedDuringPlay) 
     EXPECT_EQ(context.selected_entity(), copy);
     EXPECT_EQ(copy.get_component<Stats>().score_, 20);
     EXPECT_EQ(original.get_component<Stats>().score_, 12);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
 }
 
-TEST(EditorContext, MoveOnlyComponentCannotSilentlyDisappearFromCopies) {
+TEST(EditorSession, MoveOnlyComponentCannotSilentlyDisappearFromCopies) {
     struct Cache { std::unique_ptr<int> data_; };
-    editor::EditorContext context;
+    editor::EditorSession context;
     context.schema().component<Cache>("game.cache", "cache");
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    const auto original = context.create_entity();
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    const auto original = context.document().create_entity();
     original.add_component<Cache>().data_ = std::make_unique<int>(11);
-    const auto revision = context.scene_revision();
+    const auto revision = context.document().scene_revision();
     try {
-        context.duplicate_selected_entity();
+        context.document().duplicate_entity(context.selected_entity());
         FAIL() << "Duplicating a non-copyable component should fail";
     } catch (const std::logic_error& error) {
         EXPECT_NE(std::string(error.what()).find("'cache'"), std::string::npos);
@@ -170,165 +170,165 @@ TEST(EditorContext, MoveOnlyComponentCannotSilentlyDisappearFromCopies) {
     EXPECT_FALSE(context.playing());
     EXPECT_EQ(context.selected_entity(), original);
     EXPECT_EQ(*original.get_component<Cache>().data_, 11);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
 }
 
-TEST(EditorContext, DuplicateRejectsEnvironmentWithoutChangingTheScene) {
+TEST(EditorSession, DuplicateRejectsEnvironmentWithoutChangingTheScene) {
     using namespace vulcal::scene;
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<Scene>());
-    const auto source = context.create_entity();
-    context.add_component<EnvironmentComponent>(source);
-    const auto revision = context.scene_revision();
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<Scene>());
+    const auto source = context.document().create_entity();
+    context.document().add_component<EnvironmentComponent>(source);
+    const auto revision = context.document().scene_revision();
 
-    EXPECT_THROW(context.duplicate_selected_entity(), std::logic_error);
+    EXPECT_THROW(context.document().duplicate_entity(context.selected_entity()), std::logic_error);
     EXPECT_EQ(context.selected_entity(), source);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
     EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), 1u);
 }
 
-TEST(EditorContext, SceneReplacementClearsSelectionBeforeOldSceneIsDestroyed) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    context.create_entity();
+TEST(EditorSession, SceneReplacementClearsSelectionBeforeOldSceneIsDestroyed) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    context.document().create_entity();
     auto replacement = std::make_unique<vulcal::scene::Scene>();
     replacement->create_entity("Replacement");
-    context.set_scene(std::move(replacement));
+    context.document().set_scene(std::move(replacement));
     EXPECT_FALSE(context.selected_entity());
     EXPECT_EQ(context.scene().registry().view<vulcal::scene::TagComponent>().size(), 1u);
 }
 
-TEST(EditorContext, RejectsSelectionFromAnotherScene) {
-    editor::EditorContext context;
+TEST(EditorSession, RejectsSelectionFromAnotherScene) {
+    editor::EditorSession context;
     vulcal::scene::Scene other;
     EXPECT_THROW(context.select(other.create_entity()), std::invalid_argument);
     EXPECT_FALSE(context.selected_entity());
 }
 
-TEST(EditorContext, DeletingSelectedEntityClearsSelection) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    auto selected = context.create_entity();
-    context.destroy_entity(selected);
+TEST(EditorSession, DeletingSelectedEntityClearsSelection) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    auto selected = context.document().create_entity();
+    context.document().destroy_entity(selected);
     EXPECT_FALSE(selected);
     EXPECT_FALSE(context.selected_entity());
 }
 
-TEST(EditorContext, DeletingOtherEntityPreservesSelection) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    auto other = context.create_entity();
-    auto selected = context.create_entity();
-    context.destroy_entity(other);
+TEST(EditorSession, DeletingOtherEntityPreservesSelection) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    auto other = context.document().create_entity();
+    auto selected = context.document().create_entity();
+    context.document().destroy_entity(other);
     EXPECT_EQ(context.selected_entity(), selected);
 }
 
-TEST(EditorContext, ExternalDeletionDoesNotSelectRecycledHandle) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    auto selected = context.create_entity();
+TEST(EditorSession, ExternalDeletionDoesNotSelectRecycledHandle) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    auto selected = context.document().create_entity();
     context.scene().destroy_entity(selected);
     context.scene().create_entity("New entity");
     EXPECT_FALSE(context.selected_entity());
 }
 
-TEST(EditorContext, NullSceneReplacementPreservesExistingSceneAndSelection) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    auto selected = context.create_entity();
-    EXPECT_THROW(context.set_scene(nullptr), std::invalid_argument);
+TEST(EditorSession, NullSceneReplacementPreservesExistingSceneAndSelection) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    auto selected = context.document().create_entity();
+    EXPECT_THROW(context.document().set_scene(nullptr), std::invalid_argument);
     EXPECT_EQ(context.selected_entity(), selected);
 }
 
-TEST(EditorContext, NewSceneCreatesDefaultSceneAndClearsSelection) {
-    editor::EditorContext context;
-    context.set_scene(std::make_unique<vulcal::scene::Scene>());
-    context.create_entity();
-    context.new_scene();
+TEST(EditorSession, NewSceneCreatesDefaultSceneAndClearsSelection) {
+    editor::EditorSession context;
+    context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+    context.document().create_entity();
+    context.document().new_scene();
     EXPECT_FALSE(context.selected_entity());
     EXPECT_EQ(context.scene().registry().view<vulcal::scene::TagComponent>().size(), 3u);
 }
 
-TEST(EditorContext, SaveWithoutPathRequestsSaveAs) {
-    editor::EditorContext context;
-    context.new_scene();
-    EXPECT_FALSE(context.scene_dirty());
-    context.create_entity();
-    EXPECT_EQ(context.save_scene(), editor::EditorContext::SaveResult::NeedsPath);
-    EXPECT_TRUE(context.scene_dirty());
+TEST(EditorSession, SaveWithoutPathRequestsSaveAs) {
+    editor::EditorSession context;
+    context.document().new_scene();
+    EXPECT_FALSE(context.document().scene_dirty());
+    context.document().create_entity();
+    EXPECT_EQ(context.document().save_scene(), editor::SceneDocument::SaveResult::NeedsPath);
+    EXPECT_TRUE(context.document().scene_dirty());
 }
 
-TEST(EditorContext, SceneDirtyTracksSuccessfulWritesAndDocumentReplacement) {
+TEST(EditorSession, SceneDirtyTracksSuccessfulWritesAndDocumentReplacement) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     const auto scene = directory / "level.vscene";
 
-    editor::EditorContext context;
-    context.new_scene();
-    const auto entity = context.create_entity();
-    ASSERT_TRUE(context.scene_dirty());
-    EXPECT_THROW(context.save_scene_as(directory / "missing" / "level.vscene"), std::runtime_error);
-    EXPECT_TRUE(context.scene_dirty());
-    context.save_scene_as(scene);
-    EXPECT_FALSE(context.scene_dirty());
+    editor::EditorSession context;
+    context.document().new_scene();
+    const auto entity = context.document().create_entity();
+    ASSERT_TRUE(context.document().scene_dirty());
+    EXPECT_THROW(context.document().save_scene_as(directory / "missing" / "level.vscene"), std::runtime_error);
+    EXPECT_TRUE(context.document().scene_dirty());
+    context.document().save_scene_as(scene);
+    EXPECT_FALSE(context.document().scene_dirty());
 
-    context.set_component(entity, vulcal::scene::TagComponent{ .name_ = "Changed" });
-    ASSERT_TRUE(context.scene_dirty());
+    context.document().set_component(entity, vulcal::scene::TagComponent{ .name_ = "Changed" });
+    ASSERT_TRUE(context.document().scene_dirty());
     context.begin_play();
     context.end_play();
-    EXPECT_TRUE(context.scene_dirty());
-    EXPECT_THROW(context.open_scene(directory / "missing.vscene"), std::runtime_error);
-    EXPECT_TRUE(context.scene_dirty());
+    EXPECT_TRUE(context.document().scene_dirty());
+    EXPECT_THROW(context.document().open_scene(directory / "missing.vscene"), std::runtime_error);
+    EXPECT_TRUE(context.document().scene_dirty());
     const auto backup = directory / "backup.vscene";
     std::filesystem::rename(scene, backup);
     std::filesystem::create_directory(scene);
-    EXPECT_THROW(context.save_scene(), std::runtime_error);
-    EXPECT_TRUE(context.scene_dirty());
+    EXPECT_THROW(context.document().save_scene(), std::runtime_error);
+    EXPECT_TRUE(context.document().scene_dirty());
     std::filesystem::remove(scene);
     std::filesystem::rename(backup, scene);
-    EXPECT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
-    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_EQ(context.document().save_scene(), editor::SceneDocument::SaveResult::Saved);
+    EXPECT_FALSE(context.document().scene_dirty());
 
-    context.create_entity();
-    ASSERT_TRUE(context.scene_dirty());
-    context.open_scene(scene);
-    EXPECT_FALSE(context.scene_dirty());
-    context.create_entity();
-    context.new_scene();
-    EXPECT_FALSE(context.scene_dirty());
+    context.document().create_entity();
+    ASSERT_TRUE(context.document().scene_dirty());
+    context.document().open_scene(scene);
+    EXPECT_FALSE(context.document().scene_dirty());
+    context.document().create_entity();
+    context.document().new_scene();
+    EXPECT_FALSE(context.document().scene_dirty());
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, SaveAsAddsSceneExtensionAndRemembersPath) {
+TEST(EditorSession, SaveAsAddsSceneExtensionAndRemembersPath) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
 
-    editor::EditorContext context;
-    context.new_scene();
-    context.save_scene_as(directory / "level");
+    editor::EditorSession context;
+    context.document().new_scene();
+    context.document().save_scene_as(directory / "level");
 
     EXPECT_TRUE(std::filesystem::exists(directory / "level.vscene"));
-    EXPECT_EQ(context.scene_dialog_directory(), directory);
-    EXPECT_EQ(context.suggested_scene_name(), std::filesystem::path{ "level.vscene" });
-    EXPECT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
+    EXPECT_EQ(context.document().scene_dialog_directory(), directory);
+    EXPECT_EQ(context.document().suggested_scene_name(), std::filesystem::path{ "level.vscene" });
+    EXPECT_EQ(context.document().save_scene(), editor::SceneDocument::SaveResult::Saved);
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, CreateProjectStartsDefaultScene) {
+TEST(EditorSession, CreateProjectStartsDefaultScene) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
-    context.new_scene();
-    context.create_entity();
-    ASSERT_TRUE(context.scene_dirty());
+    context.document().new_scene();
+    context.document().create_entity();
+    ASSERT_TRUE(context.document().scene_dirty());
     projects.create(directory, "Demo");
 
-    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_FALSE(context.document().scene_dirty());
     EXPECT_TRUE(std::filesystem::exists(directory / "Demo.vproj"));
     EXPECT_TRUE(std::filesystem::is_directory(directory / "assets"));
     EXPECT_TRUE(std::filesystem::is_directory(directory / ".vulcal_engine"));
@@ -338,7 +338,7 @@ TEST(EditorContext, CreateProjectStartsDefaultScene) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, OpenProjectStartsDefaultScene) {
+TEST(EditorSession, OpenProjectStartsDefaultScene) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     {
@@ -346,7 +346,7 @@ TEST(EditorContext, OpenProjectStartsDefaultScene) {
         creator.create_project(directory, "Demo");
     }
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.open(directory / "Demo.vproj");
@@ -451,17 +451,17 @@ TEST(ProjectManager, ResolvesConfiguredBuildDirectoryOrProjectDefault) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, SaveSceneRecordsRelativeLastEditedScene) {
+TEST(EditorSession, SaveSceneRecordsRelativeLastEditedScene) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.create(directory, "Demo");
     const auto scene_file = directory / "assets" / "scenes" / "level.vscene";
     std::filesystem::create_directories(scene_file.parent_path());
-    context.save_scene_as(scene_file);
+    context.document().save_scene_as(scene_file);
 
     editor::ProjectInfo info;
     ASSERT_TRUE(editor::load_project_info(directory / "Demo.vproj", info));
@@ -470,38 +470,38 @@ TEST(EditorContext, SaveSceneRecordsRelativeLastEditedScene) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, RejectsSavingSceneOutsideProject) {
+TEST(EditorSession, RejectsSavingSceneOutsideProject) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.create(directory, "Demo");
     const auto outside = directory.parent_path() / (directory.filename().string() + "_outside.vscene");
 
-    EXPECT_THROW(context.save_scene_as(outside), std::invalid_argument);
+    EXPECT_THROW(context.document().save_scene_as(outside), std::invalid_argument);
     EXPECT_FALSE(std::filesystem::exists(outside));
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, RejectsOpeningSceneOutsideProject) {
+TEST(EditorSession, RejectsOpeningSceneOutsideProject) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.create(directory, "Demo");
     const auto outside = directory.parent_path() / (directory.filename().string() + "_outside.vscene");
 
-    EXPECT_THROW(context.open_scene(outside), std::invalid_argument);
+    EXPECT_THROW(context.document().open_scene(outside), std::invalid_argument);
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, RejectsAssetsPathOutsideProject) {
+TEST(EditorSession, RejectsAssetsPathOutsideProject) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     {
@@ -514,7 +514,7 @@ TEST(EditorContext, RejectsAssetsPathOutsideProject) {
     info.assets_path = "../assets";
     ASSERT_TRUE(editor::save_project_info(directory / "Demo.vproj", info));
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     EXPECT_THROW(projects.open(directory / "Demo.vproj"), std::runtime_error);
@@ -522,7 +522,7 @@ TEST(EditorContext, RejectsAssetsPathOutsideProject) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, OpenProjectIgnoresLastEditedSceneOutsideProject) {
+TEST(EditorSession, OpenProjectIgnoresLastEditedSceneOutsideProject) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     {
@@ -535,38 +535,38 @@ TEST(EditorContext, OpenProjectIgnoresLastEditedSceneOutsideProject) {
     info.last_edited_scene = "../escape.vscene";
     ASSERT_TRUE(editor::save_project_info(directory / "Demo.vproj", info));
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.open(directory / "Demo.vproj");
 
     EXPECT_EQ(context.scene().registry().view<vulcal::scene::TagComponent>().size(), 3u);
-    EXPECT_EQ(context.suggested_scene_name(), std::filesystem::path{ "Untitled.vscene" });
+    EXPECT_EQ(context.document().suggested_scene_name(), std::filesystem::path{ "Untitled.vscene" });
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, OpenProjectRestoresLastEditedScene) {
+TEST(EditorSession, OpenProjectRestoresLastEditedScene) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     {
-        editor::EditorContext creator;
+        editor::EditorSession creator;
         vulcal::asset::AssetManager creator_assets;
         editor::ProjectSession creator_projects(creator, creator_assets);
         creator_projects.create(directory, "Demo");
-        creator.create_entity().get_component<vulcal::scene::TagComponent>().name_ = "Marker";
+        creator.document().create_entity().get_component<vulcal::scene::TagComponent>().name_ = "Marker";
         const auto scene_file                                                      = directory / "assets" / "scenes" / "level.vscene";
         std::filesystem::create_directories(scene_file.parent_path());
-        creator.save_scene_as(scene_file);
+        creator.document().save_scene_as(scene_file);
     }
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.open(directory / "Demo.vproj");
 
-    EXPECT_EQ(context.scene_dialog_directory(), directory / "assets" / "scenes");
-    EXPECT_EQ(context.suggested_scene_name(), std::filesystem::path{ "level.vscene" });
+    EXPECT_EQ(context.document().scene_dialog_directory(), directory / "assets" / "scenes");
+    EXPECT_EQ(context.document().suggested_scene_name(), std::filesystem::path{ "level.vscene" });
     bool found = false;
     for (const auto entity: context.scene().registry().view<vulcal::scene::TagComponent>()) {
         found |= context.scene().registry().get<vulcal::scene::TagComponent>(entity).name_ == "Marker";
@@ -576,31 +576,31 @@ TEST(EditorContext, OpenProjectRestoresLastEditedScene) {
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, OpenProjectFallsBackToDefaultSceneWhenLastEditedSceneIsMissing) {
+TEST(EditorSession, OpenProjectFallsBackToDefaultSceneWhenLastEditedSceneIsMissing) {
     const auto directory = temporary_directory();
     std::filesystem::create_directories(directory);
     const auto scene_file = directory / "level.vscene";
     {
-        editor::EditorContext creator;
+        editor::EditorSession creator;
         vulcal::asset::AssetManager creator_assets;
         editor::ProjectSession creator_projects(creator, creator_assets);
         creator_projects.create(directory, "Demo");
-        creator.save_scene_as(scene_file);
+        creator.document().save_scene_as(scene_file);
     }
     std::filesystem::remove(scene_file);
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.open(directory / "Demo.vproj");
 
     EXPECT_EQ(context.scene().registry().view<vulcal::scene::TagComponent>().size(), 3u);
-    EXPECT_EQ(context.suggested_scene_name(), std::filesystem::path{ "Untitled.vscene" });
+    EXPECT_EQ(context.document().suggested_scene_name(), std::filesystem::path{ "Untitled.vscene" });
 
     std::filesystem::remove_all(directory);
 }
 
-TEST(EditorContext, FailedProjectOpenPreservesPreviousProjectAndScene) {
+TEST(EditorSession, FailedProjectOpenPreservesPreviousProjectAndScene) {
     const auto directory = temporary_directory();
     const auto previous  = directory / "previous";
     const auto broken    = directory / "broken";
@@ -613,20 +613,20 @@ TEST(EditorContext, FailedProjectOpenPreservesPreviousProjectAndScene) {
     std::filesystem::remove(broken / "build");
     std::ofstream(broken / "build").put('x');
 
-    editor::EditorContext context;
+    editor::EditorSession context;
     vulcal::asset::AssetManager assets;
     editor::ProjectSession projects(context, assets);
     projects.create(previous, "Previous");
-    const auto selected = context.create_entity();
+    const auto selected = context.document().create_entity();
     const auto* scene   = &context.scene();
-    const auto revision = context.scene_revision();
+    const auto revision = context.document().scene_revision();
 
     EXPECT_THROW(projects.open(broken / "Broken.vproj"), std::filesystem::filesystem_error);
     EXPECT_EQ(context.assets_directory(), previous / "assets");
     EXPECT_EQ(context.library_directory(), previous / ".vulcal_engine");
     EXPECT_EQ(&context.scene(), scene);
     EXPECT_EQ(context.selected_entity(), selected);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
 
     std::filesystem::remove_all(directory);
 }

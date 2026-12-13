@@ -7,17 +7,17 @@
 namespace editor {
 
 class EditorActions;
-class EditorContext;
+class EditorSession;
 
 class NewProjectDialog final : public Dialog {
 public:
-    NewProjectDialog(const EditorContext& context, EditorActions& actions);
+    NewProjectDialog(const EditorSession& context, EditorActions& actions);
     void open();
 
 private:
     void draw_contents() override;
 
-    const EditorContext& context_;
+    const EditorSession& context_;
     EditorActions& actions_;
     std::string name_;
     std::filesystem::path directory_;

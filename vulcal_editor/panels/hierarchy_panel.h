@@ -2,11 +2,11 @@
 
 namespace editor {
 
-class EditorContext;
+class EditorSession;
 
 class HierarchyPanel {
 public:
-    void draw(EditorContext& context, bool& open) const;
+    void draw(EditorSession& context, bool& open) const;
 };
 
 } // namespace editor

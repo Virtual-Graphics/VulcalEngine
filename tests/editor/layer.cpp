@@ -35,9 +35,9 @@ public:
         std::filesystem::create_directories(directory);
     }
     ~ScriptProject() { std::filesystem::remove_all(directory); }
-    vulcal::scene::Entity prepare(editor::EditorContext& context) {
-        context.set_scene(std::make_unique<vulcal::scene::Scene>());
-        const auto entity = context.create_entity();
+    vulcal::scene::Entity prepare(editor::EditorSession& context) {
+        context.document().set_scene(std::make_unique<vulcal::scene::Scene>());
+        const auto entity = context.document().create_entity();
         entity.add_component<vulcal::scene::ScriptComponent>().script_path_ = "assets/lifecycle.lua";
         std::ofstream script(directory / "assets/lifecycle.lua");
         script << "function on_create() entity:set_translation(10, 0, 0) end\n"
@@ -130,19 +130,19 @@ TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) 
     using namespace vulcal::scene;
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Shortcuts");
-    auto& context = layer_->context();
+    auto& context = layer_->session();
     const auto file = context.assets_directory() / "level.vscene";
-    const auto source = context.create_entity();
-    context.set_component(source, TagComponent{ .name_ = "Cube" });
+    const auto source = context.document().create_entity();
+    context.document().set_component(source, TagComponent{ .name_ = "Cube" });
     const auto original_transform = TransformComponent{ .translation_ = { 1.0f, 2.0f, 3.0f } };
-    context.set_component(source, original_transform);
-    context.save_scene_as(file);
+    context.document().set_component(source, original_transform);
+    context.document().save_scene_as(file);
     const auto entity_count = context.scene().registry().view<TagComponent>().size();
     const auto source_id = source.get_component<IDComponent>().id_;
     context.select({});
     frame();
     press_ctrl_shortcut(ImGuiKey_D);
-    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_FALSE(context.document().scene_dirty());
     EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), entity_count);
 
     context.select(source);
@@ -156,14 +156,14 @@ TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) 
     EXPECT_EQ(copy.get_component<TagComponent>().name_, "Cube Copy");
     EXPECT_EQ(copy.get_component<TransformComponent>(), original_transform);
     EXPECT_EQ(context.scene().registry().view<TagComponent>().size(), entity_count + 1);
-    EXPECT_TRUE(context.scene_dirty());
+    EXPECT_TRUE(context.document().scene_dirty());
 
     auto moved = original_transform;
     moved.translation_.x = 9.0f;
-    context.set_component(copy, moved);
+    context.document().set_component(copy, moved);
     EXPECT_EQ(source.get_component<TransformComponent>(), original_transform);
-    ASSERT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
-    context.open_scene(file);
+    ASSERT_EQ(context.document().save_scene(), editor::SceneDocument::SaveResult::Saved);
+    context.document().open_scene(file);
     const auto saved_source = context.scene().find_by_id(source_id);
     const auto saved_copy = context.scene().find_by_id(copy_id);
     ASSERT_TRUE(saved_source);
@@ -175,9 +175,9 @@ TEST_F(EditorLayerTest, DuplicateShortcutSelectsACopyThatSurvivesSaveAndReopen) 
 TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Shortcuts");
-    auto& context = layer_->context();
-    const auto source = context.create_entity();
-    const auto revision = context.scene_revision();
+    auto& context = layer_->session();
+    const auto source = context.document().create_entity();
+    const auto revision = context.document().scene_revision();
     frame();
     const auto* inspector = ImGui::FindWindowByName("Inspector");
     ASSERT_NE(inspector, nullptr);
@@ -186,7 +186,7 @@ TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
     press_ctrl_shortcut(ImGuiKey_D);
     EXPECT_TRUE(ImGui::GetIO().WantTextInput);
     EXPECT_EQ(context.selected_entity(), source);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
 
     auto& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiKey_Escape, true);
@@ -202,42 +202,42 @@ TEST_F(EditorLayerTest, DuplicateShortcutDoesNotRunDuringTextEditingOrPlay) {
     frame();
     press_ctrl_shortcut(ImGuiKey_D);
     EXPECT_EQ(context.selected_entity(), runtime_selection);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
     layer_->stop();
 }
 
 TEST_F(EditorLayerTest, WindowTitleShowsSceneNameAndUnsavedMarker) {
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Title");
-    auto& context = layer_->context();
+    auto& context = layer_->session();
     auto& window = application_->get_window();
     frame();
     EXPECT_STREQ(SDL_GetWindowTitle(window.handle()), "Editor input test - Untitled.vscene");
 
-    const auto entity = context.create_entity();
+    const auto entity = context.document().create_entity();
     frame();
     EXPECT_STREQ(SDL_GetWindowTitle(window.handle()), "Editor input test - Untitled.vscene *");
 
-    context.save_scene_as(context.assets_directory() / "level.vscene");
+    context.document().save_scene_as(context.assets_directory() / "level.vscene");
     frame();
     EXPECT_STREQ(SDL_GetWindowTitle(window.handle()), "Editor input test - level.vscene");
 
-    context.set_component(entity, vulcal::scene::TagComponent{ .name_ = "Renamed" });
+    context.document().set_component(entity, vulcal::scene::TagComponent{ .name_ = "Renamed" });
     frame();
     EXPECT_STREQ(SDL_GetWindowTitle(window.handle()), "Editor input test - level.vscene *");
     EXPECT_EQ(window.title(), "Editor input test - level.vscene *");
 }
 
 TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWithoutProject) {
-    ASSERT_FALSE(layer_->context().has_project());
-    ASSERT_TRUE(layer_->context().has_scene());
+    ASSERT_FALSE(layer_->session().has_project());
+    ASSERT_TRUE(layer_->session().has_scene());
     add_entity();
-    const auto selected = layer_->context().selected_entity();
+    const auto selected = layer_->session().selected_entity();
     ASSERT_TRUE(selected);
     const auto height = hierarchy_height();
     press_ctrl_shortcut(ImGuiKey_N);
     EXPECT_FLOAT_EQ(hierarchy_height(), height);
-    EXPECT_EQ(layer_->context().selected_entity(), selected);
+    EXPECT_EQ(layer_->session().selected_entity(), selected);
 }
 
 TEST_F(EditorLayerTest, NewSceneShortcutDoesNotInterruptTextEditing) {
@@ -278,11 +278,11 @@ TEST_F(EditorLayerTest, NewSceneShortcutDoesNotRunWhileProjectDialogIsOpen) {
 
 TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOnSaveFailure) {
     ScriptProject project;
-    auto& context = layer_->context();
+    auto& context = layer_->session();
     layer_->actions().create_project(project.directory, "Build Settings");
     const auto scene = context.assets_directory() / "main.vscene";
     const auto output = project.directory / "release";
-    context.save_scene_as(scene);
+    context.document().save_scene_as(scene);
     context.set_build_info({ .open_scene = "assets/main.vscene", .build_dir = output });
     frame();
 
@@ -325,20 +325,20 @@ TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOn
 TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene) {
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Play");
-    const auto edit = project.prepare(layer_->context());
+    const auto edit = project.prepare(layer_->session());
     layer_->play();
-    ASSERT_TRUE(layer_->context().playing());
-    const auto runtime = layer_->context().selected_entity();
+    ASSERT_TRUE(layer_->session().playing());
+    const auto runtime = layer_->session().selected_entity();
     EXPECT_FLOAT_EQ(runtime.get_component<vulcal::scene::TransformComponent>().translation_.x, 10.0f);
     RuntimeSceneObserver observer;
     frame();
     EXPECT_NEAR(runtime.get_component<vulcal::scene::TransformComponent>().translation_.x, 10.0f + 1.0f / 60.0f, 1e-5f);
     press_ctrl_shortcut(ImGuiKey_N);
-    EXPECT_TRUE(layer_->context().playing());
+    EXPECT_TRUE(layer_->session().playing());
     layer_->stop();
-    EXPECT_FALSE(layer_->context().playing());
+    EXPECT_FALSE(layer_->session().playing());
     EXPECT_NE(observer.output().find("Destroyed Entity at 999"), std::string::npos);
-    EXPECT_EQ(layer_->context().selected_entity(), edit);
+    EXPECT_EQ(layer_->session().selected_entity(), edit);
     EXPECT_FLOAT_EQ(edit.get_component<vulcal::scene::TransformComponent>().translation_.x, 0.0f);
     const auto output = observer.output();
     layer_->stop();
@@ -348,7 +348,7 @@ TEST_F(EditorLayerTest, PlayDrivesLuaAndStopDestroysScriptsBeforeDiscardingScene
 TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene) {
     struct Health { float current_ = 80.0f; };
     ScriptProject project;
-    auto& context = layer_->context();
+    auto& context = layer_->session();
     context.schema().component<Health>("game.health", "health")
             .property("current", &Health::current_, vulcal::reflect::Script{});
     layer_->actions().create_project(project.directory, "Play");
@@ -359,7 +359,7 @@ TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene)
         function on_create() hp.current = hp.current - 5 end
         function on_update(dt) hp.current = hp.current - 1 end
     )";
-    const auto revision = context.scene_revision();
+    const auto revision = context.document().scene_revision();
     layer_->play();
     const auto runtime = context.selected_entity();
     ASSERT_TRUE(runtime.has_component<Health>());
@@ -368,17 +368,17 @@ TEST_F(EditorLayerTest, PlayUsesProjectReflectionForLuaWithoutMutatingEditScene)
     EXPECT_FLOAT_EQ(runtime.get_component<Health>().current_, 74);
     layer_->stop();
     EXPECT_FLOAT_EQ(edit.get_component<Health>().current_, 80);
-    EXPECT_EQ(context.scene_revision(), revision);
+    EXPECT_EQ(context.document().scene_revision(), revision);
 }
 
 TEST_F(EditorLayerTest, DetachStopsPlayBeforeRuntimeSceneDisposal) {
     ScriptProject project;
     layer_->actions().create_project(project.directory, "Play");
-    project.prepare(layer_->context());
+    project.prepare(layer_->session());
     layer_->play();
     RuntimeSceneObserver observer;
     layer_->on_detach();
-    EXPECT_FALSE(layer_->context().playing());
+    EXPECT_FALSE(layer_->session().playing());
     EXPECT_NE(observer.output().find("Destroyed Entity at 999"), std::string::npos);
 }
 
@@ -388,24 +388,24 @@ TEST(EditorPlayLifecycle, LayerDestructionStopsScriptsWhileRuntimeEntitiesAreAli
     {
         editor::EditorLayer layer;
         vulcal::asset::AssetManager assets;
-        editor::ProjectSession projects(layer.context(), assets);
+        editor::ProjectSession projects(layer.session(), assets);
         projects.create(project.directory, "Play");
-        project.prepare(layer.context());
+        project.prepare(layer.session());
         layer.play();
     }
     EXPECT_NE(observer.output().find("Destroyed Entity at 999"), std::string::npos);
 }
 
 TEST_F(EditorLayerTest, SceneMenuStartsAndStopsPlay) {
-    ASSERT_FALSE(layer_->context().has_project());
-    ASSERT_TRUE(layer_->context().scene().registry().view<vulcal::scene::ScriptComponent>().empty());
+    ASSERT_FALSE(layer_->session().has_project());
+    ASSERT_TRUE(layer_->session().scene().registry().view<vulcal::scene::ScriptComponent>().empty());
     click({ 60.0f, ImGui::GetFontSize() * 0.5f });
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
     const auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
     ASSERT_NE(menu, nullptr);
     click({ menu->DC.CursorStartPos.x + 30.0f, menu->DC.CursorStartPos.y + ImGui::GetFontSize() * 0.5f });
-    EXPECT_TRUE(layer_->context().playing());
+    EXPECT_TRUE(layer_->session().playing());
     click({ 60.0f, ImGui::GetFontSize() * 0.5f });
     frame();
     ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
@@ -413,7 +413,7 @@ TEST_F(EditorLayerTest, SceneMenuStartsAndStopsPlay) {
     ASSERT_NE(menu, nullptr);
     click({ menu->DC.CursorStartPos.x + 30.0f,
             menu->DC.CursorStartPos.y + ImGui::GetFontSize() * 0.5f + ImGui::GetTextLineHeightWithSpacing() });
-    EXPECT_FALSE(layer_->context().playing());
+    EXPECT_FALSE(layer_->session().playing());
 }
 
 } // namespace
