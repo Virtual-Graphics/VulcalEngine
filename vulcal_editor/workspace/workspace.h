@@ -16,6 +16,8 @@ enum class Region { Header, Content, Footer };
 enum class ToolbarGroup { Left, Center, Right };
 enum class ToolbarStyle { Icon, Label, Positive, Destructive };
 
+using PanelDraw = std::function<void(UILayout&, const EditorContext&)>;
+
 struct WindowDefinition {
     std::string id_;
     std::string title_;
@@ -26,6 +28,8 @@ struct WindowDefinition {
     bool canvas_ = false;
     bool read_only_on_play_ = false;
     std::string legacy_name_;
+    // Handle empty-space input only after all extension widgets have been submitted.
+    PanelDraw background_;
 
     std::string name() const;
 };
@@ -33,8 +37,8 @@ struct WindowDefinition {
 struct PanelDefinition {
     std::string id_;
     std::string window_;
-    Region region_;
-    std::function<void(UILayout&, const EditorContext&)> draw_;
+    Region region_ = Region::Content;
+    PanelDraw draw_;
     // An empty title draws inline instead of creating a collapsible section.
     std::string title_;
     Operator::Predicate poll_;

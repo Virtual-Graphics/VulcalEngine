@@ -153,6 +153,26 @@ TEST_F(EditorPanels, LeftClickSelectsEntityAndBlankClickClearsSelection) {
     EXPECT_FALSE(context_.selected_entity());
 }
 
+TEST_F(EditorPanels, HierarchyExtensionButtonsDoNotTriggerBlankSpaceSelectionOrMenus) {
+    using namespace editor;
+    const auto selected = context_.document().create_entity();
+    ImVec2 button;
+    bool clicked = false;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.panel({ "test.footer", "hierarchy", Region::Footer, [&](UILayout& ui, const EditorContext&) {
+            clicked |= ui.button("Selection tools");
+            button = ImGui::GetItemRectMin();
+        } });
+    });
+    frame();
+    frame();
+    click({ button.x + 6, button.y + 6 });
+    EXPECT_TRUE(clicked);
+    EXPECT_EQ(context_.selected_entity(), selected);
+    click({ button.x + 6, button.y + 6 }, ImGuiMouseButton_Right);
+    EXPECT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 0);
+}
+
 TEST_F(EditorPanels, BlankContextMenuCreatesAndSelectsEntity) {
     frame();
     frame();

@@ -22,6 +22,7 @@ void migrate_window(const WindowDefinition& window) {
     const auto* previous = ImGui::FindWindowSettingsByID(ImHashStr(window.legacy_name_.c_str()));
     if (!previous) return;
     const auto name = window.name();
+    if (previous->ID == ImHashStr(name.c_str())) return;
     if (!ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()))) {
         const auto saved = *previous; // Creating settings can reallocate the store.
         auto* current = ImGui::CreateNewWindowSettings(name.c_str());
@@ -51,6 +52,10 @@ void draw_regions(const EditorRegistry& registry, const WindowDefinition& window
         for (const auto* panel: registry.panels()) {
             if (panel->window_ == window.id_ && panel->region_ == region) draw_panel(*panel, context, requests, read_only);
         }
+    }
+    if (window.background_) {
+        UILayout ui(context.session().schema().registry(), requests);
+        ui.enabled(!read_only, [&](UILayout& layout) { window.background_(layout, context); });
     }
 }
 
@@ -152,9 +157,12 @@ void Workspace::draw_window(std::string_view id) {
         !ImGui::FindWindowSettingsByID(ImHashStr(name.c_str()))) {
         for (const auto* peer: registry_.windows()) {
             if (peer == &window || peer->dock_ != window.dock_) continue;
-            const auto* anchor = ImGui::FindWindowByName(peer->name().c_str());
-            if (!anchor || !anchor->DockId) continue;
-            ImGui::SetNextWindowDockID(anchor->DockId, ImGuiCond_FirstUseEver);
+            const auto peer_id = ImHashStr(peer->name().c_str());
+            const auto* anchor = ImGui::FindWindowByID(peer_id);
+            const auto* saved = ImGui::FindWindowSettingsByID(peer_id);
+            const auto dock = anchor ? anchor->DockId : saved ? saved->DockId : 0;
+            if (!dock || !ImGui::DockBuilderGetNode(dock)) continue;
+            ImGui::SetNextWindowDockID(dock, ImGuiCond_FirstUseEver);
             break;
         }
     }

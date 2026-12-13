@@ -63,7 +63,7 @@ void toolbar_contents(const EditorRegistry& registry, UIActions& actions) {
     ImGui::SetItemTooltip("More tools");
     if (ImGui::BeginPopup("MoreTools")) {
         for (const auto& item: items) {
-            if (item.group_ != Center || collapse_center) actions.button(item.operator_id_);
+            if ((item.group_ != Center || collapse_center) && actions.button(item.operator_id_)) ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
     }

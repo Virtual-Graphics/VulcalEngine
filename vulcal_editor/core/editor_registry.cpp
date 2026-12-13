@@ -5,6 +5,14 @@
 #include <unordered_set>
 
 namespace editor {
+namespace {
+
+bool valid_workspace_id(std::string_view id) {
+    constexpr auto allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+    return !id.empty() && id.find_first_not_of(allowed) == std::string_view::npos;
+}
+
+} // namespace
 
 void PluginRegistration::menu(std::string menu, std::string id, bool separator_before) {
     menus_.push_back({ std::move(menu), std::move(id), separator_before, false });
@@ -55,7 +63,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
     require_idle();
     auto it = std::ranges::find_if(plugins_, [&](const auto& entry) { return entry->id_ == id; });
     if (it == plugins_.end()) return false;
-    // Refuse to orphan another plugin's menu or key binding.
+    // Refuse to orphan another plugin's panel, menu, toolbar or key binding.
     rebuild_bindings(it->get());
     plugins_.erase(it);
     return true;
@@ -89,14 +97,14 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         if (plugin.get() == exclude) continue;
         const auto& registration = plugin->registration_;
         for (const auto& window: registration.windows_) {
-            if (window.id_.empty() || window.id_.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") != std::string::npos ||
-                window.title_.empty() || std::ranges::find(windows, window.id_, &WindowDefinition::id_) != windows.end())
+            if (!valid_workspace_id(window.id_) || window.title_.empty() ||
+                std::ranges::find(windows, window.id_, &WindowDefinition::id_) != windows.end())
                 throw std::invalid_argument("Invalid or duplicate editor window: " + window.id_);
             windows.push_back(&window);
         }
         for (const auto& panel: registration.panels_) {
             const auto target = std::ranges::find(windows, panel.window_, &WindowDefinition::id_);
-            if (panel.id_.empty() || !panel.draw_ || !panel_ids.insert(panel.id_).second || target == windows.end())
+            if (!valid_workspace_id(panel.id_) || !panel.draw_ || !panel_ids.insert(panel.id_).second || target == windows.end())
                 throw std::invalid_argument("Invalid panel or missing editor window: " + panel.id_);
             if ((*target)->canvas_ && (panel.region_ == Region::Footer ||
                 (panel.region_ == Region::Content && !canvas_contents.insert(panel.window_).second)))

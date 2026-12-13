@@ -610,6 +610,7 @@ TEST_F(EditorLayerTest, RuntimePluginExtendsInspectorAndToolbarAndJoinsAnExistin
     ASSERT_NE(hierarchy, nullptr);
     const auto dock = hierarchy->DockId;
     ASSERT_NE(dock, 0u);
+    auto& workspace = registry.workspace();
     const auto toolbar_count = registry.toolbar().size();
     registry.add_plugin<WorkspaceTools>(runs, inspector_calls);
     frame();
@@ -634,7 +635,16 @@ TEST_F(EditorLayerTest, RuntimePluginExtendsInspectorAndToolbarAndJoinsAnExistin
     ASSERT_NE(tools, nullptr);
     EXPECT_EQ(tools->DockId, dock);
     EXPECT_EQ(hierarchy->DockId, dock);
+    EXPECT_TRUE(tools->DockTabIsVisible);
     EXPECT_TRUE(registry.checked("view.tools", context));
+    workspace.set_open("tools", false);
+    frame();
+    frame();
+    EXPECT_TRUE(hierarchy->DockTabIsVisible);
+    workspace.set_open("tools", true);
+    frame();
+    frame();
+    EXPECT_TRUE(tools->DockTabIsVisible);
     const auto calls = inspector_calls;
     ASSERT_TRUE(registry.remove_plugin(WorkspaceTools::id));
     frame();
