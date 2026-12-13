@@ -1,8 +1,7 @@
 #include "scene/scene.h"
 
 #include "base/logger.h"
-
-#include <tuple>
+#include "scene/scene_schema.h"
 
 namespace vulcal::scene {
 namespace {
@@ -14,29 +13,26 @@ void copy_component(entt::registry& destination, entt::entity target, const entt
     }
 }
 
-using DuplicatedComponentTypes = std::tuple<
-    TransformComponent,
-    MeshRendererComponent,
-    SpriteRendererComponent,
-    CameraComponent,
-    LightComponent,
-    ScriptComponent>;
-
-template<typename... Components>
 void copy_components(entt::registry& destination, entt::entity target, const entt::registry& source, entt::entity entity,
-                     std::tuple<Components...>) {
-    (copy_component<Components>(destination, target, source, entity), ...);
+                     const SceneSchema& schema) {
+    for (const auto& binding: schema.components()) {
+        const auto value = binding.find_(source, entity);
+        if (value && !binding.try_copy_(destination, target, *value)) {
+            throw std::logic_error("Cannot clone scene component '" + binding.key_ + "': type is not copy-constructible");
+        }
+    }
 }
 
 } // namespace
 
-Scene::Scene(const Scene& other) {
+Scene::Scene(const Scene& other, const SceneSchema& schema) {
     const auto& entities = *other.registry_.storage<entt::entity>();
 
     for (auto [entity]: entities.each()) {
         const auto copy = registry_.create(entity);
-        copy_components(registry_, copy, other.registry_, entity, std::tuple<IDComponent, TagComponent, EnvironmentComponent>{});
-        copy_components(registry_, copy, other.registry_, entity, DuplicatedComponentTypes{});
+        copy_component<IDComponent>(registry_, copy, other.registry_, entity);
+        copy_component<TagComponent>(registry_, copy, other.registry_, entity);
+        copy_components(registry_, copy, other.registry_, entity, schema);
     }
 }
 
@@ -58,7 +54,7 @@ Entity Scene::create_entity(const std::string& name) {
     return Entity{ entity, *this };
 }
 
-Entity Scene::duplicate_entity(Entity source) {
+Entity Scene::duplicate_entity(Entity source, const SceneSchema& schema) {
     require_entity(source);
     if (source.has_component<EnvironmentComponent>()) {
         throw std::logic_error("Cannot duplicate an entity with an Environment component: only one Environment is supported per scene");
@@ -69,7 +65,7 @@ Entity Scene::duplicate_entity(Entity source) {
     try {
         registry_.emplace<IDComponent>(copy);
         registry_.emplace<TagComponent>(copy, TagComponent{ std::move(name) });
-        copy_components(registry_, copy, registry_, source.handle(), DuplicatedComponentTypes{});
+        copy_components(registry_, copy, registry_, source.handle(), schema);
         if (auto* camera = registry_.try_get<CameraComponent>(copy)) camera->primary_ = false;
     } catch (...) {
         registry_.destroy(copy);

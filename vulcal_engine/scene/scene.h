@@ -12,16 +12,19 @@
 
 namespace vulcal::scene {
 
+class SceneSchema;
+const SceneSchema& scene_schema();
+
 class Scene {
 public:
     Scene() = default;
-    Scene(const Scene& other);
+    Scene(const Scene& other, const SceneSchema& schema = scene_schema());
     Scene& operator=(const Scene& other);
     ~Scene() = default;
 
     Entity create_entity(const std::string& name = "Entity");
     // Creates a new entity in this scene. Environment entities cannot be duplicated.
-    Entity duplicate_entity(Entity source);
+    Entity duplicate_entity(Entity source, const SceneSchema& schema = scene_schema());
     void destroy_entity(Entity entity);
     bool contains(Entity entity) const;
 
