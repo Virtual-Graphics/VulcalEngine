@@ -101,8 +101,8 @@ private:
     friend class EditorSession;
     friend class ProjectSession;
     SceneDocument(ProjectManager& project, Selection& selection, const PlaySession& play,
-                  const vulcal::scene::SceneSchema& schema)
-        : project_manager_(project), selection_(selection), play_(play), schema_(schema) {}
+                  const vulcal::scene::SceneSchema& schema, std::size_t history_limit)
+        : project_manager_(project), selection_(selection), play_(play), schema_(schema), history_(history_limit) {}
 
     struct Preview {
         base::UUID id_;
@@ -119,6 +119,7 @@ private:
     void mark_scene_changed() noexcept { ++scene_revision_; }
     Entity resolve(base::UUID id) const;
     const Binding& resolve(std::string_view key) const;
+    const Binding& registered(const Binding& binding) const;
     base::UUID selected_id() const;
     void select_id(base::UUID id);
     Entity record_creation(Entity entity, std::string label);

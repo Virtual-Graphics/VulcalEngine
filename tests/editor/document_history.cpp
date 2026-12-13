@@ -14,6 +14,51 @@ struct DocumentHistory : testing::Test {
     void SetUp() override { doc.set_scene(std::make_unique<Scene>()); }
 };
 
+TEST(DocumentHistoryIsolation, SessionsHaveIndependentLimitsAndDoNotAcceptForeignTypes) {
+    editor::EditorSession first{ 1 }, second;
+    first.document().new_scene();
+    second.document().new_scene();
+    const auto entity = first.document().create_entity();
+    first.document().set_component(entity, TagComponent{ "Updated" });
+    ASSERT_TRUE(first.document().undo());
+    EXPECT_FALSE(first.document().can_undo());
+    EXPECT_TRUE(first.document().scene_dirty());
+    EXPECT_FALSE(second.document().can_undo());
+    EXPECT_FALSE(second.document().scene_dirty());
+    struct First { int x_; };
+    struct Second { int x_; };
+    first.schema().component<First>("first", "same_key");
+    second.schema().component<Second>("second", "same_key");
+    EXPECT_THROW(first.document().add_component(entity, second.schema().binding(typeid(Second))), std::invalid_argument);
+    EXPECT_FALSE(entity.has_component<Second>());
+    EXPECT_TRUE(first.document().can_redo());
+}
+
+TEST_F(DocumentHistory, FailedCustomRestoreCancelsPreviewAndLeavesNoPartialEntity) {
+    struct Counter { int value_ = 0; };
+    struct Policy {
+        static int capture(const Counter& value) { return value.value_; }
+        static Counter restore(int state) {
+            if (state < 0) throw std::runtime_error("Invalid counter");
+            return Counter{ state };
+        }
+    };
+    session.schema().component<Counter, Policy>("test.counter", "counter");
+    const auto entity = scene().create_entity();
+    entity.add_component<Counter>();
+    doc.set_component(entity, Counter{ 5 }, { "counter", true });
+    EXPECT_THROW(doc.set_component(entity, Counter{ -1 }, { "counter", true }), std::runtime_error);
+    EXPECT_EQ(entity.get_component<Counter>().value_, 0);
+    EXPECT_FALSE(doc.interacting());
+    EXPECT_FALSE(doc.scene_dirty());
+    entity.get_component<Counter>().value_ = -1;
+    doc.destroy_entity(entity);
+    EXPECT_THROW(doc.undo(), std::runtime_error);
+    EXPECT_TRUE(scene().registry().view<IDComponent>().empty());
+    EXPECT_TRUE(doc.can_undo());
+    EXPECT_FALSE(doc.can_redo());
+}
+
 TEST_F(DocumentHistory, StructuralReplayRestoresIdentitySelectionAndIndependentData) {
     const auto first = doc.create_entity();
     const auto first_id = first.get_component<IDComponent>().id_;

@@ -23,7 +23,8 @@ struct EditTransaction {
 
 class EditHistory {
 public:
-    explicit EditHistory(std::size_t limit = 100);
+    static constexpr std::size_t default_limit = 100;
+    explicit EditHistory(std::size_t limit = default_limit);
     EditHistory(const EditHistory&) = delete;
     EditHistory& operator=(const EditHistory&) = delete;
 

@@ -11,7 +11,9 @@ class ProjectSession;
 // Long-lived state shared by every window of one editor instance.
 class EditorSession {
 public:
-    EditorSession() = default;
+    EditorSession() : EditorSession(EditHistory::default_limit) {}
+    explicit EditorSession(std::size_t history_limit)
+        : document_(project_manager_, selection_, play_, schema_, history_limit) {}
     EditorSession(const EditorSession&) = delete;
     EditorSession& operator=(const EditorSession&) = delete;
 
@@ -56,7 +58,7 @@ private:
     ProjectManager project_manager_{ schema_ };
     Selection selection_;
     PlaySession play_{ schema_ };
-    SceneDocument document_{ project_manager_, selection_, play_, schema_ };
+    SceneDocument document_;
 };
 
 } // namespace editor

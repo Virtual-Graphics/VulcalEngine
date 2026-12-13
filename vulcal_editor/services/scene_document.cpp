@@ -155,6 +155,12 @@ const ComponentBinding& SceneDocument::resolve(std::string_view key) const {
     return *binding;
 }
 
+const ComponentBinding& SceneDocument::registered(const Binding& binding) const {
+    const auto& local = resolve(binding.key_);
+    if (local.type_ != binding.type_) throw std::invalid_argument("Scene component key and type disagree");
+    return local;
+}
+
 base::UUID SceneDocument::selected_id() const {
     const auto entity = selection_.get(&scene());
     return entity ? id_of(entity) : base::UUID{};
@@ -169,7 +175,9 @@ Entity SceneDocument::record_creation(Entity entity, std::string label) {
         auto snapshot = std::make_shared<EntitySnapshot>(entity, schema_);
         history_.record_applied(std::move(label), {
             [this, id = snapshot->id_, previous = selected_id()] {
-                scene().destroy_entity(resolve(id));
+                const auto target = resolve(id);
+                require_known_components(target, schema_);
+                scene().destroy_entity(target);
                 select_id(previous);
                 mark_scene_changed();
             },
@@ -244,8 +252,9 @@ EditRecord SceneDocument::component_record(base::UUID id, const std::string& key
     return { [apply, before] { apply(before); }, [apply, after] { apply(after); } };
 }
 
-void SceneDocument::add_component(Entity entity, const Binding& binding) {
+void SceneDocument::add_component(Entity entity, const Binding& type) {
     require_edit_entity(entity);
+    const auto& binding = registered(type);
     if (binding.required_ || component_occupied(binding)) throw std::logic_error("Cannot add this component");
     binding.require_snapshot();
     finish_interaction();
@@ -260,8 +269,9 @@ void SceneDocument::add_component(Entity entity, const Binding& binding) {
     mark_scene_changed();
 }
 
-void SceneDocument::remove_component(Entity entity, const Binding& binding) {
+void SceneDocument::remove_component(Entity entity, const Binding& type) {
     require_edit_entity(entity);
+    const auto& binding = registered(type);
     if (binding.required_) throw std::logic_error("Required entity components cannot be removed");
     const auto value = binding.find_(scene().registry(), entity.handle());
     if (!value) return;
@@ -270,9 +280,10 @@ void SceneDocument::remove_component(Entity entity, const Binding& binding) {
                      component_record(id_of(entity), binding.key_, binding.capture(*value), {}));
 }
 
-void SceneDocument::edit_component(Entity entity, const Binding& binding, const Binding::Edit& edit,
+void SceneDocument::edit_component(Entity entity, const Binding& type, const Binding::Edit& edit,
                                    const EditInteraction& interaction) {
     require_edit_entity(entity);
+    const auto& binding = registered(type);
     auto draft = binding.draft(entity, edit);
     apply_edit(entity, binding, std::move(draft), interaction);
 }
@@ -302,10 +313,16 @@ void SceneDocument::apply_edit(Entity entity, const Binding& binding, Snapshot a
     }
     preview_->touched_ = true;
     if (after) {
-        after->restore(entity);
-        preview_->after_ = std::move(after);
-        preview_->changed_ = !preview_->before_->matches(entity);
-        mark_scene_changed();
+        try {
+            after->restore(entity);
+            preview_->after_ = std::move(after);
+            preview_->changed_ = true;
+            mark_scene_changed();
+            preview_->changed_ = !preview_->before_->matches(entity);
+        } catch (...) {
+            cancel_interaction();
+            throw;
+        }
     }
     if (!interaction.active_) finish_interaction();
 }
