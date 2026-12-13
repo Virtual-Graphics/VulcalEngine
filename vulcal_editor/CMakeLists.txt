@@ -48,6 +48,7 @@ add_library(vulcal_editor_lib STATIC
     core/editor_registry.cpp
     ui/operator_ui.cpp
     plugins/entity_plugin.cpp
+    plugins/builtin_plugins.cpp
     editor_layer.cpp
     editor_actions.cpp
     dialogs/dialog.cpp

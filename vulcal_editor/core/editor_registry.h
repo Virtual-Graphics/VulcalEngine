@@ -69,6 +69,7 @@ public:
     bool checked(std::string_view id, const EditorContext& context) const;
     OperatorResult execute(std::string_view id, const EditorContext& context) const;
     ImGuiKeyChord shortcut(std::string_view id) const;
+    std::span<const std::string> main_menus() const { return main_menus_; }
     std::span<const MenuEntry> menus() const { return menus_; }
     std::span<const KeyBinding> keymap() const { return bindings_; }
 
@@ -89,6 +90,7 @@ private:
     void require_idle() const;
 
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
+    std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;
     mutable unsigned dispatch_depth_ = 0;

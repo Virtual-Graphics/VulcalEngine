@@ -95,6 +95,9 @@ void EditorLayer::on_attach() {
     build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(session_, *actions_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
 
+    registry_.add_plugin<ProjectPlugin>(*actions_, *new_project_dialog_, *build_settings_dialog_, viewport_);
+    registry_.add_plugin<ScenePlugin>(*actions_, [this] { play(); });
+    registry_.add_plugin<ViewPlugin>(view_, viewport_);
     registry_.add_plugin<EntityPlugin>();
     actions_->new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
@@ -117,107 +120,16 @@ void EditorLayer::on_detach() {
     application().get_window().set_title(base_window_title_);
 }
 
-void EditorLayer::draw_file_menu() {
-    if (!ImGui::BeginMenu("File")) return;
-
-    ImGui::BeginDisabled(session_.playing());
-
-    if (ImGui::MenuItem("New Project...")) {
-        viewport_.release_camera();
-        new_project_dialog_->open();
-    }
-    if (ImGui::MenuItem("Open Project...")) actions_->run_guarded([this] { actions_->open_project(); });
-
-    ImGui::Separator();
-
-    ImGui::BeginDisabled(!session_.has_project());
-    if (ImGui::MenuItem("Build Settings...", nullptr, false, session_.has_project())) {
-        build_settings_dialog_->open();
-    }
-    if (ImGui::MenuItem("Build", nullptr, false, session_.has_project() && !session_.playing()))
-        actions_->run_guarded([this] { actions_->build_project(); });
-    ImGui::Separator();
-    if (ImGui::MenuItem("New Scene", "Ctrl+N")) actions_->run_guarded([this] { actions_->new_scene(); });
-    if (ImGui::MenuItem("Open Scene...", "Ctrl+O")) actions_->run_guarded([this] { actions_->open_scene(); });
-
-    ImGui::BeginDisabled(!session_.has_scene());
-    if (ImGui::MenuItem("Save Scene", "Ctrl+S")) actions_->run_guarded([this] { actions_->save_scene(); });
-    if (ImGui::MenuItem("Save Scene As...", "Ctrl+Shift+S")) actions_->run_guarded([this] { actions_->save_scene_as(); });
-    ImGui::EndDisabled();
-
-    ImGui::EndDisabled();
-
-    ImGui::EndDisabled();
-
-    ImGui::EndMenu();
-}
-
-void EditorLayer::handle_shortcuts() {
-    if (session_.playing() || viewport_.controlling_camera() || ImGui::GetIO().WantTextInput ||
-        ImGui::IsAnyItemActive() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
-        return;
-
-    if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
-        actions_->run_guarded([&] { registry_.execute(id, EditorContext(session_)); });
-        return;
-    }
-
-    if (!session_.has_project()) return;
-
-    const bool new_scene     = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_N, ImGuiInputFlags_RouteGlobal);
-    const bool open_scene    = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_O, ImGuiInputFlags_RouteGlobal);
-    const bool save_scene_as = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S, ImGuiInputFlags_RouteGlobal);
-    const bool save_scene    = ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal);
-    if (new_scene) {
-        actions_->run_guarded([this] { actions_->new_scene(); });
-    } else if (open_scene) {
-        actions_->run_guarded([this] { actions_->open_scene(); });
-    } else if (session_.has_scene() && save_scene_as) {
-        actions_->run_guarded([this] { actions_->save_scene_as(); });
-    } else if (session_.has_scene() && save_scene) {
-        actions_->run_guarded([this] { actions_->save_scene(); });
-    }
-
-    if (!session_.playing() && !viewport_.controlling_camera() &&
-        !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Q)) viewport_.set_gizmo_operation(GizmoOperation::None);
-        else if (ImGui::IsKeyPressed(ImGuiKey_W)) viewport_.set_gizmo_operation(GizmoOperation::Translate);
-        else if (ImGui::IsKeyPressed(ImGuiKey_E)) viewport_.set_gizmo_operation(GizmoOperation::Rotate);
-        else if (ImGui::IsKeyPressed(ImGuiKey_R)) viewport_.set_gizmo_operation(GizmoOperation::Scale);
-    }
-}
-
 void EditorLayer::draw_workspace() {
-    if (ImGui::BeginMainMenuBar()) {
-        draw_file_menu();
-        if (ImGui::BeginMenu("Scene")) {
-            if (ImGui::MenuItem("Play", nullptr, false, session_.has_scene() && !session_.playing()))
-                actions_->run_guarded([this] { play(); });
-            if (ImGui::MenuItem("Stop", nullptr, false, session_.playing()))
-                actions_->run_guarded([this] { stop(); });
-            ImGui::EndMenu();
-        }
-        if (ImGui::BeginMenu("View")) {
-            ImGui::MenuItem("Hierarchy", nullptr, &hierarchy_open_);
-            ImGui::MenuItem("Inspector", nullptr, &inspector_open_);
-            ImGui::MenuItem("Viewport", nullptr, &viewport_open_);
-            ImGui::Separator();
-            ImGui::MenuItem("Debug Lines", nullptr, &show_debug_lines_);
-            ImGui::Separator();
-            if (ImGui::MenuItem("Reset Layout")) {
-                reset_layout_   = true;
-                hierarchy_open_ = inspector_open_ = viewport_open_ = true;
-            }
-            ImGui::EndMenu();
-        }
-        ImGui::Separator();
-        ImGui::Text("%.1f FPS", ImGui::GetIO().Framerate);
-        ImGui::EndMainMenuBar();
-    }
+    const EditorContext context(session_);
+    actions_->run_guarded([&] {
+        const auto id = draw_main_menu(registry_, context);
+        if (!id.empty()) registry_.execute(id, context);
+    });
 
     const auto* viewport    = ImGui::GetMainViewport();
     const ImGuiID dockspace = ImGui::GetID("EditorDockSpace");
-    if (reset_layout_ || ImGui::DockBuilderGetNode(dockspace) == nullptr) {
+    if (view_.reset_layout_ || ImGui::DockBuilderGetNode(dockspace) == nullptr) {
         // DockBuilder's internal API is confined to initial layout creation.
         ImGui::DockBuilderRemoveNode(dockspace);
         ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
@@ -229,7 +141,7 @@ void EditorLayer::draw_workspace() {
         ImGui::DockBuilderDockWindow("Inspector", right);
         ImGui::DockBuilderDockWindow("Viewport", center);
         ImGui::DockBuilderFinish(dockspace);
-        reset_layout_ = false;
+        view_.reset_layout_ = false;
     }
     ImGui::DockSpaceOverViewport(dockspace, viewport);
 }
@@ -240,15 +152,17 @@ void EditorLayer::on_update(base::Timestep dt) {
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
     draw_workspace();
-    actions_->run_guarded([&] { hierarchy_.draw(session_, registry_, hierarchy_open_); });
-    inspector_.draw(session_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
+    actions_->run_guarded([&] { hierarchy_.draw(session_, registry_, view_.hierarchy_open_); });
+    inspector_.draw(session_, view_.inspector_open_, actions_.get());
+    viewport_.draw(view_.viewport_open_, application().get_graphics_device(), imgui_->renderer(), &session_);
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!session_.playing()) {
         viewport_.update_camera(dt.get_seconds(), application().get_window().handle());
     }
-    handle_shortcuts();
+    if (const auto id = pressed_shortcut(registry_, viewport_.controlling_camera()); !id.empty()) {
+        actions_->run_guarded([&] { registry_.execute(id, EditorContext(session_)); });
+    }
     if (auto error = actions_->take_error()) error_dialog_->open(std::move(*error));
     error_dialog_->draw();
     imgui_->end_frame();
@@ -288,7 +202,7 @@ void EditorLayer::on_render() {
                 const auto render_data = extractor_->extract(session_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
 
-                if (show_debug_lines_ && !debug_lines.empty()) {
+                if (view_.show_debug_lines_ && !debug_lines.empty()) {
                     vulchovy::render::DebugDrawData debug_data;
                     debug_data.lines = std::move(debug_lines);
                     renderer_->add_debug_pass(fg, bb, render_data.camera_, debug_data);

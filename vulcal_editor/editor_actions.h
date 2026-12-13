@@ -42,14 +42,14 @@ public:
                   Dialogs dialogs);
 
     void create_project(const std::filesystem::path& directory, const std::string& name);
-    void open_project();
+    bool open_project();
     void open_project(const std::filesystem::path& project_file);
     void build_project();
     void set_build_settings(const std::filesystem::path& scene_file, const std::filesystem::path& build_dir);
     void new_scene();
-    void open_scene();
-    void save_scene();
-    void save_scene_as();
+    bool open_scene();
+    bool save_scene();
+    bool save_scene_as();
     void import_mesh_asset();
     void import_material_asset();
     void import_texture_asset();

@@ -51,6 +51,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
+    main_menus_.clear();
     menus_.clear();
     bindings_.clear();
     while (!plugins_.empty()) plugins_.pop_back();
@@ -59,6 +60,7 @@ void EditorRegistry::clear() {
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     std::unordered_set<std::string_view> ids;
     std::unordered_set<ImGuiKeyChord> chords;
+    std::vector<std::string> main_menus;
     std::vector<MenuEntry> menus;
     std::vector<KeyBinding> bindings;
     for (const auto& plugin: plugins_) {
@@ -71,6 +73,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         for (const auto& menu: registration.menus_) {
             if (menu.menu_.empty() || !ids.contains(menu.operator_id_))
                 throw std::invalid_argument("Invalid menu or missing operator: " + menu.operator_id_);
+            if (!menu.popup_ && std::ranges::find(main_menus, menu.menu_) == main_menus.end()) main_menus.push_back(menu.menu_);
             menus.push_back(menu);
         }
         for (const auto& binding: registration.bindings_) {
@@ -81,6 +84,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
             bindings.push_back(binding);
         }
     }
+    main_menus_.swap(main_menus);
     menus_.swap(menus);
     bindings_.swap(bindings);
 }

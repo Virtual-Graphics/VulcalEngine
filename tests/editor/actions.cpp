@@ -277,7 +277,7 @@ TEST_F(EditorActionsTest, PlayingRejectsActionsBeforeOpeningDialogsOrChangingCac
 
 TEST_F(EditorActionsTest, CancelledSaveLeavesSceneUnnamedAndSelectionUnchanged) {
     const auto selected = context_.document().create_entity();
-    actions_->save_scene();
+    EXPECT_FALSE(actions_->save_scene());
     EXPECT_TRUE(context_.document().scene_dirty());
     EXPECT_EQ(context_.document().save_scene(), editor::SceneDocument::SaveResult::NeedsPath);
     EXPECT_EQ(context_.selected_entity(), selected);
@@ -290,7 +290,7 @@ TEST_F(EditorActionsTest, CancelledProjectOpenPreservesSceneAndCaches) {
     const auto cpu      = assets_.load_mesh(id);
     const auto gpu      = gpu_resources_->resolve(id);
     const auto revision = context_.document().scene_revision();
-    actions_->open_project();
+    EXPECT_FALSE(actions_->open_project());
     EXPECT_EQ(context_.document().scene_revision(), revision);
     EXPECT_EQ(context_.selected_entity(), selected);
     EXPECT_EQ(assets_.load_mesh(id), cpu);

@@ -16,12 +16,24 @@ std::string_view draw_operator_menu(const EditorRegistry& registry, const Editor
         const auto enabled = registry.poll(op.id_, context);
         const auto checked = registry.checked(op.id_, context);
         if (entry.separator_before_) ImGui::Separator();
-        ImGui::PushID(op.id_.c_str());
-        const auto label = op.icon_.empty() ? op.label_ : op.icon_ + " " + op.label_;
+        const auto label = (op.icon_.empty() ? op.label_ : op.icon_ + " " + op.label_) + "###" + op.id_;
         if (ImGui::MenuItem(label.c_str(), chord ? ImGui::GetKeyChordName(chord) : nullptr, checked, enabled)) clicked = op.id_;
         if (!op.description_.empty()) ImGui::SetItemTooltip("%s", op.description_.c_str());
-        ImGui::PopID();
     }
+    return clicked;
+}
+
+std::string_view draw_main_menu(const EditorRegistry& registry, const EditorContext& context) {
+    std::string_view clicked;
+    if (!ImGui::BeginMainMenuBar()) return {};
+    for (const auto& menu: registry.main_menus()) {
+        if (!ImGui::BeginMenu(menu.c_str())) continue;
+        if (auto id = draw_operator_menu(registry, context, menu, false); !id.empty()) clicked = id;
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    ImGui::Text("%.1f FPS", ImGui::GetIO().Framerate);
+    ImGui::EndMainMenuBar();
     return clicked;
 }
 

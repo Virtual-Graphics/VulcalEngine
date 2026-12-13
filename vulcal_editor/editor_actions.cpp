@@ -63,9 +63,12 @@ void EditorActions::create_project(const std::filesystem::path& directory, const
     projects_.create(directory, name);
 }
 
-void EditorActions::open_project() {
+bool EditorActions::open_project() {
     context_.require_edit_mode();
-    if (auto path = dialogs_.open_file(project_filter, {})) open_project(*path);
+    const auto path = dialogs_.open_file(project_filter, {});
+    if (!path) return false;
+    open_project(*path);
+    return true;
 }
 
 void EditorActions::open_project(const std::filesystem::path& project_file) {
@@ -116,20 +119,25 @@ void EditorActions::set_build_settings(const std::filesystem::path& scene_file, 
 
 void EditorActions::new_scene() { context_.document().new_scene(); }
 
-void EditorActions::open_scene() {
+bool EditorActions::open_scene() {
     context_.require_edit_mode();
-    if (auto path = dialogs_.open_file(scene_filter, context_.document().scene_dialog_directory())) context_.document().open_scene(*path);
+    const auto path = dialogs_.open_file(scene_filter, context_.document().scene_dialog_directory());
+    if (!path) return false;
+    context_.document().open_scene(*path);
+    return true;
 }
 
-void EditorActions::save_scene() {
-    if (context_.document().save_scene() == SceneDocument::SaveResult::NeedsPath) save_scene_as();
+bool EditorActions::save_scene() {
+    return context_.document().save_scene() == SceneDocument::SaveResult::Saved || save_scene_as();
 }
 
-void EditorActions::save_scene_as() {
+bool EditorActions::save_scene_as() {
     context_.require_edit_mode();
-    if (auto path = dialogs_.save_file(scene_filter, context_.document().scene_dialog_directory(), context_.document().suggested_scene_name())) {
-        context_.document().save_scene_as(*path);
-    }
+    auto& document = context_.document();
+    const auto path = dialogs_.save_file(scene_filter, document.scene_dialog_directory(), document.suggested_scene_name());
+    if (!path) return false;
+    document.save_scene_as(*path);
+    return true;
 }
 
 vulcal::scene::Entity EditorActions::require_selected_mesh_renderer(const char* asset_name) const {

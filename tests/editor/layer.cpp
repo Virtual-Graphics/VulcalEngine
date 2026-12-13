@@ -291,7 +291,7 @@ TEST_F(EditorLayerTest, BuildSettingsReloadsSavedValuesAfterCancelAndStaysOpenOn
         ASSERT_EQ(ImGui::GetCurrentContext()->OpenPopupStack.Size, 1);
         auto* menu = ImGui::GetCurrentContext()->OpenPopupStack[0].Window;
         ASSERT_NE(menu, nullptr);
-        ImGui::ActivateItemByID(menu->GetID("Build Settings..."));
+        ImGui::ActivateItemByID(menu->GetID("###project.build_settings"));
         frame();
     };
     open_settings();
