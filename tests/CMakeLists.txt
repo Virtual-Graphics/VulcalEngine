@@ -1,6 +1,7 @@
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/tests")
 
 add_subdirectory(base)
+add_subdirectory(reflection)
 add_subdirectory(resource)
 if (BUILD_APPS)
     add_subdirectory(build_pipeline)
