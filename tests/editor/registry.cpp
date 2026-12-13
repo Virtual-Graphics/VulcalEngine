@@ -149,6 +149,75 @@ struct ToolsExtension {
     void register_editor(PluginRegistration& r) { install_(r); }
 };
 
+static_assert(!EditCallback<decltype([] { return OperatorResult::Cancelled; })>);
+
+TEST(EditorRegistry, ScenePolicyGroupsNestedEditsAndReplaysDataAfterPluginRemoval) {
+    EditorSession session;
+    EditorContext ctx(session);
+    EditorRegistry registry(session);
+    int calls = 0;
+    registry.add_plugin<ToolsExtension>([&](PluginRegistration& r) {
+        r.add_operator({ .id_ = "tools.create", .label_ = "Create Pair",
+            .execute_ = [&](const EditorContext& c) {
+                ++calls;
+                c.document().transaction("First", [&] { c.document().create_entity(); });
+                c.document().create_entity();
+                return OperatorResult::Finished;
+            }, .transaction_ = TransactionPolicy::Scene });
+    });
+    EXPECT_FALSE(registry.poll("tools.create", ctx));
+    EXPECT_EQ(registry.execute("tools.create", ctx), OperatorResult::Disabled);
+    auto& doc = session.document();
+    doc.set_scene(std::make_unique<vulcal::scene::Scene>());
+    session.begin_play();
+    EXPECT_FALSE(registry.poll("tools.create", ctx));
+    EXPECT_EQ(registry.execute("tools.create", ctx), OperatorResult::Disabled);
+    session.end_play();
+    ASSERT_EQ(registry.execute("tools.create", ctx), OperatorResult::Finished);
+    const auto id = session.selected_entity().get_component<vulcal::scene::IDComponent>().id_;
+    EXPECT_EQ(doc.undo_label(), "Create Pair");
+    ASSERT_TRUE(registry.remove_plugin(ToolsExtension::id));
+    ASSERT_TRUE(doc.undo());
+    EXPECT_TRUE(session.scene().registry().view<vulcal::scene::IDComponent>().empty());
+    EXPECT_FALSE(doc.scene_dirty());
+    ASSERT_TRUE(doc.redo());
+    EXPECT_EQ(session.selected_entity(), session.scene().find_by_id(id));
+    EXPECT_EQ(calls, 1);
+}
+
+TEST(EditorRegistry, ScenePolicyPreservesSelectionAndRedoOnCancelDisableThrowOrEmptyEdit) {
+    EditorSession session;
+    EditorContext ctx(session);
+    EditorRegistry registry(session);
+    auto& doc = session.document();
+    doc.new_scene();
+    const auto original = doc.create_entity();
+    doc.create_entity();
+    ASSERT_TRUE(doc.undo());
+    OperatorResult result{};
+    registry.add_plugin<ToolsExtension>([&](PluginRegistration& r) {
+        r.add_operator({ .id_ = "tools.run", .label_ = "Try",
+            .execute_ = [&](const EditorContext& c) {
+                c.document().create_entity();
+                if (result == OperatorResult::Finished) throw std::runtime_error("plugin error");
+                return result;
+            }, .transaction_ = TransactionPolicy::Scene });
+        r.add_operator({ .id_ = "tools.empty", .label_ = "Empty",
+            .execute_ = [](const EditorContext&) { return OperatorResult::Finished; },
+            .transaction_ = TransactionPolicy::Scene });
+    });
+    EXPECT_THROW(registry.execute("tools.run", ctx), std::runtime_error);
+    for (auto value: { OperatorResult::Cancelled, OperatorResult::Disabled }) {
+        result = value;
+        EXPECT_EQ(registry.execute("tools.run", ctx), value);
+    }
+    EXPECT_EQ(registry.execute("tools.empty", ctx), OperatorResult::Finished);
+    EXPECT_EQ(session.selected_entity(), original);
+    EXPECT_TRUE(doc.can_redo());
+    EXPECT_TRUE(doc.undo());
+    EXPECT_FALSE(doc.scene_dirty());
+}
+
 TEST(EditorRegistry, WindowVisibilityAndDependentPanelsAndToolbarArePluginScoped) {
     EditorSession session;
     const EditorContext ctx(session);

@@ -7,6 +7,12 @@
 namespace editor {
 namespace {
 
+bool enabled(const Operator& op, const EditorContext& context) {
+    if (op.transaction_ == TransactionPolicy::Scene &&
+        (!context.session().has_scene() || context.session().playing() || context.document().history_faulted())) return false;
+    return !op.poll_ || op.poll_(context);
+}
+
 bool valid_workspace_id(std::string_view id) {
     constexpr auto allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
     return !id.empty() && id.find_first_not_of(allowed) == std::string_view::npos;
@@ -204,7 +210,7 @@ std::string EditorRegistry::label(std::string_view id, const EditorContext& cont
 bool EditorRegistry::poll(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
-    return &context.session() == &session_ && op && (!op->poll_ || op->poll_(context));
+    return &context.session() == &session_ && op && enabled(*op, context);
 }
 
 bool EditorRegistry::checked(std::string_view id, const EditorContext& context) const {
@@ -217,8 +223,16 @@ OperatorResult EditorRegistry::execute(std::string_view id, const EditorContext&
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
     if (!op) throw std::invalid_argument("Unknown editor operator: " + std::string(id));
-    if (&context.session() != &session_ || (op->poll_ && !op->poll_(context))) return OperatorResult::Disabled;
-    return op->execute_(context);
+    if (&context.session() != &session_ || !enabled(*op, context)) return OperatorResult::Disabled;
+    if (op->transaction_ == TransactionPolicy::None) return op->execute_(context);
+
+    // Record data, not this callback: redo works even after plugin removal.
+    OperatorResult result = OperatorResult::Cancelled;
+    context.document().transaction(op->label_, [&] {
+        result = op->execute_(context);
+        return result == OperatorResult::Finished ? EditDecision::Commit : EditDecision::Cancel;
+    });
+    return result;
 }
 
 } // namespace editor

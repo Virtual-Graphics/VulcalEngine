@@ -8,25 +8,27 @@
 namespace editor {
 
 void EntityPlugin::register_editor(PluginRegistration& registration) {
-    const auto editable = [](const EditorContext& ctx) { return ctx.session().has_scene() && !ctx.session().playing(); };
-    const auto has_target = [editable](const EditorContext& ctx) { return editable(ctx) && ctx.target_entity(); };
-    const auto can_duplicate = [has_target](const EditorContext& ctx) {
-        return has_target(ctx) && !ctx.target_entity().has_component<vulcal::scene::EnvironmentComponent>();
-    };
-
-    registration.add_operator({ "entity.create", "Create Entity", editable, [](const EditorContext& ctx) {
-        ctx.document().create_entity();
-        return OperatorResult::Finished;
-    }, {}, {}, ICON_LC_PLUS });
+    registration.add_operator({ .id_ = "entity.create", .label_ = "Create Entity",
+        .execute_ = [](const EditorContext& ctx) {
+            ctx.document().create_entity();
+            return OperatorResult::Finished;
+        }, .icon_ = ICON_LC_PLUS, .transaction_ = TransactionPolicy::Scene });
     registration.toolbar("entity.create", ToolbarGroup::Left, ToolbarStyle::Label);
-    registration.add_operator({ "entity.delete", "Delete Entity", has_target, [](const EditorContext& ctx) {
-        ctx.document().destroy_entity(ctx.target_entity());
-        return OperatorResult::Finished;
-    } });
-    registration.add_operator({ "entity.duplicate", "Duplicate Entity", can_duplicate, [](const EditorContext& ctx) {
-        ctx.document().duplicate_entity(ctx.target_entity());
-        return OperatorResult::Finished;
-    } });
+    registration.add_operator({ .id_ = "entity.delete", .label_ = "Delete Entity",
+        .poll_ = [](const EditorContext& ctx) { return static_cast<bool>(ctx.target_entity()); },
+        .execute_ = [](const EditorContext& ctx) {
+            ctx.document().destroy_entity(ctx.target_entity());
+            return OperatorResult::Finished;
+        }, .transaction_ = TransactionPolicy::Scene });
+    registration.add_operator({ .id_ = "entity.duplicate", .label_ = "Duplicate Entity",
+        .poll_ = [](const EditorContext& ctx) {
+            const auto target = ctx.target_entity();
+            return target && !target.has_component<vulcal::scene::EnvironmentComponent>();
+        },
+        .execute_ = [](const EditorContext& ctx) {
+            ctx.document().duplicate_entity(ctx.target_entity());
+            return OperatorResult::Finished;
+        }, .transaction_ = TransactionPolicy::Scene });
 
     registration.popup("hierarchy.blank", "entity.create");
     registration.popup("hierarchy.entity", "entity.delete");
