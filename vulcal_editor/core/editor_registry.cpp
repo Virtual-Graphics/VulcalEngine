@@ -1,4 +1,5 @@
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/core/editor_context.h"
 
 #include <algorithm>
 #include <unordered_set>
@@ -51,6 +52,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
+    operators_.clear();
     main_menus_.clear();
     menus_.clear();
     bindings_.clear();
@@ -58,7 +60,7 @@ void EditorRegistry::clear() {
 }
 
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
-    std::unordered_set<std::string_view> ids;
+    decltype(operators_) operators;
     std::unordered_set<ImGuiKeyChord> chords;
     std::vector<std::string> main_menus;
     std::vector<MenuEntry> menus;
@@ -67,35 +69,36 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
         if (plugin.get() == exclude) continue;
         const auto& registration = plugin->registration_;
         for (const auto& op: registration.operators_) {
-            if (op.id_.empty() || op.label_.empty() || !op.execute_ || !ids.insert(op.id_).second)
+            if (op.id_.empty() || op.label_.empty() || !op.execute_ || !operators.emplace(op.id_, &op).second)
                 throw std::invalid_argument("Invalid or duplicate editor operator: " + op.id_);
         }
         for (const auto& menu: registration.menus_) {
-            if (menu.menu_.empty() || !ids.contains(menu.operator_id_))
+            if (menu.menu_.empty() || !operators.contains(menu.operator_id_))
                 throw std::invalid_argument("Invalid menu or missing operator: " + menu.operator_id_);
+            const auto duplicate = std::ranges::any_of(menus, [&](const MenuEntry& item) {
+                return item.menu_ == menu.menu_ && item.popup_ == menu.popup_ && item.operator_id_ == menu.operator_id_;
+            });
+            if (duplicate) throw std::invalid_argument("Duplicate menu item: " + menu.operator_id_);
             if (!menu.popup_ && std::ranges::find(main_menus, menu.menu_) == main_menus.end()) main_menus.push_back(menu.menu_);
             menus.push_back(menu);
         }
         for (const auto& binding: registration.bindings_) {
             const auto key = binding.chord_ & ~ImGuiMod_Mask_;
             if (key < ImGuiKey_NamedKey_BEGIN || key >= ImGuiKey_NamedKey_END || !chords.insert(binding.chord_).second ||
-                !ids.contains(binding.operator_id_))
+                !operators.contains(binding.operator_id_))
                 throw std::invalid_argument("Invalid or conflicting shortcut for operator: " + binding.operator_id_);
             bindings.push_back(binding);
         }
     }
+    operators_.swap(operators);
     main_menus_.swap(main_menus);
     menus_.swap(menus);
     bindings_.swap(bindings);
 }
 
 const Operator* EditorRegistry::find(std::string_view id) const {
-    for (const auto& plugin: plugins_) {
-        const auto& ops = plugin->registration_.operators_;
-        auto it = std::ranges::find(ops, id, &Operator::id_);
-        if (it != ops.end()) return &*it;
-    }
-    return nullptr;
+    auto it = operators_.find(id);
+    return it == operators_.end() ? nullptr : it->second;
 }
 
 ImGuiKeyChord EditorRegistry::shortcut(std::string_view id) const {
@@ -106,20 +109,20 @@ ImGuiKeyChord EditorRegistry::shortcut(std::string_view id) const {
 bool EditorRegistry::poll(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
-    return op && (!op->poll_ || op->poll_(context));
+    return &context.session() == &session_ && op && (!op->poll_ || op->poll_(context));
 }
 
 bool EditorRegistry::checked(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
-    return op && op->checked_ && op->checked_(context);
+    return &context.session() == &session_ && op && op->checked_ && op->checked_(context);
 }
 
 OperatorResult EditorRegistry::execute(std::string_view id, const EditorContext& context) const {
     DispatchScope scope(dispatch_depth_);
     const auto* op = find(id);
     if (!op) throw std::invalid_argument("Unknown editor operator: " + std::string(id));
-    if (op->poll_ && !op->poll_(context)) return OperatorResult::Disabled;
+    if (&context.session() != &session_ || (op->poll_ && !op->poll_(context))) return OperatorResult::Disabled;
     return op->execute_(context);
 }
 

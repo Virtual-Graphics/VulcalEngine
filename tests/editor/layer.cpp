@@ -426,6 +426,10 @@ struct ExtraTools {
             ++runs_;
             return editor::OperatorResult::Finished;
         } });
+        r.add_operator({ "test.broken", "Bad predicate",
+            [](const editor::EditorContext&) -> bool { throw std::runtime_error("Failed to inspect selection"); },
+            [](const editor::EditorContext&) { return editor::OperatorResult::Finished; } });
+        r.menu("File", "test.broken");
         r.menu("File", "test.counter");
         r.bind(ImGuiMod_Ctrl | ImGuiKey_K, "test.counter");
     }

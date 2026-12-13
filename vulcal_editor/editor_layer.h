@@ -73,7 +73,7 @@ private:
 
     std::string base_window_title_;
     ViewState view_;
-    EditorRegistry registry_;
+    EditorRegistry registry_{ session_ };
 };
 
 } // namespace editor

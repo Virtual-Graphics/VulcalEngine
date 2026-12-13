@@ -13,12 +13,26 @@ std::string_view draw_operator_menu(const EditorRegistry& registry, const Editor
         if (entry.popup_ != popup || entry.menu_ != name) continue;
         const auto& op = *registry.find(entry.operator_id_);
         const auto chord = registry.shortcut(op.id_);
-        const auto enabled = registry.poll(op.id_, context);
-        const auto checked = registry.checked(op.id_, context);
+        bool enabled = false;
+        bool checked = false;
+        std::string failure;
+        // A broken predicate must not unwind through an open menu or hierarchy traversal.
+        try {
+            checked = registry.checked(op.id_, context);
+            enabled = registry.poll(op.id_, context);
+        } catch (const std::exception& e) {
+            failure = e.what();
+        } catch (...) {
+            failure = "Failed to query operator state";
+        }
         if (entry.separator_before_) ImGui::Separator();
         const auto label = (op.icon_.empty() ? op.label_ : op.icon_ + " " + op.label_) + "###" + op.id_;
         if (ImGui::MenuItem(label.c_str(), chord ? ImGui::GetKeyChordName(chord) : nullptr, checked, enabled)) clicked = op.id_;
-        if (!op.description_.empty()) ImGui::SetItemTooltip("%s", op.description_.c_str());
+        if (!failure.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", failure.c_str());
+        } else if (!op.description_.empty()) {
+            ImGui::SetItemTooltip("%s", op.description_.c_str());
+        }
     }
     return clicked;
 }

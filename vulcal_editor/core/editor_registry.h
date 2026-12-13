@@ -7,10 +7,13 @@
 #include <span>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace editor {
+
+class EditorSession;
 
 struct MenuEntry {
     std::string menu_;
@@ -41,7 +44,7 @@ private:
 
 class EditorRegistry {
 public:
-    EditorRegistry() = default;
+    explicit EditorRegistry(EditorSession& session) : session_(session) {}
     EditorRegistry(const EditorRegistry&) = delete;
     EditorRegistry& operator=(const EditorRegistry&) = delete;
     ~EditorRegistry();
@@ -89,7 +92,9 @@ private:
     void rebuild_bindings(const PluginEntry* exclude = nullptr);
     void require_idle() const;
 
+    EditorSession& session_;
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
+    std::unordered_map<std::string_view, const Operator*> operators_;
     std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;

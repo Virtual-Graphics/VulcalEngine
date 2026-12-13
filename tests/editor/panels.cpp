@@ -96,7 +96,7 @@ protected:
     }
 
     editor::EditorSession context_;
-    editor::EditorRegistry registry_;
+    editor::EditorRegistry registry_{ context_ };
     editor::HierarchyPanel hierarchy_;
     editor::InspectorPanel inspector_;
     bool open_ = true;
