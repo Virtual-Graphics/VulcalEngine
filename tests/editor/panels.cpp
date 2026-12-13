@@ -1,6 +1,9 @@
 #include "vulcal_editor/core/editor_session.h"
+#include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/plugins/builtin_plugins.h"
+#include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "scene/components.h"
@@ -12,6 +15,12 @@
 #include <memory>
 
 namespace {
+
+struct TestDrawers {
+    static constexpr auto id = "test.drawers";
+    std::function<void(editor::PluginRegistration&)> install_;
+    void register_editor(editor::PluginRegistration& r) { install_(r); }
+};
 
 class EditorPanels : public ::testing::Test {
 protected:
@@ -27,6 +36,7 @@ protected:
         io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
         io.Fonts->SetTexID(ImTextureID{ 1 });
         registry_.add_plugin<editor::EntityPlugin>();
+        registry_.add_plugin<editor::ComponentDrawers>();
         context_.document().set_scene(std::make_unique<vulcal::scene::Scene>());
     }
 
@@ -75,7 +85,7 @@ protected:
     // Inspector rows, excluding the UUID text line after Name.
     ImVec2 inspector_row(int row) {
         const auto start = ImGui::FindWindowByName("Inspector")->DC.CursorStartPos;
-        return { start.x + 10.0f, start.y + ImGui::GetTextLineHeightWithSpacing() +
+        return { start.x + ImGui::GetFontSize() * 10.0f + 8.0f, start.y + ImGui::GetTextLineHeightWithSpacing() +
                                 row * ImGui::GetFrameHeightWithSpacing() + ImGui::GetFrameHeight() * 0.5f };
     }
 
@@ -193,13 +203,9 @@ TEST_F(EditorPanels, InspectorPreventsSingularScaleFromNumericInput) {
     auto entity = context_.document().create_entity();
     frame();
     frame();
-    auto* window = ImGui::FindWindowByName("Inspector");
-    const auto start = window->DC.CursorStartPos;
-    // Name, UUID, Transform header, Position and Rotation precede the Scale row.
-    const float y = start.y + ImGui::GetFrameHeightWithSpacing() * 4.0f + ImGui::GetTextLineHeightWithSpacing();
     auto& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    click({ start.x + 30.0f, y + ImGui::GetFrameHeight() * 0.5f });
+    click(inspector_row(4));
     io.AddKeyEvent(ImGuiKey_A, true);
     frame();
     io.AddKeyEvent(ImGuiKey_A, false);
@@ -312,16 +318,16 @@ TEST_F(EditorPanels, DrawerOverridesAreScopedAndCanDelegateToDefaultWidgets) {
     const auto entity = context_.document().create_entity();
     auto& custom = entity.add_component<Custom>();
     int calls = 0;
-    inspector_.properties().component<Custom>([](const editor::InspectorGroup& group) {
-        return group.draw_all();
-    });
-    inspector_.properties().field<Custom>("speed", [&](const editor::InspectorField& field) {
-        ++calls;
-        EXPECT_EQ(field.label_, "Rate");
-        EXPECT_FLOAT_EQ(field.step(), 0.25f);
-        if (!ImGui::Button("Reset")) return false;
-        field.value_.set(0.0f);
-        return true;
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.object_drawer<Custom>([](editor::UILayout& ui, ValueRef object) { ui.default_properties(object); });
+        r.property_drawer<Custom>("speed", [&](const editor::PropertyField& field) {
+            ++calls;
+            EXPECT_EQ(field.label_, "Rate");
+            EXPECT_FLOAT_EQ(field.step(), 0.25f);
+            if (!ImGui::Button("Reset")) return false;
+            field.value_.set(0.0f);
+            return true;
+        });
     });
     const auto revision = context_.document().scene_revision();
     frame();
@@ -358,14 +364,16 @@ TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {
     bool range = false;
     bool shadows = false;
     bool read_only = false;
-    inspector_.properties().field<LightComponent>("range", [&](const editor::InspectorField& field) {
-        range = true;
-        read_only = field.value_.read_only();
-        return field.draw_default();
-    });
-    inspector_.properties().field<LightComponent>("shadow_enabled", [&](const editor::InspectorField& field) {
-        shadows = true;
-        return field.draw_default();
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.property_drawer<LightComponent>("range", [&](const editor::PropertyField& field) {
+            range = true;
+            read_only = field.value_.read_only();
+            return field.draw_default();
+        });
+        r.property_drawer<LightComponent>("shadow_enabled", [&](const editor::PropertyField& field) {
+            shadows = true;
+            return field.draw_default();
+        });
     });
     frame();
     EXPECT_TRUE(shadows);
@@ -440,10 +448,9 @@ TEST_F(EditorPanels, PlayingInspectorDisablesTransformAndComponentRemoval) {
     frame();
     const auto* window = ImGui::FindWindowByName("Inspector");
     const auto start = window->DC.CursorStartPos;
-    const float y = start.y + ImGui::GetFrameHeightWithSpacing() * 4.0f + ImGui::GetTextLineHeightWithSpacing();
     auto& io = ImGui::GetIO();
     io.AddKeyEvent(ImGuiMod_Ctrl, true);
-    click({ start.x + 30.0f, y + ImGui::GetFrameHeight() * 0.5f });
+    click(inspector_row(4));
     io.AddInputCharactersUTF8("25");
     io.AddKeyEvent(ImGuiMod_Ctrl, false);
     io.AddKeyEvent(ImGuiKey_Enter, true);
@@ -457,6 +464,139 @@ TEST_F(EditorPanels, PlayingInspectorDisablesTransformAndComponentRemoval) {
     if (ImGui::GetCurrentContext()->OpenPopupStack.Size != 0) choose_popup_action();
     EXPECT_TRUE(runtime.has_component<vulcal::scene::ScriptComponent>());
     EXPECT_EQ(runtime.get_component<vulcal::scene::ScriptComponent>().script_path_, "assets/test.lua");
+}
+
+struct Preferences {
+    bool grid_ = false;
+    bool snap_ = false;
+};
+
+struct ConflictingDrawers {
+    static constexpr auto id = "conflict";
+    bool object_;
+    void register_editor(editor::PluginRegistration& r) {
+        r.add_operator({ "conflict.partial", "Partial", {}, [](const auto&) { return editor::OperatorResult::Finished; } });
+        if (object_) r.object_drawer<Preferences>([](auto&, auto) {});
+        else r.property_drawer<Preferences>("grid", [](const auto&) { return false; });
+    }
+};
+
+TEST_F(EditorPanels, OrdinaryObjectsUsePluginDrawersWithAtomicRegistrationAndDefaultFallback) {
+    vulcal::reflect::Registry types;
+    types.type<Preferences>("prefs").property("grid", &Preferences::grid_).property("snap", &Preferences::snap_);
+    Preferences prefs;
+    int calls = 0;
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.object_drawer<Preferences>([](editor::UILayout& ui, auto object) {
+            ui.row([&](editor::UILayout& row) { row.default_properties(object); });
+        });
+        r.property_drawer<Preferences>("grid", [&](const editor::PropertyField& field) {
+            ++calls;
+            EXPECT_THROW(registry_.remove_plugin(TestDrawers::id), std::logic_error);
+            return field.draw_default();
+        });
+    });
+    for (bool object: { true, false }) {
+        EXPECT_THROW(registry_.add_plugin<ConflictingDrawers>(object), std::invalid_argument);
+        EXPECT_FALSE(registry_.find("conflict.partial"));
+    }
+    auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({ 600, 400 });
+        ImGui::Begin("Preferences");
+        editor::UILayout ui(types, &registry_);
+        ui.properties(prefs);
+        ImGui::End();
+        ImGui::Render();
+        return ui.edit_state();
+    };
+    EXPECT_FALSE(draw().changed_);
+    EXPECT_EQ(calls, 1);
+    ASSERT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    EXPECT_FALSE(draw().changed_);
+    EXPECT_EQ(calls, 1);
+    const auto start = ImGui::FindWindowByName("Preferences")->DC.CursorStartPos;
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(start.x + ImGui::GetFontSize() * 10 + 5, start.y + 6);
+    draw();
+    io.AddMouseButtonEvent(0, true);
+    EXPECT_TRUE(draw().began_);
+    EXPECT_FALSE(prefs.grid_);
+    io.AddMouseButtonEvent(0, false);
+    const auto edit = draw();
+    EXPECT_TRUE(edit.changed_);
+    EXPECT_TRUE(edit.ended_);
+    EXPECT_TRUE(prefs.grid_);
+    EXPECT_FALSE(prefs.snap_);
+    EXPECT_FALSE(draw().changed_);
+}
+
+TEST_F(EditorPanels, NestedDisabledDrawersCannotModifyValuesAndExceptionsRestoreLayoutScopes) {
+    vulcal::reflect::Registry types;
+    types.type<Preferences>("prefs").property("grid", &Preferences::grid_);
+    Preferences prefs;
+    int calls = 0;
+    registry_.add_plugin<TestDrawers>([&](editor::PluginRegistration& r) {
+        r.property_drawer<Preferences>("grid", [&](const editor::PropertyField& field) {
+            ++calls;
+            EXPECT_TRUE(field.value_.read_only());
+            EXPECT_THROW(field.value_.set(true), std::logic_error);
+            if (calls == 1) throw std::runtime_error("Broken drawer");
+            return true;
+        });
+    });
+    ImGui::NewFrame();
+    ImGui::SetNextWindowSize({ 500, 400 });
+    ImGui::Begin("Preferences");
+    editor::UILayout ui(types, &registry_);
+    auto attempt = [&] {
+        ui.enabled(false, [&](auto& disabled) {
+            disabled.enabled(true, [&](auto& nested) {
+                nested.group("details", [&](auto& group) { group.properties(prefs); });
+            });
+        });
+    };
+    EXPECT_THROW(attempt(), std::runtime_error);
+    EXPECT_NO_THROW(attempt());
+    EXPECT_EQ(calls, 2);
+    EXPECT_FALSE(ui.changed());
+    EXPECT_FALSE(prefs.grid_);
+    EXPECT_TRUE(registry_.remove_plugin(TestDrawers::id));
+    ui.custom([] { return ImGui::Button("OK"); });
+    EXPECT_FALSE(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled);
+    ImGui::End();
+    ImGui::Render();
+}
+
+TEST_F(EditorPanels, ActionInPropertyDrawerExecutesAfterDraftCommitAndOnlyOnce) {
+    using namespace editor;
+    context_.schema().component<Preferences>("prefs", "prefs").property("grid", &Preferences::grid_);
+    const auto entity = context_.document().create_entity();
+    entity.add_component<Preferences>();
+    const auto revision = context_.document().scene_revision();
+    ImVec2 button;
+    int runs = 0;
+    registry_.add_plugin<TestDrawers>([&](PluginRegistration& r) {
+        r.add_operator({ "prefs.apply", "Apply", {}, [&](const EditorContext& ctx) {
+            ++runs;
+            EXPECT_EQ(entity, ctx.target_entity());
+            EXPECT_TRUE(entity.get_component<Preferences>().grid_);
+            EXPECT_EQ(ctx.document().scene_revision(), revision + 1);
+            return OperatorResult::Finished;
+        } });
+        r.property_drawer<Preferences>("grid", [&](const PropertyField& field) {
+            const bool clicked = field.ui_.action("prefs.apply");
+            button = ImGui::GetItemRectMin();
+            if (!clicked) return false;
+            field.value_.set(true);
+            return true;
+        });
+    });
+    frame();
+    frame();
+    click({ button.x + 5, button.y + 5 });
+    frame();
+    EXPECT_EQ(runs, 1);
 }
 
 } // namespace

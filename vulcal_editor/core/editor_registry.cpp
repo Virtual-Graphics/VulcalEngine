@@ -21,7 +21,7 @@ void PluginRegistration::bind(ImGuiKeyChord chord, std::string id) {
 EditorRegistry::~EditorRegistry() { clear(); }
 
 void EditorRegistry::require_idle() const {
-    if (dispatch_depth_) throw std::logic_error("Cannot change plugins while dispatching an operator");
+    if (dispatch_depth_) throw std::logic_error("Cannot change plugins during editor callbacks");
 }
 
 bool EditorRegistry::has_plugin(std::string_view id) const {
@@ -52,6 +52,7 @@ bool EditorRegistry::remove_plugin(std::string_view id) {
 
 void EditorRegistry::clear() {
     require_idle();
+    drawers_.clear();
     operators_.clear();
     main_menus_.clear();
     menus_.clear();
@@ -60,6 +61,7 @@ void EditorRegistry::clear() {
 }
 
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
+    decltype(drawers_) drawers;
     decltype(operators_) operators;
     std::unordered_set<ImGuiKeyChord> chords;
     std::vector<std::string> main_menus;
@@ -68,6 +70,15 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     for (const auto& plugin: plugins_) {
         if (plugin.get() == exclude) continue;
         const auto& registration = plugin->registration_;
+        for (const auto& [type, drawer]: registration.objects_) {
+            auto& slot = drawers[type].object_;
+            if (!drawer || slot) throw std::invalid_argument("Invalid or duplicate object drawer in " + plugin->id_);
+            slot = &drawer;
+        }
+        for (const auto& field: registration.fields_) {
+            if (!field.draw_ || field.name_.empty() || !drawers[field.type_].fields_.emplace(field.name_, &field.draw_).second)
+                throw std::invalid_argument("Invalid or duplicate property drawer: " + field.name_);
+        }
         for (const auto& op: registration.operators_) {
             if (op.id_.empty() || op.label_.empty() || !op.execute_ || !operators.emplace(op.id_, &op).second)
                 throw std::invalid_argument("Invalid or duplicate editor operator: " + op.id_);
@@ -90,10 +101,30 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
             bindings.push_back(binding);
         }
     }
+    drawers_.swap(drawers);
     operators_.swap(operators);
     main_menus_.swap(main_menus);
     menus_.swap(menus);
     bindings_.swap(bindings);
+}
+
+bool EditorRegistry::draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const {
+    const auto it = drawers_.find(object.type());
+    if (it == drawers_.end() || !it->second.object_) return false;
+    DispatchScope scope(dispatch_depth_);
+    (*it->second.object_)(ui, object);
+    return true;
+}
+
+bool EditorRegistry::draw_property(std::type_index type, const PropertyField& field) const {
+    if (const auto it = drawers_.find(type); it != drawers_.end()) {
+        const auto& fields = it->second.fields_;
+        if (const auto found = fields.find(field.property_.name()); found != fields.end()) {
+            DispatchScope scope(dispatch_depth_);
+            return (*found->second)(field);
+        }
+    }
+    return field.draw_default();
 }
 
 const Operator* EditorRegistry::find(std::string_view id) const {

@@ -1,6 +1,8 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 
 #include "vulcal_editor/ui/operator_ui.h"
+#include "vulcal_editor/ui/ui_layout.h"
+#include "vulcal_editor/ui/ui_scope.h"
 #include "vulcal_editor/core/editor_session.h"
 
 #include <imgui.h>
@@ -11,7 +13,7 @@ namespace editor {
 namespace {
 using namespace vulcal;
 
-void draw_components(EditorSession& context, scene::Entity entity, const PropertyEditor& properties, UIActions& actions) {
+void draw_components(EditorSession& context, scene::Entity entity, UIActions& actions) {
     const auto& schema = context.schema();
     const auto& registry = context.scene().registry();
     for (const auto& binding: schema.components()) {
@@ -19,8 +21,9 @@ void draw_components(EditorSession& context, scene::Entity entity, const Propert
         if (!component) continue;
         const auto& attributes = schema.registry().get(binding.type_).attributes();
         if (attributes.has<reflect::Hidden>()) continue;
-        const auto label = inspector_label(binding.key_, attributes);
+        const auto label = property_label(binding.key_, attributes);
         ImGui::PushID(binding.key_.c_str());
+        ui::ScopeExit pop{ [] { ImGui::PopID(); } };
         const bool expanded = ImGui::CollapsingHeader(label.c_str(), ImGuiTreeNodeFlags_DefaultOpen);
         bool remove = false;
         if (!binding.required_ && ImGui::BeginPopupContextItem("ComponentMenu")) {
@@ -30,11 +33,14 @@ void draw_components(EditorSession& context, scene::Entity entity, const Propert
         if (remove && !context.playing()) {
             context.document().remove_component(entity, binding);
         } else if (expanded) {
-            const auto draw = [&](reflect::ValueRef object) { return properties.draw(schema.registry(), object, actions); };
+            const auto draw = [&](reflect::ValueRef object) {
+                UILayout layout(schema.registry(), actions);
+                layout.properties(object);
+                return layout.changed();
+            };
             if (context.playing()) draw(*component);
             else context.document().edit_component(entity, binding, draw);
         }
-        ImGui::PopID();
     }
 }
 
@@ -47,7 +53,7 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
         if (binding.required_) continue;
         const auto& attributes = schema.registry().get(binding.type_).attributes();
         if (attributes.has<reflect::Hidden>()) continue;
-        const auto label = inspector_label(binding.key_, attributes);
+        const auto label = property_label(binding.key_, attributes);
         const bool attached = binding.find_(context.scene().registry(), entity.handle()).has_value();
         const bool occupied = context.document().component_occupied(binding);
         ImGui::PushID(binding.key_.c_str());
@@ -64,29 +70,28 @@ void add_component_menu(EditorSession& context, scene::Entity entity) {
 
 } // namespace
 
-InspectorPanel::InspectorPanel() { register_builtin_drawers(properties_); }
-
 void InspectorPanel::draw(EditorSession& context, const EditorRegistry& registry, bool& open) const {
     if (!open) return;
     const auto entity = context.selected_entity();
     UIActions requests(registry, EditorContext(context, entity));
-    if (ImGui::Begin("Inspector", &open)) {
+    {
+        const bool visible = ImGui::Begin("Inspector", &open);
+        ui::ScopeExit end{ [] { ImGui::End(); } };
+        if (!visible) return;
         if (entity) {
             ImGui::BeginDisabled(context.playing());
             const auto id = entity.get_component<scene::IDComponent>().id_.to_string();
             ImGui::PushID(id.c_str());
+            ui::ScopeExit restore{ [] { ImGui::PopID(); ImGui::EndDisabled(); } };
             auto tag = entity.get_component<scene::TagComponent>();
             if (ImGui::InputText("Name", &tag.name_)) context.document().set_component(entity, std::move(tag));
             ImGui::TextDisabled("UUID: %s", id.c_str());
-            draw_components(context, entity, properties_, requests);
+            draw_components(context, entity, requests);
             add_component_menu(context, entity);
-            ImGui::PopID();
-            ImGui::EndDisabled();
         } else {
             ImGui::TextDisabled("Select an entity in Hierarchy.");
         }
     }
-    ImGui::End();
     requests.execute_pending();
 }
 

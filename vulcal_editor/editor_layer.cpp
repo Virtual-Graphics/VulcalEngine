@@ -100,6 +100,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<ViewPlugin>(view_, viewport_);
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(*actions_);
+    registry_.add_plugin<ComponentDrawers>();
     actions_->new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);

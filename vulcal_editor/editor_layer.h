@@ -45,7 +45,6 @@ public:
     const EditorSession& session() const { return session_; }
     EditorRegistry& registry() { return registry_; }
     EditorActions& actions();
-    PropertyEditor& property_editor() { return inspector_.properties(); }
     void play();
     void stop();
 

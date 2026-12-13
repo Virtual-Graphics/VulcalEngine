@@ -47,6 +47,9 @@ add_custom_command(
 add_library(vulcal_editor_lib STATIC
     core/editor_registry.cpp
     ui/operator_ui.cpp
+    ui/property_ui.cpp
+    ui/ui_layout.cpp
+    plugins/component_drawers.cpp
     plugins/entity_plugin.cpp
     plugins/builtin_plugins.cpp
     editor_layer.cpp
@@ -58,8 +61,6 @@ add_library(vulcal_editor_lib STATIC
     panels/viewport_panel.cpp
     panels/hierarchy_panel.cpp
     panels/inspector_panel.cpp
-    inspector/property_editor.cpp
-    inspector/builtin_drawers.cpp
     "${ROBOTO_FONT_CPP}"
     "${LUCIDE_FONT_CPP}"
     "${IMGUI_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp"

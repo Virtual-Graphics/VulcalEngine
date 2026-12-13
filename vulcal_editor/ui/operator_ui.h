@@ -13,7 +13,7 @@ class UIActions {
 public:
     UIActions(const EditorRegistry& registry, EditorContext context) : registry_(registry), context_(context) {}
     const EditorRegistry& registry() const { return registry_; }
-    void button(std::string_view id, bool icon_only = false);
+    bool button(std::string_view id, bool icon_only = false);
     void execute_pending();
 
 private:

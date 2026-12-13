@@ -27,15 +27,16 @@ OperatorState state(const EditorRegistry& registry, const EditorContext& context
 
 } // namespace
 
-void UIActions::button(std::string_view id, bool icon_only) {
+bool UIActions::button(std::string_view id, bool icon_only) {
     const auto* op = registry_.find(id);
-    if (!op) return;
+    if (!op) return false;
     const auto [enabled, checked, failure] = state(registry_, context_, id);
     auto label = op->icon_.empty() ? op->label_ : icon_only ? op->icon_ : op->icon_ + " " + op->label_;
     label += "###" + op->id_;
     ImGui::BeginDisabled(!enabled);
     if (checked) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    if (ImGui::Button(label.c_str())) pending_ = op->id_;
+    const bool clicked = ImGui::Button(label.c_str());
+    if (clicked) pending_ = op->id_;
     if (checked) ImGui::PopStyleColor();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -45,6 +46,7 @@ void UIActions::button(std::string_view id, bool icon_only) {
         if (!failure.empty()) text += "\n" + failure;
         ImGui::SetTooltip("%s", text.c_str());
     }
+    return clicked;
 }
 
 void UIActions::execute_pending() {

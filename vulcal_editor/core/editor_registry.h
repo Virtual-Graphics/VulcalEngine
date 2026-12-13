@@ -1,6 +1,7 @@
 #pragma once
 
 #include "vulcal_editor/operators/operator.h"
+#include "vulcal_editor/ui/property_ui.h"
 
 #include <imgui.h>
 #include <memory>
@@ -35,8 +36,25 @@ public:
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
 
+    template<typename T>
+    void property_drawer(std::string name, PropertyDrawer drawer) {
+        fields_.push_back({ typeid(T), std::move(name), std::move(drawer) });
+    }
+
+    template<typename T>
+    void object_drawer(ObjectDrawer drawer) {
+        objects_.emplace_back(typeid(T), std::move(drawer));
+    }
+
 private:
     friend class EditorRegistry;
+    struct Field {
+        std::type_index type_;
+        std::string name_;
+        PropertyDrawer draw_;
+    };
+    std::vector<Field> fields_;
+    std::vector<std::pair<std::type_index, ObjectDrawer>> objects_;
     std::vector<Operator> operators_;
     std::vector<MenuEntry> menus_;
     std::vector<KeyBinding> bindings_;
@@ -77,6 +95,13 @@ public:
     std::span<const KeyBinding> keymap() const { return bindings_; }
 
 private:
+    friend class UILayout;
+    bool draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const;
+    bool draw_property(std::type_index type, const PropertyField& field) const;
+    struct Drawers {
+        const ObjectDrawer* object_ = nullptr;
+        std::unordered_map<std::string_view, const PropertyDrawer*> fields_;
+    };
     struct DispatchScope {
         explicit DispatchScope(unsigned& depth) : depth_(depth) { ++depth_; }
         ~DispatchScope() { --depth_; }
@@ -94,6 +119,7 @@ private:
 
     EditorSession& session_;
     std::vector<std::unique_ptr<PluginEntry>> plugins_;
+    std::unordered_map<std::type_index, Drawers> drawers_;
     std::unordered_map<std::string_view, const Operator*> operators_;
     std::vector<std::string> main_menus_;
     std::vector<MenuEntry> menus_;
