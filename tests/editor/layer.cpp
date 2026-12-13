@@ -645,6 +645,42 @@ TEST_F(EditorLayerTest, RuntimePluginExtendsInspectorAndToolbarAndJoinsAnExistin
     EXPECT_FALSE(registry.find("tools.count"));
 }
 
+TEST_F(EditorLayerTest, CompactTabsDoNotOverwriteNormalDockingOrClosedWindows) {
+    auto& workspace = layer_->registry().workspace();
+    auto* hierarchy = ImGui::FindWindowByName("###window.hierarchy");
+    auto* viewport = ImGui::FindWindowByName("###window.viewport");
+    ASSERT_NE(hierarchy, nullptr);
+    ASSERT_NE(viewport, nullptr);
+    const auto dock = hierarchy->DockId;
+    const auto width = hierarchy->Size.x;
+    auto resize = [&](int x, int y) {
+        auto* window = application_->get_window().handle();
+        ASSERT_TRUE(SDL_SetWindowSize(window, x, y));
+        ASSERT_TRUE(SDL_SyncWindow(window));
+        frame();
+        frame();
+        frame();
+    };
+    workspace.set_open("inspector", false);
+    resize(540, 550);
+    auto* compact = ImGui::FindWindowByName("##CompactWorkspace");
+    ASSERT_NE(compact, nullptr);
+    EXPECT_TRUE(compact->Active);
+    EXPECT_FALSE(hierarchy->Active);
+    EXPECT_FALSE(viewport->Active);
+    EXPECT_FALSE(workspace.is_open("inspector"));
+    const std::string saved = ImGui::SaveIniSettingsToMemory();
+    EXPECT_EQ(saved.find("##CompactWorkspace"), std::string::npos);
+    EXPECT_NE(saved.find("inspector=0"), std::string::npos);
+    resize(1000, 700);
+    EXPECT_FALSE(compact->Active);
+    EXPECT_TRUE(hierarchy->Active);
+    EXPECT_TRUE(viewport->Active);
+    EXPECT_EQ(hierarchy->DockId, dock);
+    EXPECT_EQ(hierarchy->Size.x, width);
+    EXPECT_FALSE(workspace.is_open("inspector"));
+}
+
 TEST_F(EditorLayerTest, VisibilityRoundTripsInTheSameIniAsDockingAndResetRestoresDefaults) {
     auto& registry = layer_->registry();
     auto& workspace = registry.workspace();

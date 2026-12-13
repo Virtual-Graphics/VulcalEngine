@@ -62,7 +62,8 @@ public:
     void draw_window(std::string_view id);
 
 private:
-    void dock_windows();
+    void dock_windows(bool compact);
+    void draw_compact();
     EditorRegistry& registry_;
     std::map<std::string, bool, std::less<>> visibility_;
     bool reset_ = false;

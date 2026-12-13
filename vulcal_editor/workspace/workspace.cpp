@@ -44,6 +44,18 @@ void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIAc
     ui.enabled(!read_only, [&](UILayout& layout) { panel.draw_(layout, context); });
 }
 
+void draw_regions(const EditorRegistry& registry, const WindowDefinition& window,
+                  const EditorContext& context, UIActions& requests) {
+    const bool read_only = window.read_only_on_play_ && context.session().playing();
+    for (const auto region: { Region::Header, Region::Content, Region::Footer }) {
+        for (const auto* panel: registry.panels()) {
+            if (panel->window_ == window.id_ && panel->region_ == region) draw_panel(*panel, context, requests, read_only);
+        }
+    }
+}
+
+constexpr auto canvas_flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+
 } // namespace
 
 std::string WindowDefinition::name() const {
@@ -101,7 +113,7 @@ void Workspace::install_settings() {
     ImGui::AddSettingsHandler(&settings);
 }
 
-void Workspace::dock_windows() {
+void Workspace::dock_windows(bool compact) {
     const auto* viewport = ImGui::GetMainViewport();
     const auto dockspace = ImGui::GetID("EditorDockSpace");
     for (const auto* window: registry_.windows()) migrate_window(*window);
@@ -126,7 +138,8 @@ void Workspace::dock_windows() {
         ImGui::DockBuilderFinish(dockspace);
         reset_ = false;
     }
-    ImGui::DockSpaceOverViewport(dockspace, viewport);
+    if (compact) ImGui::DockSpace(dockspace, {}, ImGuiDockNodeFlags_KeepAliveOnly);
+    else ImGui::DockSpaceOverViewport(dockspace, viewport);
 }
 
 void Workspace::draw_window(std::string_view id) {
@@ -151,17 +164,45 @@ void Workspace::draw_window(std::string_view id) {
     {
         if (window.dock_ == DockArea::Floating) ImGui::SetNextWindowSize({ 350, 420 }, ImGuiCond_FirstUseEver);
         if (window.canvas_) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{ 0, 0 });
-        const auto flags = window.canvas_ ? ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse : 0;
+        const auto flags = window.canvas_ ? canvas_flags : 0;
         const bool visible = ImGui::Begin(name.c_str(), &open, flags);
         if (window.canvas_) ImGui::PopStyleVar();
         ui::ScopeExit end{ [] { ImGui::End(); } };
         if (!open) set_open(id, false);
         if (!visible || !open) return;
-        const bool read_only = window.read_only_on_play_ && context.session().playing();
-        for (const auto region: { Region::Header, Region::Content, Region::Footer }) {
-            for (const auto* panel: registry_.panels()) {
-                if (panel->window_ == id && panel->region_ == region) draw_panel(*panel, context, requests, read_only);
-            }
+        draw_regions(registry_, window, context, requests);
+    }
+    requests.execute_pending();
+}
+
+// Use independent, unsaved tab content on small displays. Do not resize, undock
+// or rename any of the user's regular windows just to fit the smaller surface.
+void Workspace::draw_compact() {
+    const EditorContext context(registry_.session_, registry_.session_.selected_entity());
+    UIActions requests(registry_, context);
+    {
+        const auto* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
+        const bool visible = ImGui::Begin("##CompactWorkspace", nullptr, ImGuiWindowFlags_NoDecoration |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+        ImGui::PopStyleVar();
+        ui::ScopeExit end{ [] { ImGui::End(); } };
+        if (!visible || !ImGui::BeginTabBar("##windows", ImGuiTabBarFlags_FittingPolicyScroll |
+                                                        ImGuiTabBarFlags_AutoSelectNewTabs)) return;
+        ui::ScopeExit tabs{ [] { ImGui::EndTabBar(); } };
+        for (const auto* window: registry_.windows()) {
+            if (!is_open(window->id_)) continue;
+            bool open = true;
+            const bool selected = ImGui::BeginTabItem(window->name().c_str(), &open);
+            if (!open) set_open(window->id_, false);
+            if (!selected) continue;
+            ui::ScopeExit tab{ [] { ImGui::EndTabItem(); } };
+            const auto padding = window->canvas_ ? 0 : ImGuiChildFlags_AlwaysUseWindowPadding;
+            const bool show = ImGui::BeginChild("##body", {}, padding, window->canvas_ ? canvas_flags : 0);
+            ui::ScopeExit child{ [] { ImGui::EndChild(); } };
+            if (show && open) draw_regions(registry_, *window, context, requests);
         }
     }
     requests.execute_pending();
@@ -175,9 +216,13 @@ void Workspace::draw(EditorActions& actions) {
         if (!id.empty()) registry_.execute(id, context);
     });
     actions.run_guarded([&] { draw_toolbar(registry_, context); });
-    dock_windows();
-    for (const auto* window: registry_.windows()) {
-        actions.run_guarded([&] { draw_window(window->id_); });
+    const bool compact = ImGui::GetMainViewport()->WorkSize.x < ImGui::GetFontSize() * 52;
+    dock_windows(compact);
+    if (compact) actions.run_guarded([&] { draw_compact(); });
+    else {
+        for (const auto* window: registry_.windows()) {
+            actions.run_guarded([&] { draw_window(window->id_); });
+        }
     }
     draw_status_bar(context);
 }
