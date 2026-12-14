@@ -1065,6 +1065,27 @@ TEST_F(EditorLayerTest, WorkspaceAddMenuOpensANewDraftAndCancelKeepsTheLayout) {
     EXPECT_EQ(registry.workspace().catalog().entries_.size(), 1);
 }
 
+TEST_F(EditorLayerTest, WorkspaceChangesWaitUntilTheDockDragHasEnded) {
+    auto& ws = layer_->registry().workspace();
+    const auto* hierarchy = ImGui::FindWindowByName("###window.hierarchy");
+    auto& io = ImGui::GetIO();
+    io.AddMousePosEvent(hierarchy->Pos.x + 54, hierarchy->Pos.y + 10);
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    frame();
+    io.AddMousePosEvent(hierarchy->Pos.x + 100, hierarchy->Pos.y + 80);
+    frame();
+    ws.request({ editor::WorkspaceAction::New, {}, "Clean" });
+    frame();
+    EXPECT_TRUE(ws.busy());
+    EXPECT_EQ(ws.active().name_, "Layout");
+    io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    frame();
+    frame();
+    frame();
+    EXPECT_FALSE(ws.busy());
+    EXPECT_EQ(ws.active().name_, "Clean");
+}
+
 TEST_F(EditorLayerTest, WorkspaceSwitchRestoresDockingVisibilityAndViewportToolsWithoutTouchingTheScene) {
     using namespace editor;
     using enum WorkspaceAction;

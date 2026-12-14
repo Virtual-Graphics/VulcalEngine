@@ -72,6 +72,7 @@ bool Workspace::is_open(std::string_view id) const {
 void Workspace::set_open(std::string_view id, bool open) {
     const auto* window = registry_.find_window(id);
     if (!window) throw std::invalid_argument("Unknown editor window: " + std::string(id));
+    if (is_open(id) == open) return;
     current_.visibility_[window->id_] = open;
     mark_dirty();
 }

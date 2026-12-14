@@ -29,12 +29,13 @@ WorkspaceSnapshot import_legacy(const std::filesystem::path& path) {
 }
 
 std::string project_key(const EditorSession& session) {
-    return session.has_project() ? base::path_to_utf8(session.project_file().lexically_normal()) : std::string{};
+    return session.has_project() ? base::path_to_utf8(std::filesystem::absolute(session.project_file()).lexically_normal()) : std::string{};
 }
 
 } // namespace
 
 void Workspace::initialize(const std::filesystem::path& root, const std::filesystem::path& legacy) {
+    registry_.require_idle();
     if (root.empty()) return; // Embedded editors and tests can opt into memory-only workspaces.
     WorkspaceStorage files(root);
     if (files.exists()) {
@@ -44,6 +45,7 @@ void Workspace::initialize(const std::filesystem::path& root, const std::filesys
         restore(std::move(snapshot));
     } else {
         if (!legacy.empty() && std::filesystem::is_regular_file(legacy)) restore(import_legacy(legacy));
+        catalog_dirty_ = true;
         mark_dirty();
     }
     // A failed load must not overwrite the user's files on shutdown.
@@ -99,7 +101,6 @@ void Workspace::restore(WorkspaceSnapshot snapshot) {
         ImGui::GetIO().WantSaveIniSettings = false;
     }
     for (const auto& plugin: registry_.plugins_) restore_plugin(plugin->id_, plugin->registration_);
-    mark_dirty();
 }
 
 void Workspace::flush() {
@@ -109,10 +110,12 @@ void Workspace::flush() {
         auto snapshot = capture();
         if (storage_) {
             storage_->save(catalog_.active_, snapshot);
-            storage_->save_catalog(catalog_);
+            if (catalog_dirty_) storage_->save_catalog(catalog_);
         } else {
-            memory_[catalog_.active_] = std::move(snapshot);
+            memory_[catalog_.active_] = snapshot;
         }
+        current_ = std::move(snapshot);
+        catalog_dirty_ = false;
         save_.saved();
         error_reported_ = false;
     } catch (...) {
@@ -159,7 +162,8 @@ void Workspace::apply(const WorkspaceRequest& request) {
     flush();
     if (action == Save) return;
     if (action == New || action == Duplicate) {
-        target = action == New ? WorkspaceSnapshot{} : load(id);
+        if (action == New) target.emplace();
+        else target = id == catalog_.active_ ? current_ : load(id);
         next.active_ = base::UUID::generate().to_string();
         next.entries_.push_back({ next.active_, name });
         if (storage_) storage_->save(next.active_, *target);
@@ -182,23 +186,24 @@ void Workspace::apply(const WorkspaceRequest& request) {
 
 void Workspace::change_project(std::string project) {
     project_ = std::move(project);
-    const auto it = catalog_.projects_.find(project_);
-    flush();
-    if (it != catalog_.projects_.end() && it->second != catalog_.active_) {
-        const auto id = it->second;
-        auto target = storage_ ? storage_->load(id) : memory_.at(id);
-        catalog_.active_ = id;
-        restore(std::move(target));
+    if (project_.empty()) return;
+    const auto [it, inserted] = catalog_.projects_.try_emplace(project_, catalog_.active_);
+    if (inserted) {
+        catalog_dirty_ = true;
+        mark_dirty();
+    } else if (it->second != catalog_.active_) {
+        apply({ WorkspaceAction::Switch, it->second });
     }
-    if (!project_.empty()) catalog_.projects_[project_] = catalog_.active_;
-    mark_dirty();
 }
 
 void Workspace::update(float seconds) {
     registry_.require_idle();
-    if (ImGui::GetCurrentContext() && std::exchange(ImGui::GetIO().WantSaveIniSettings, false)) mark_dirty();
+    auto* gui = ImGui::GetCurrentContext();
+    if (gui && std::exchange(gui->IO.WantSaveIniSettings, false)) mark_dirty();
     const auto& doc = registry_.session_.document();
-    if (registry_.pending_operator().empty() && !doc.interacting()) {
+    // Allow ImGui to finish applying a dock drop before snapshotting and replacing the tree.
+    const bool dragging = gui && (gui->IO.MouseDown[ImGuiMouseButton_Left] || !gui->DockContext.Requests.empty());
+    if (!dragging && registry_.pending_operator().empty() && !doc.interacting()) {
         if (generation_ != doc.generation()) {
             generation_ = doc.generation();
             auto project = project_key(registry_.session_);

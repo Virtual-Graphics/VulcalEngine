@@ -5,7 +5,9 @@
 #include "vulcal_editor/core/editor_registry.h"
 #include "engine/layer.h"
 
+#include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace apps {

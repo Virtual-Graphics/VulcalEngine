@@ -4,6 +4,7 @@
 #include "vulcal_editor/workspace/workspace_storage.h"
 #include "base/uuid.h"
 
+#include <chrono>
 #include <gtest/gtest.h>
 
 namespace {
@@ -137,6 +138,42 @@ TEST_F(WorkspaceFiles, QueuedChangesWaitForSceneGesturesAndDraftsToEnd) {
     ws.update(0);
     EXPECT_FALSE(ws.busy());
     EXPECT_EQ(ws.active().name_, "Studio");
+}
+
+TEST_F(WorkspaceFiles, WindowChangesOnlyWriteTheActiveSnapshot) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<BrushPlugin>();
+    auto& ws = registry.workspace();
+    ws.initialize(root);
+    ws.flush();
+    const auto catalog = root / "session.yaml";
+    std::filesystem::last_write_time(catalog, std::filesystem::last_write_time(catalog) - std::chrono::hours(1));
+    const auto before = std::filesystem::last_write_time(catalog);
+    ws.set_open("brush", true);
+    EXPECT_FALSE(ws.dirty());
+    ws.set_open("brush", false);
+    ws.update(2);
+    EXPECT_FALSE(ws.dirty());
+    EXPECT_FALSE(files.load("layout").visibility_.at("brush"));
+    EXPECT_EQ(std::filesystem::last_write_time(catalog), before);
+}
+
+TEST_F(WorkspaceFiles, BrokenStartupFilesAreNotOverwrittenByInMemoryRecovery) {
+    files.save_catalog({});
+    const auto layout = root / "workspaces/layout.yaml";
+    settings::write_atomic(layout, "version: 999");
+    const auto original = settings::read(root / "session.yaml");
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& ws = registry.workspace();
+    EXPECT_THROW(ws.initialize(root), std::exception);
+    ws.request({ WorkspaceAction::New, {}, "Temporary" });
+    ws.update(0);
+    ws.flush();
+    EXPECT_EQ(ws.active().name_, "Temporary");
+    EXPECT_EQ(settings::read(root / "session.yaml"), original);
+    EXPECT_EQ(settings::read(layout), "version: 999");
 }
 
 TEST_F(WorkspaceFiles, AutoSaveReportsOneErrorUntilAWriteSucceeds) {

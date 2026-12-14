@@ -104,6 +104,7 @@ private:
     std::optional<std::uint64_t> generation_;
     std::optional<WorkspaceRequest> request_;
     settings::AutoSave save_;
+    bool catalog_dirty_ = false;
     bool error_reported_ = false;
     bool reset_ = false;
 };

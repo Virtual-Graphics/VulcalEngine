@@ -2,6 +2,7 @@
 #include "vulcal_editor/settings/settings_storage.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <stdexcept>
 
 namespace editor {

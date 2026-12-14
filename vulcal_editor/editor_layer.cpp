@@ -114,8 +114,13 @@ void EditorLayer::on_attach() {
 
 void EditorLayer::on_detach() {
     stop();
+    if (!imgui_) return;
     try {
         registry_.workspace().update(0);
+    } catch (const std::exception& e) {
+        base::log::error("[workspace] Could not apply the last request: {}", e.what());
+    }
+    try {
         registry_.workspace().flush();
     } catch (const std::exception& e) {
         base::log::error("[workspace] Could not save on exit: {}", e.what());
