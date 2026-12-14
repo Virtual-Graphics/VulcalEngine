@@ -155,7 +155,7 @@ r.add_operator({
 - 悬停查看完整消息。选中后按 `Ctrl+C` 或右键 **Copy Entry** 复制单条；**Copy Filtered Logs** 复制所有匹配项，保留多行内容。时间戳开关同时影响显示和复制。
 - 开启自动滚动时，列表在底部跟随新消息。向上翻阅时不会跳回底部，滚回底部即可继续跟随。**Clear Console** 清空所有工作区共享的会话日志，不删除日志文件。
 
-[ConsolePlugin](plugins/console_plugin.cpp) 在编辑器主线程订阅默认同步 logger。窗口关闭时仍接收日志，但不会补录插件加载前或被 logger 级别过滤的消息，也不改变终端和文件输出。[ConsoleLog](plugins/console_log.h) 仅在内存中保留最近 2048 条消息，每条正文最多 8192 字节，超长时在 UTF-8 字符边界截断。卸载插件或退出编辑器时释放这些记录。
+[ConsolePlugin](plugins/console_plugin.cpp) 在编辑器主线程订阅默认同步 logger。窗口关闭时仍接收日志，但不会补录插件加载前或被 logger 级别过滤的消息，也不改变终端和文件输出。[ConsoleLog](plugins/console_log.h) 仅在内存中保留最近的消息（默认 2048 条，可在 Preferences 调整），每条正文最多 8192 字节，超长时在 UTF-8 字符边界截断。卸载插件或退出编辑器时释放这些记录。
 
 ## 注册窗口、面板与工具栏
 
@@ -241,7 +241,53 @@ struct GridTools {
 - 默认目录由 `SDL_GetPrefPath("VulcalEngine", "Editor")` 决定，Linux 通常为 `$XDG_DATA_HOME/VulcalEngine/Editor/`，未设置时在 `~/.local/share/` 下。首次启动没有 `session.yaml` 时会尝试导入当前目录的旧 `vulcal_editor.ini`，不会修改原文件。嵌入和测试可用 `EditorLayer(path)` 指定独立根目录，显式传空路径仅在内存中保存。
 - [存储格式](workspace/workspace_storage.cpp)带版本号。`session.yaml` 记录有序列表、名称、活动 ID 和项目绝对路径到工作区 ID 的映射。`workspaces/<id>.yaml` 保存窗口显隐、带校验值的 ImGui 布局和按插件 ID 分组的状态。启动时无法读取会话或活动工作区，会提示错误并退回内存模式，不覆盖损坏的文件。
 - [工作区切换](workspace/workspace_persistence.cpp)只在 `ImGui::NewFrame()` 之前执行，等待操作草稿、场景交互和停靠拖动结束。代码可用 `registry.execute("workspace.switch", registry.context(), editor::WorkspaceParams{ id })` 提交请求（包含 `plugins/workspace_plugin.h`）；`Finished` 表示已入队，不代表磁盘操作已完成。
-- [自动保存](settings/settings_storage.cpp)在主线程用帧时间计时，不创建后台线程。最后一次变更后约 2 秒保存，连续变化最多等待 30 秒。失败则保留脏标记，10 秒后重试，连续失败只弹一次错误。正常退出前再保存一次。每个文件写到同目录临时文件，关闭成功后再重命名替换；两个文件并非同一个原子事务。
+- [自动保存](settings/settings_storage.cpp)在主线程用帧时间计时，不创建后台线程。默认在最后一次变更后约 2 秒保存，连续变化最多等待 30 秒。失败则保留脏标记，10 秒后重试，连续失败只弹一次错误。正常退出前再保存一次。每个文件写到同目录临时文件，关闭成功后再重命名替换；两个文件并非同一个原子事务。
+
+## 用户偏好设置（Preferences）
+
+通过 **Edit → Preferences...**、`Ctrl+,` 或 **F3** 搜索 `edit.preferences` 打开。此窗口可以移动、缩放，不参与工作区停靠或恢复。搜索匹配分类、标题、说明、插件 ID、字段名和显示名；窄窗口将分类栏换成下拉框。设置即时生效，**Close** 只是关闭窗口，**Reset Section** 只还原当前插件的用户设置。
+
+| 分类 | 用户偏好（所有项目与工作区共用） | 不受影响的状态 |
+| --- | --- | --- |
+| Navigation | 编辑器相机移动速度、鼠标灵敏度、滚轮倍率、反转 Y 轴 | 游戏相机和 Gizmo；滚轮临时调速不会写回默认速度 |
+| Console | 最多缓存 64–8192 条日志；降低上限会立即丢弃最旧的记录 | 工作区的搜索和筛选、日志文件 |
+| Save & Load | 工作区定时自动保存开关、延迟 0.5–30 秒 | 手动保存、切换工作区和正常退出时的保存，以及偏好设置自身的自动保存 |
+
+偏好设置与工作区共用[状态绑定](settings/state_binding.h)和[文件读写](settings/settings_storage.h)，但分别计时、标记变更、处理失败。修改偏好不修改场景，不进入撤销历史。工作区重置不重置偏好。用户目录下的 `preferences.yaml` 在首次修改后写入，格式为顶层版本号与 `plugins` 映射，各插件按稳定 ID 保存自己的 `version` 和 `data`。未安装插件的数据保留。单个插件版本不兼容或验证失败时只对该插件使用默认值，其原始数据受保护，需明确确认重置后才能替换。整个文件无法读取时退回内存模式，不覆盖原文件。
+
+### 注册一个偏好设置区块
+
+与 `r.workspace_state` 一样，对象由插件持有，必须能复制并支持不抛异常的移动赋值。两种绑定可以同时使用，但应绑定不同对象。每个插件最多一个偏好区块；多个插件可以使用同一个分类。每种偏好 C++ 类型只有一个提供者，以便从上下文进行强类型查找。
+
+```cpp
+#include "vulcal_editor/core/editor_registry.h"
+#include "serialization/attributes.h"
+
+struct SnapPlugin {
+    static constexpr auto id = "tools.snap";
+    struct Options {
+        float step_ = 1.0f;
+        bool enabled_ = true;
+    } options_;
+
+    void register_editor(editor::PluginRegistration& r) {
+        using namespace vulcal::reflect;
+        r.types().type<Options>("snap.preferences")
+            .property("step", &Options::step_, DisplayName{ "Snap Step" }, Range{ 0.1, 10 })
+            .property("enabled", &Options::enabled_, vulcal::serialization::OptionalField{});
+        r.preferences(options_, {
+            .category_ = "Navigation", .title_ = "Snapping",
+            .description_ = "Set the default distance between snap points.",
+        }, [](const Options& draft) {
+            if (!(draft.step_ >= 0.1f && draft.step_ <= 10)) throw std::invalid_argument("Invalid snap step");
+        });
+    }
+};
+```
+
+- 默认通过 `UILayout::properties` 绘制，可复用 `object_drawer<T>` 和 `property_drawer<T>`。例如 [WorkspacePlugin](plugins/workspace_plugin.cpp) 在关闭自动保存时禁用延迟字段。绘制和加载都先操作原生副本，校验成功再整体替换。`Range` 约束控件，不代替文件校验。新增可选字段可用 `OptionalField` 保留默认值，不兼容的格式变化应提高 `.version_`。
+- 插件直接读取自己的 `options_`。如需更新派生状态，可设置 `.on_change_`，参见 [ConsolePlugin](plugins/console_plugin.cpp)。通知在初始化、恢复、修改和重置后调用，不用它来校验。其他插件在回调内用 `ctx.preferences().find<SnapPlugin::Options>()` 借用只读指针，提供者缺席时返回空；`get<T>()` 在缺席时抛异常。不要跨帧缓存指针。
+- 宿主可以通过 `registry.preferences().set(value)` 或 `reset(plugin_id)` 更新数据，走相同校验和通知。不应直接修改已绑定对象来绕过变更跟踪。卸载设置窗口插件不会卸载提供设置的插件，卸载提供者也不会使窗口持有失效回调。
 
 ## 用 UILayout 绘制属性和表单
 
@@ -250,19 +296,19 @@ struct GridTools {
 ```cpp
 #include "vulcal_editor/ui/ui_layout.h"
 
-struct Preferences {
+struct GridOptions {
     bool show_grid_ = true;
     float spacing_ = 1.0f;
 };
 
 void register_preferences(vulcal::reflect::Registry& types) {
     using namespace vulcal::reflect;
-    types.type<Preferences>("tools.preferences")
-        .property("show_grid", &Preferences::show_grid_)
-        .property("spacing", &Preferences::spacing_, Range{ 0.1, 10 }, Step{ 0.1 });
+    types.type<GridOptions>("tools.preferences")
+        .property("show_grid", &GridOptions::show_grid_)
+        .property("spacing", &GridOptions::spacing_, Range{ 0.1, 10 }, Step{ 0.1 });
 }
 
-bool draw_preferences(const vulcal::reflect::Registry& types, Preferences& prefs) {
+bool draw_preferences(const vulcal::reflect::Registry& types, GridOptions& prefs) {
     editor::UILayout ui(types);
     ui.properties(prefs);
     return ui.changed();
@@ -396,6 +442,8 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [HistoryPlugin 与 ViewPlugin](plugins/builtin_plugins.cpp) | 注册编辑历史、重置布局与相应的菜单和工具栏项 |
 | [ViewportPlugin](plugins/viewport_plugin.cpp) | 持有视口面板、Gizmo 操作、相机输入、场景渲染、调试线和拾取 |
 | [ConsolePlugin](plugins/console_plugin.cpp) | 持有日志订阅、会话缓冲和当前工作区的筛选设置，卸载时解除订阅 |
+| [Preferences](settings/preferences.h) | 管理用户设置的绑定、只读查询、校验和独立保存，不拥有插件的 C++ 配置对象 |
+| [PreferencesPlugin](plugins/preferences_plugin.cpp) | 贡献设置入口、分类、搜索、属性界面和重置操作 |
 | [WorkspacePlugin](plugins/workspace_plugin.cpp) | 贡献工作区标签、右键菜单和工作区操作 |
 | [Workspace](workspace/workspace.h) | 管理工作区目录与快照、调度帧间切换与保存，组织菜单、工具栏、停靠窗口、面板和状态栏 |
 | [EditorLayer](editor_layer.cpp) | 装配服务和插件，调度帧循环和图形提交，将插件输出交给 ImGui |
@@ -410,9 +458,10 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 
 1. `begin_` 在 ImGui 新帧开始后、绘制工作区前调用。即使窗口隐藏也应重置上一帧的可见性与请求。
 2. `menu_bar_` 在主菜单和文档标题之间绘制内联控件，参数为上下文和剩余像素宽度。普通菜单项仍用 `r.menu`。
-3. `input_` 在工作区与弹窗之后运行，返回 `true` 表示占用输入、阻止全局快捷键。其他插件仍有机会释放捕获。
-4. `render_` 在 ImGui Pass 之前追加 FrameGraph Pass。把 UI 读取的图像句柄加入 `frame.sampled_`；`EditorRenderFrame` 仅在本次构图期间借用，不要跨帧保存。构图异常会中止整帧，不执行读回。
-5. `after_render_` 在成功提交后运行，可处理拾取读回。插件应在析构时释放鼠标和 GPU 资源；宿主先清空插件，再销毁 ImGui 和图形设备。
+3. `tool_windows_` 在工作区之后、操作弹窗之前绘制不依赖工作区的工具窗口。普通可停靠窗口仍使用 `r.window`。
+4. `input_` 在工作区与弹窗之后运行，返回 `true` 表示占用输入、阻止全局快捷键。其他插件仍有机会释放捕获。
+5. `render_` 在 ImGui Pass 之前追加 FrameGraph Pass。把 UI 读取的图像句柄加入 `frame.sampled_`；`EditorRenderFrame` 仅在本次构图期间借用，不要跨帧保存。构图异常会中止整帧，不执行读回。
+6. `after_render_` 在成功提交后运行，可处理拾取读回。插件应在析构时释放鼠标和 GPU 资源；宿主先清空插件，再销毁 ImGui 和图形设备。
 
 ## 验证
 
@@ -450,3 +499,5 @@ XDG_DATA_HOME="$editor_test_dir" ./build/linux-debug/bin/vulcal_editor
 用 `+` 复制 Layout 为 Debug，关闭 Hierarchy，改为旋转工具和 World。切回 Layout，再切到 Debug，确认工具和窗口各自恢复。等 2 秒后检查工作区文件，再退出并用**同一目录**重启。缩窄到 540 px 再放大，确认临时标签页没有覆盖停靠布局。最后比较 **Reset Layout** 和 **Reset Workspace**：只有后者会恢复插件默认值。
 
 Console 测试覆盖[缓冲上限、筛选、订阅回滚和状态恢复](../tests/editor/console.cpp)以及[底部停靠、Lua 日志、跨工作区复制和自动滚动](../tests/editor/layer.cpp)。手动验证时，在 Debug 打开 Console，搜索 `script`，运行 Snake 示例再停止。切到 Layout 再切回，确认仍能看到启动和停止消息。重启后应恢复搜索词，但不再显示上次运行的消息。
+
+偏好设置测试覆盖[只读查找、注册冲突、版本保护、卸载、自动保存和重试](../tests/editor/preferences.cpp)，以及[窗口输入、属性编辑、跨工作区、紧凑模式与重启](../tests/editor/layer.cpp)。手动验证时打开 Preferences 并勾选 Invert Y Axis，搜索 `save delay`，关闭工作区自动保存。切换工作区，退出并重启，确认设置仍生效，但 Preferences 不会自动打开。用 **Reset Section** 恢复各区块，检查场景保存点和撤销菜单保持不变。
