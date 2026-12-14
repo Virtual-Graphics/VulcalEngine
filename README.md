@@ -68,7 +68,7 @@ cmake --build --preset linux-debug --parallel
 
 ## 文档
 
-- [编辑器开发指南](./vulcal_editor/README.md)介绍静态插件、Operator、快捷键和编辑会话的使用方法。
+- [编辑器开发指南](./apps/vulcal_editor/README.md)介绍静态插件、Operator、快捷键和编辑会话的使用方法。
 - [构建与打包](https://virtual-graphics.github.io/VulcalEngine-website/docs/building/)涵盖 CMake 预设、测试、发布构建和播放器日志。
 - [引擎架构](https://virtual-graphics.github.io/VulcalEngine-website/docs/architecture/overview/)介绍核心模块和渲染架构。
 - [Tracy 性能分析](https://virtual-graphics.github.io/VulcalEngine-website/docs/profiling/)介绍引擎侧的 CPU 和帧时间采集。

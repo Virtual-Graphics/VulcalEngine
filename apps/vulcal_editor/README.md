@@ -1,6 +1,6 @@
 # Vulcal Editor 开发与 Review 指南
 
-`apps/vulcal_editor/main.cpp` 负责创建应用和挂载 `EditorLayer`。`vulcal_editor_state` 提供编辑会话和场景文档，可在不创建窗口的情况下测试。`vulcal_editor_lib` 在其上接入 ImGui、面板和插件。独立播放器继续直接使用引擎。
+编辑器源码和入口都在 `apps/vulcal_editor/`，由 [CMake](CMakeLists.txt) 划分为三个目标。`vulcal_editor_state` 提供编辑会话和场景文档，关闭 `BUILD_APPS` 后仍可进行无窗口测试。`vulcal_editor_lib` 在其上接入 ImGui、面板和插件。可执行目标 `vulcal_editor` 的 [main.cpp](main.cpp) 只负责创建应用和挂载 `EditorLayer`。独立播放器继续直接使用引擎。
 
 ## 从复制实体看一次完整操作
 
@@ -319,7 +319,7 @@ bool draw_preferences(const vulcal::reflect::Registry& types, GridOptions& prefs
 
 1. 默认用 `ui.properties(object)` 按注册顺序绘制。优先用 `DisplayName`、`Range`、`Step`、`Color`、`Hidden` 和 `ReadOnly` 配置字段。
 2. 要改变顺序或做条件布局，用 `ui.prop(prefs, "show_grid")` 和 `ui.enabled(prefs.show_grid_, [&](auto& body) { body.prop(prefs, "spacing"); })`。`row` 默认分两列，`column` 把多个控件放进一列，`group` 还提供稳定 ID。绘制多个同类型对象时，用不同的组 ID 隔离控件状态。
-3. 需要在多个窗口复用时，用 `PluginRegistration::object_drawer<T>` 注册对象布局，或用 `property_drawer<T>` 替换单个字段。传入 `UILayout ui(types, &registry)` 启用这些插件。每种对象和每个“类型 + 字段名”只能注册一个对应的 Drawer。卸载插件后自动恢复默认绘制。见[计时器示例](../vulcal_engine/reflection/README.md#局部自定义绘制)和[内置组件](plugins/component_drawers.cpp)。
+3. 需要在多个窗口复用时，用 `PluginRegistration::object_drawer<T>` 注册对象布局，或用 `property_drawer<T>` 替换单个字段。传入 `UILayout ui(types, &registry)` 启用这些插件。每种对象和每个“类型 + 字段名”只能注册一个对应的 Drawer。卸载插件后自动恢复默认绘制。见[计时器示例](../../vulcal_engine/reflection/README.md#局部自定义绘制)和[内置组件](plugins/component_drawers.cpp)。
 4. 只有通用控件不足时才用 `ui.custom(...)` 绘制原生 ImGui，回调返回是否实际写入。插件负责配平自己打开的 ImGui 栈。`UILayout`、`PropertyField` 和借用的 `ValueRef` 都不应跨帧保存。
 
 不涉及反射的独立表单直接用 `editor::UILayout ui;`。[New Project](plugins/project_plugin.cpp) 和 [Build Settings](plugins/build_plugin.cpp) 使用调用持有的草稿，复用 `input_text`、`value_with_tools`、`primary_button` 等控件。长路径会省略显示，悬停可查看全文，右侧图标按钮保留固定空间。属性默认左侧标签、右侧控件，窄面板自动改为上下排列。[主题](ui/editor_style.cpp) 统一颜色、间距和圆角。链接 `vulcal_editor_lib` 后可直接包含 `<IconsLucide.h>`，例如 `ui.button(ICON_LC_ROTATE_CCW "  Reset")`。
@@ -410,7 +410,7 @@ void update_move(vulcal::scene::Entity a, vulcal::scene::Entity b,
 
 ### 快照与所有权
 
-[组件快照](../vulcal_engine/scene/component_snapshot.h) 只提供恢复和比较。历史用实体 UUID 和组件的 Schema 键定位目标，不保留 `Entity`、`ValueRef`、组件指针或插件回调。没有新增拥有对象的反射 `Value`，也不会为撤销序列化 YAML 或复制整个场景。删除实体时只捕获该实体的名称、UUID 和已注册组件。
+[组件快照](../../vulcal_engine/scene/component_snapshot.h) 只提供恢复和比较。历史用实体 UUID 和组件的 Schema 键定位目标，不保留 `Entity`、`ValueRef`、组件指针或插件回调。没有新增拥有对象的反射 `Value`，也不会为撤销序列化 YAML 或复制整个场景。删除实体时只捕获该实体的名称、UUID 和已注册组件。
 
 `schema.component<T>(...)` 默认为可复制构造且可移动赋值的组件保存原生副本，包括未反射和 `Transient` 的数据。**可复制并不保证副本独立**。含指针、共享可变数据或外部资源的组件，应自行指定策略，或用 `component<T, void>` 禁用快照。策略返回的状态必须独立拥有数据，不能借用原对象；`restore` 应能可靠恢复每一个合法快照，赋值失败不能留下部分修改。可比较的快照状态还能排除无变化的提交。例如：
 
@@ -448,7 +448,7 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [Workspace](workspace/workspace.h) | 管理工作区目录与快照、调度帧间切换与保存，组织菜单、工具栏、停靠窗口、面板和状态栏 |
 | [EditorLayer](editor_layer.cpp) | 装配服务和插件，调度帧循环和图形提交，将插件输出交给 ImGui |
 
-原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
+原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../../vulcal_engine/reflection/README.md)。
 
 每个 `EditorRegistry` 持有一个 `Workspace`，管理多套命名工作区，同一时刻仅一套活动。目前支持静态 C++ 插件，尚不支持跨文档事务、历史持久化、Lua 编辑器插件或动态库加载。
 
@@ -481,15 +481,15 @@ SDL_VIDEO_DRIVER=x11 xvfb-run -a ctest --test-dir build/linux-debug -E '^RHIRend
 ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 ```
 
-搜索测试覆盖[匹配、排序和动态状态](../tests/editor/registry.cpp)、[键盘导航、鼠标选择、插件替换和文档失效](../tests/editor/panels.cpp)以及[真实编辑器层的 F3、Edit 菜单和参数弹窗交接](../tests/editor/layer.cpp)。手动检查时，先用 F3 搜索 `new project` 打开表单并取消，再搜索 `create entity` 和 `undo create`，确认场景恢复。缩窄窗口后，检查图标、快捷键和长标题裁切。
+搜索测试覆盖[匹配、排序和动态状态](../../tests/editor/registry.cpp)、[键盘导航、鼠标选择、插件替换和文档失效](../../tests/editor/panels.cpp)以及[真实编辑器层的 F3、Edit 菜单和参数弹窗交接](../../tests/editor/layer.cpp)。手动检查时，先用 F3 搜索 `new project` 打开表单并取消，再搜索 `create entity` 和 `undo create`，确认场景恢复。缩窄窗口后，检查图标、快捷键和长标题裁切。
 
-历史相关测试覆盖[嵌套取消与回滚失败](../tests/editor/history.cpp)、[Operator 事务与插件卸载](../tests/editor/registry.cpp)、[多目标交互](../tests/editor/document_history.cpp)、[组件快照](../tests/ecs/main.cpp)、[文档保存点和结构恢复](../tests/editor/document_history.cpp)、[连续编辑与取消](../tests/editor/panels.cpp)以及[资源引用回放](../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
+历史相关测试覆盖[嵌套取消与回滚失败](../../tests/editor/history.cpp)、[Operator 事务与插件卸载](../../tests/editor/registry.cpp)、[多目标交互](../../tests/editor/document_history.cpp)、[组件快照](../../tests/ecs/main.cpp)、[文档保存点和结构恢复](../../tests/editor/document_history.cpp)、[连续编辑与取消](../../tests/editor/panels.cpp)以及[资源引用回放](../../tests/editor/actions.cpp)。手动检查：选中 Sun，拖动 Gizmo，再拖动 Light 的 Intensity。按一次 `Ctrl+Z` 后，位置应保留，强度应恢复，Edit 菜单同时显示 `Undo Move Entity` 和 `Redo Edit Light`。拖动位置时按 Esc，重做仍应可用。
 
-建议优先检查[注册回滚与隔离](../tests/editor/registry.cpp)、[右键目标与选择](../tests/editor/panels.cpp)、[脚本启动失败](../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
+建议优先检查[注册回滚与隔离](../../tests/editor/registry.cpp)、[右键目标与选择](../../tests/editor/panels.cpp)、[脚本启动失败](../../tests/editor/play.cpp)以及[真实编辑器层的菜单和快捷键](../../tests/editor/layer.cpp)。手动验证可以从默认场景开始，选中 Camera 后右键 Sun 并复制，检查选中项是否变成 Sun 的副本。接着按 `Ctrl+D` 再复制一次，进入 Play 后确认复制项已禁用。
 
 检查界面时，启动后直接选中 Sun，确认 Light 的色块与 RGB 值一致。缩窄 Inspector，检查标签换行、XYZ 轴标记和组件标题的 `…` 菜单。编辑实体名后按 Esc，应恢复原名。再从 File 新建项目，在 Build Settings 中检查长路径、重置和取消，确认取消不会写回项目配置。
 
-工作区测试覆盖[定时、损坏文件、迁移、插件卸载和跨启动恢复](../tests/editor/workspace.cpp)以及[实际停靠、命令弹窗、视口工具和项目关联](../tests/editor/layer.cpp)。手动验证时，使用独立用户目录，避免改动常用布局：
+工作区测试覆盖[定时、损坏文件、迁移、插件卸载和跨启动恢复](../../tests/editor/workspace.cpp)以及[实际停靠、命令弹窗、视口工具和项目关联](../../tests/editor/layer.cpp)。手动验证时，使用独立用户目录，避免改动常用布局：
 
 ```bash
 editor_test_dir="$(mktemp -d)"
@@ -498,6 +498,6 @@ XDG_DATA_HOME="$editor_test_dir" ./build/linux-debug/bin/vulcal_editor
 
 用 `+` 复制 Layout 为 Debug，关闭 Hierarchy，改为旋转工具和 World。切回 Layout，再切到 Debug，确认工具和窗口各自恢复。等 2 秒后检查工作区文件，再退出并用**同一目录**重启。缩窄到 540 px 再放大，确认临时标签页没有覆盖停靠布局。最后比较 **Reset Layout** 和 **Reset Workspace**：只有后者会恢复插件默认值。
 
-Console 测试覆盖[缓冲上限、筛选、订阅回滚和状态恢复](../tests/editor/console.cpp)以及[底部停靠、Lua 日志、跨工作区复制和自动滚动](../tests/editor/layer.cpp)。手动验证时，在 Debug 打开 Console，搜索 `script`，运行 Snake 示例再停止。切到 Layout 再切回，确认仍能看到启动和停止消息。重启后应恢复搜索词，但不再显示上次运行的消息。
+Console 测试覆盖[缓冲上限、筛选、订阅回滚和状态恢复](../../tests/editor/console.cpp)以及[底部停靠、Lua 日志、跨工作区复制和自动滚动](../../tests/editor/layer.cpp)。手动验证时，在 Debug 打开 Console，搜索 `script`，运行 Snake 示例再停止。切到 Layout 再切回，确认仍能看到启动和停止消息。重启后应恢复搜索词，但不再显示上次运行的消息。
 
-偏好设置测试覆盖[只读查找、注册冲突、版本保护、卸载、自动保存和重试](../tests/editor/preferences.cpp)，以及[窗口输入、属性编辑、跨工作区、紧凑模式与重启](../tests/editor/layer.cpp)。手动验证时打开 Preferences 并勾选 Invert Y Axis，搜索 `save delay`，关闭工作区自动保存。切换工作区，退出并重启，确认设置仍生效，但 Preferences 不会自动打开。用 **Reset Section** 恢复各区块，检查场景保存点和撤销菜单保持不变。
+偏好设置测试覆盖[只读查找、注册冲突、版本保护、卸载、自动保存和重试](../../tests/editor/preferences.cpp)，以及[窗口输入、属性编辑、跨工作区、紧凑模式与重启](../../tests/editor/layer.cpp)。手动验证时打开 Preferences 并勾选 Invert Y Axis，搜索 `save delay`，关闭工作区自动保存。切换工作区，退出并重启，确认设置仍生效，但 Preferences 不会自动打开。用 **Reset Section** 恢复各区块，检查场景保存点和撤销菜单保持不变。
