@@ -23,7 +23,7 @@ gtest_discover_tests(editor_state_test)
 
 if (BUILD_APPS)
     # Headless ImGui interaction tests; no window or OpenGL context is required.
-    add_executable(editor_panel_test panels.cpp registry.cpp workspace.cpp console.cpp)
+    add_executable(editor_panel_test panels.cpp registry.cpp workspace.cpp console.cpp preferences.cpp)
     target_link_libraries(editor_panel_test PRIVATE vulcal_editor_lib GTest::gtest_main)
     gtest_discover_tests(editor_panel_test)
 

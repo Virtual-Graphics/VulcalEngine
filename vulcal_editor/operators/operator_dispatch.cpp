@@ -48,6 +48,8 @@ const EditorRegistry& EditorContext::operators() const {
     return *operators_;
 }
 
+const Preferences& EditorContext::preferences() const { return operators().preferences(); }
+
 Workspace& EditorContext::workspace() const { return operators().workspace(); }
 
 EditorInteraction& EditorContext::interaction() const { return operators().interaction(); }

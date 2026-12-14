@@ -5,7 +5,7 @@
 #include "vulcal_editor/operators/operator_invocation.h"
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
-#include "vulcal_editor/settings/state_binding.h"
+#include "vulcal_editor/settings/preferences.h"
 
 #include <cstdint>
 #include <imgui.h>
@@ -48,6 +48,12 @@ public:
         if (state_) throw std::invalid_argument("Only one workspace state per plugin");
         state_ = StateBinding::bind(state, version);
     }
+    template<typename T>
+    void preferences(T& value, PreferenceOptions options,
+                     std::type_identity_t<std::function<void(const T&)>> validate = {}) {
+        if (preferences_) throw std::invalid_argument("Only one preference section per plugin");
+        preferences_ = PreferenceBinding::bind<T>(value, std::move(options), std::move(validate));
+    }
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
@@ -72,6 +78,7 @@ private:
     friend class EditorRegistry;
     friend class Workspace;
     std::optional<StateBinding> state_;
+    std::optional<PreferenceBinding> preferences_;
     struct Field {
         std::type_index type_;
         std::string name_;
@@ -122,6 +129,8 @@ public:
     void render(EditorRenderFrame& frame);
     void after_render(vulchovy::render::Renderer& renderer);
 
+    Preferences& preferences() { return preferences_; }
+    const Preferences& preferences() const { return preferences_; }
     Workspace& workspace() const { return workspace_; }
     const WindowDefinition* find_window(std::string_view id) const;
     std::span<const WindowDefinition* const> windows() const { return windows_; }
@@ -167,6 +176,7 @@ private:
     friend class UILayout;
     friend class Workspace;
     friend class EditorLayer;
+    friend class Preferences;
     bool draw_object(UILayout& ui, vulcal::reflect::ValueRef object) const;
     bool draw_property(std::type_index type, const PropertyField& field) const;
     template<typename Drawer>
@@ -218,6 +228,7 @@ private:
 
     EditorSession& session_;
     mutable Workspace workspace_{ *this };
+    Preferences preferences_{ *this };
     std::vector<const FrameHooks*> hooks_;
     std::vector<const WindowDefinition*> windows_;
     std::vector<const PanelDefinition*> panels_;

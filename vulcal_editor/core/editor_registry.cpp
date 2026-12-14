@@ -90,6 +90,8 @@ void EditorRegistry::clear() {
     require_idle();
     DispatchScope scope(dispatch_depth_);
     for (const auto& plugin: plugins_) session_.document().release_interaction(plugin->id_);
+    if (preferences_.dirty()) for (const auto& section: preferences_.sections_) preferences_.capture(section);
+    preferences_.sections_.clear();
     pending_.reset();
     hooks_.clear();
     windows_.clear();
@@ -106,6 +108,8 @@ void EditorRegistry::clear() {
 }
 
 void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
+    std::vector<Preferences::Section> sections;
+    std::unordered_set<std::type_index> preference_types;
     decltype(hooks_) hooks;
     decltype(windows_) windows;
     decltype(panels_) panels;
@@ -120,7 +124,12 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     std::vector<KeyBinding> bindings;
     for (const auto& plugin: plugins_) {
         if (plugin.get() == exclude) continue;
-        const auto& registration = plugin->registration_;
+        auto& registration = plugin->registration_;
+        if (auto& binding = registration.preferences_) {
+            if (!preference_types.insert(binding->read_().type()).second)
+                throw std::invalid_argument("Duplicate preferences type: " + plugin->id_);
+            sections.push_back({ plugin->id_, &*binding, &registration.types_ });
+        }
         for (const auto& hook: registration.hooks_) hooks.push_back(&hook);
         for (const auto& window: registration.windows_) {
             if (!valid_workspace_id(window.id_) || window.title_.empty() ||
@@ -181,10 +190,19 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     // commit a drag, and a failed cancellation must not publish new bindings.
     if (exclude) {
         DispatchScope scope(dispatch_depth_);
+        for (const auto& section: preferences_.sections_) {
+            if (section.id_ == exclude->id_) preferences_.capture(section);
+        }
         workspace_.capture_plugin(exclude->id_, exclude->registration_);
         session_.document().release_interaction(exclude->id_);
         if (pending_ && !operators.contains(pending_->id_)) pending_.reset();
+    } else if (plugins_.back()->registration_.preferences_) {
+        DispatchScope scope(dispatch_depth_);
+        const auto& section = sections.back();
+        section.binding_->state_.capture_(*section.types_);
+        preferences_.restore(section);
     }
+    preferences_.sections_.swap(sections);
     hooks_.swap(hooks);
     windows_.swap(windows);
     panels_.swap(panels);

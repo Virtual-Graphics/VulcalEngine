@@ -88,6 +88,13 @@ void EditorLayer::on_attach() {
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
 
+    std::filesystem::path root;
+    try {
+        root = settings_directory_ ? *settings_directory_ : settings::user_directory();
+        registry_.preferences().initialize(root);
+    } catch (const std::exception& error) {
+        registry_.interaction().report_error(std::string("Preferences are in memory only. Cannot load settings: ") + error.what());
+    }
     registry_.add_plugin<ProjectPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<BuildPlugin>();
     registry_.add_plugin<HistoryPlugin>();
@@ -104,8 +111,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<ComponentDrawers>();
     registry_.add_plugin<WorkspacePlugin>();
     try {
-        if (settings_directory_) registry_.workspace().initialize(*settings_directory_);
-        else registry_.workspace().initialize(settings::user_directory(), "vulcal_editor.ini");
+        registry_.workspace().initialize(root, settings_directory_ ? "" : "vulcal_editor.ini");
     } catch (const std::exception& error) {
         registry_.interaction().report_error(std::string("Workspaces are in memory only. Cannot load settings: ") + error.what());
     }
@@ -127,6 +133,11 @@ void EditorLayer::on_detach() {
     } catch (const std::exception& e) {
         base::log::error("[workspace] Could not save on exit: {}", e.what());
     }
+    try {
+        registry_.preferences().flush();
+    } catch (const std::exception& e) {
+        base::log::error("[preferences] Could not save on exit: {}", e.what());
+    }
     registry_.clear();
     imgui_.reset();
     gpu_resources_.reset();
@@ -137,6 +148,7 @@ void EditorLayer::on_detach() {
 
 void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
+    registry_.preferences().update(dt.get_seconds());
     registry_.interaction().run_guarded([&] { registry_.workspace().update(dt.get_seconds()); });
     session_.update_play(dt.get_seconds());
     imgui_->begin_frame();
