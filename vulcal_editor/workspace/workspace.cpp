@@ -6,7 +6,9 @@
 #include "vulcal_editor/ui/ui_layout.h"
 #include "vulcal_editor/ui/ui_scope.h"
 
+#include <algorithm>
 #include <imgui_internal.h>
+#include <vector>
 
 namespace editor {
 namespace {
@@ -28,6 +30,32 @@ void migrate_window(const WindowDefinition& window) {
             node->SelectedTabId = id;
     }
     ImGui::ClearWindowSettings(window.legacy_name_.c_str());
+}
+
+// Installing tools into an older layout must not rebuild the user's dock tree.
+// Reuse an existing lower dock, or split just the central leaf once. A saved
+// floating placement (DockId == 0) is intentional and wins over the default.
+void dock_bottom_tools(const EditorRegistry& registry, ImGuiID space, ImGuiID center) {
+    ImGuiID bottom = 0;
+    std::vector<std::string> missing;
+    for (const auto* window: registry.windows()) {
+        if (window->dock_ != DockArea::Bottom) continue;
+        const auto name = window->name();
+        const auto id = ImHashStr(name.c_str());
+        const auto* live = ImGui::FindWindowByID(id);
+        const auto* saved = ImGui::FindWindowSettingsByID(id);
+        const auto dock = live ? live->DockId : saved ? saved->DockId : 0;
+        if (dock && ImGui::DockBuilderGetNode(dock)) {
+            if (!bottom) bottom = dock;
+        } else if (!saved || (saved->DockId == 0 && saved->Size.x == 0)) {
+            // Reset can leave an empty settings entry for a previously unloaded tool.
+            missing.push_back(name);
+        }
+    }
+    if (missing.empty()) return;
+    if (!bottom) bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, nullptr);
+    for (const auto& name: missing) ImGui::DockBuilderDockWindow(name.c_str(), bottom);
+    ImGui::DockBuilderFinish(space);
 }
 
 void draw_panel(const PanelDefinition& panel, const EditorContext& context, UIActions& requests, bool read_only) {
@@ -92,6 +120,9 @@ void Workspace::dock_windows(bool compact) {
         ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
         ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
         ImGuiID center = dockspace;
+        ImGuiID bottom = 0;
+        if (std::ranges::any_of(registry_.windows(), [](auto* window) { return window->dock_ == DockArea::Bottom; }))
+            bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
         const auto left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
         const auto right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
         for (const auto* window: registry_.windows()) {
@@ -100,6 +131,7 @@ void Workspace::dock_windows(bool compact) {
                 case DockArea::Left: ImGui::DockBuilderDockWindow(name.c_str(), left); break;
                 case DockArea::Right: ImGui::DockBuilderDockWindow(name.c_str(), right); break;
                 case DockArea::Center: ImGui::DockBuilderDockWindow(name.c_str(), center); break;
+                case DockArea::Bottom: ImGui::DockBuilderDockWindow(name.c_str(), bottom); break;
                 case DockArea::Floating:
                     if (reset_) ImGui::ClearWindowSettings(name.c_str());
                     break;
@@ -107,6 +139,13 @@ void Workspace::dock_windows(bool compact) {
         }
         ImGui::DockBuilderFinish(dockspace);
         reset_ = false;
+        dock_revision_ = registry_.revision();
+    } else if (!compact && dock_revision_ != registry_.revision()) {
+        // ImGui resolves CentralNode on the first DockSpace after loading settings.
+        if (const auto* central = ImGui::DockBuilderGetCentralNode(dockspace)) {
+            dock_bottom_tools(registry_, dockspace, central->ID);
+            dock_revision_ = registry_.revision();
+        }
     }
     if (compact) ImGui::DockSpace(dockspace, {}, ImGuiDockNodeFlags_KeepAliveOnly);
     else ImGui::DockSpaceOverViewport(dockspace, viewport);

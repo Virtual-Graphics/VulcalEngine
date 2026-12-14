@@ -95,6 +95,7 @@ void Workspace::restore(WorkspaceSnapshot snapshot) {
     EditorRegistry::DispatchScope guard(registry_.dispatch_depth_);
     current_ = std::move(snapshot);
     reset_ = current_.layout_.empty();
+    dock_revision_.reset();
     if (ImGui::GetCurrentContext()) {
         ImGui::ClearIniSettings();
         ImGui::LoadIniSettingsFromMemory(current_.layout_.c_str(), current_.layout_.size());

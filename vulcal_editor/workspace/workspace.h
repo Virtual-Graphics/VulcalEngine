@@ -14,7 +14,7 @@ class EditorRegistry;
 class UILayout;
 class PluginRegistration;
 
-enum class DockArea { Left, Center, Right, Floating };
+enum class DockArea { Left, Center, Right, Bottom, Floating };
 enum class Region { Header, Content, Footer };
 enum class ToolbarGroup { Left, Center, Right };
 enum class ToolbarStyle { Icon, Label, Positive, Destructive };
@@ -102,6 +102,7 @@ private:
     std::map<std::string, WorkspaceSnapshot> memory_;
     std::string project_;
     std::optional<std::uint64_t> generation_;
+    std::optional<std::uint64_t> dock_revision_;
     std::optional<WorkspaceRequest> request_;
     settings::AutoSave save_;
     bool catalog_dirty_ = false;
