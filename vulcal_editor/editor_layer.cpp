@@ -13,6 +13,7 @@
 #include "vulcal_editor/plugins/command_search.h"
 #include "vulcal_editor/plugins/console_plugin.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/plugins/preferences_plugin.h"
 #include "vulcal_editor/plugins/workspace_plugin.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "vulcal_editor/ui/editor_style.h"
@@ -110,6 +111,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<ComponentDrawers>();
     registry_.add_plugin<WorkspacePlugin>();
+    registry_.add_plugin<PreferencesPlugin>(registry_.preferences());
     try {
         registry_.workspace().initialize(root, settings_directory_ ? "" : "vulcal_editor.ini");
     } catch (const std::exception& error) {

@@ -20,6 +20,12 @@ void inline_error(const std::string& error, float width) {
 } // namespace
 
 void EditorRegistry::draw_dialogs() {
+    {
+        DispatchScope guard(dispatch_depth_);
+        for (const auto* hook: hooks_) {
+            if (hook->tool_windows_) interaction_.run_guarded([&] { hook->tool_windows_(context()); });
+        }
+    }
     draw_operator_dialog();
     // Two ImGui modals opened at the same stack depth replace each other.
     // Keep failures inline while there is a draft instead of losing the form.

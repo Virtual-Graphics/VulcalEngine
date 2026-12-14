@@ -67,6 +67,7 @@ add_library(vulcal_editor_lib STATIC
     plugins/command_search.cpp
     plugins/console_log.cpp
     plugins/console_plugin.cpp
+    plugins/preferences_plugin.cpp
     plugins/command_search_plugin.cpp
     plugins/project_plugin.cpp
     plugins/build_plugin.cpp
