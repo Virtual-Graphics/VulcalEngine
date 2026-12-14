@@ -147,6 +147,16 @@ r.add_operator({
 - [ScenePlugin](plugins/scene_plugin.cpp) 管理场景文件与 Play；[AssetPlugin](plugins/asset_plugin.cpp) 在文件选择返回后重新验证目标、选择和组件。撤销只恢复场景引用，不删除已导入文件。
 - [EntityPlugin](plugins/entity_plugin.cpp) 的默认创建命令和 `ui.action("entity.create", editor::CreateEntityParams{ "Sun" })` 共用同一事务。带参数的按钮在窗口遍历结束后直接执行；同一窗口中多次绘制同一操作时用 `ui.group` 区分 ID。
 
+### 用 Console 调试脚本
+
+用顶栏的 `+` 将 Layout 复制为 Debug。在 Debug 中打开 **View → Console**，在搜索框输入 `script`，然后运行有 Lua `Log.*` 输出的项目。切回 Layout 可以继续用完整视口编辑；再回到 Debug，就能看到这段时间里匹配的日志。Console 默认关闭，也可以用工具栏右侧的终端图标、**F3** 搜索 `view.console` 或按 <kbd>Ctrl</kbd> + <kbd>`</kbd> 切换。它只查看日志，不执行命令。
+
+- 搜索匹配消息正文中的连续文本，忽略 ASCII 字母大小写。在搜索框按 Esc 清空。四个级别按钮分别控制 Debug/Trace、Info、Warning、Error/Critical，第一组默认隐藏。计数是筛选前各组的条数。
+- 悬停查看完整消息。选中后按 `Ctrl+C` 或右键 **Copy Entry** 复制单条；**Copy Filtered Logs** 复制所有匹配项，保留多行内容。时间戳开关同时影响显示和复制。
+- 开启自动滚动时，列表在底部跟随新消息。向上翻阅时不会跳回底部，滚回底部即可继续跟随。**Clear Console** 清空所有工作区共享的会话日志，不删除日志文件。
+
+[ConsolePlugin](plugins/console_plugin.cpp) 在编辑器主线程订阅默认同步 logger。窗口关闭时仍接收日志，但不会补录插件加载前或被 logger 级别过滤的消息，也不改变终端和文件输出。[ConsoleLog](plugins/console_log.h) 仅在内存中保留最近 2048 条消息，每条正文最多 8192 字节，超长时在 UTF-8 字符边界截断。卸载插件或退出编辑器时释放这些记录。
+
 ## 注册窗口、面板与工具栏
 
 窗口是可停靠的容器，面板负责绘制窗口内的一段内容。下例添加一个默认关闭的 Scene Tools 窗口，在工具栏右侧放置开关，并在 Inspector 的组件列表与 Add Component 之间插入一个折叠区。无须修改 `EditorLayer` 或手写 ImGui 窗口。
@@ -177,7 +187,8 @@ struct SceneTools {
 
 在 `push_layer` 之后调用 `editor_layer.registry().add_plugin<SceneTools>();`。打开 **View → Scene Tools**，即可在左侧标签页创建实体。选中实体后，Inspector 才会显示 Selection tools。通过 `editor_layer.registry().remove_plugin(SceneTools::id);` 可同时移除窗口、面板、菜单项和按钮。
 
-- **窗口**：`r.window` 自动注册 `view.<窗口 ID>` 操作和 View 菜单项。窗口和面板 ID 各自全局唯一，仅使用英文字母、数字、`.`、`_` 和 `-`。更改标题或图标时保持 ID 不变，以保留停靠位置。`DockArea` 支持 `Left`、`Center`、`Right` 和 `Floating`（默认）。
+- **窗口**：`r.window` 自动注册 `view.<窗口 ID>` 操作和 View 菜单项。窗口和面板 ID 各自全局唯一，仅使用英文字母、数字、`.`、`_` 和 `-`。更改标题或图标时保持 ID 不变，以保留停靠位置。`DockArea` 支持 `Left`、`Center`、`Right`、`Bottom` 和 `Floating`（默认）。
+- **底部工具窗口**：新布局中的 `Bottom` 窗口共用底部停靠区，全部关闭时不占空间。给已有布局添加工具时，优先复用同类窗口的停靠区，否则只拆分中央区域，不重建左右面板。已有的停靠或浮动位置优先于默认值。
 - **区域**：按 `Header` → `Content`（默认）→ `Footer` 绘制，同一区域按注册顺序排列。`poll_` 为假时隐藏面板，`title_` 非空时生成折叠区。Play 期间 [Inspector](panels/inspector_panel.cpp) 的扩展控件与内置控件一起禁用。像 [Viewport](panels/viewport_panel.cpp) 这样的 `canvas_` 窗口可扩展 Header，但最多有一个 Content，不能添加 Footer。
 - **工具栏**：`r.toolbar` 复用已有 Operator 的图标、可用性和执行逻辑，每个操作只能绑定一次。可指定 `ToolbarGroup`（左、中、右）和 `ToolbarStyle`（`Icon`、`Label`、`Positive`、`Destructive`）。宽度不足时先收起文字，再将按钮移入 `…` 菜单。
 - **布局**：`registry.workspace()` 提供 `is_open`、`set_open` 和 `reset_layout`。窄窗口临时使用标签页，不覆盖常规停靠布局。**View → Reset Layout** 只恢复各窗口的默认显隐与停靠区域。
@@ -194,7 +205,9 @@ struct SceneTools {
 | **View → Save Workspace** | `workspace.save` | 在下一个安全帧间点保存当前工作区；不触发场景保存。 |
 | 标签右键 | `workspace.reset` / `workspace.delete` | 确认后恢复默认布局和插件状态，或删除工作区。内置 `layout` 不可删除；删除活动工作区时回到它。 |
 
-[ViewportPlugin](plugins/viewport_plugin.cpp) 按工作区保存 Gizmo 工具、Local/World 和 Debug Lines。**工作区不保存场景内容**、选择、撤销栈、视口相机、临时交互或 GPU 资源。切换工作区不会修改场景保存点，也不会替代 `Ctrl+S`。项目只关联上次使用的工作区 ID；多个项目可以共用同一套布局。启动恢复上次的工作区，不自动打开项目。
+[ViewportPlugin](plugins/viewport_plugin.cpp) 按工作区保存 Gizmo 工具、Local/World 和 Debug Lines。[ConsolePlugin](plugins/console_plugin.cpp) 按工作区保存搜索词、四组级别开关、时间戳和自动滚动设置，不保存日志正文。
+
+**工作区不保存场景内容**、选择、撤销栈、视口相机、临时交互或 GPU 资源。切换工作区不会修改场景保存点，也不会替代 `Ctrl+S`。项目只关联上次使用的工作区 ID；多个项目可以共用同一套布局。启动恢复上次的工作区，不自动打开项目。
 
 ### 让插件保存自己的设置
 
@@ -382,6 +395,7 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [CommandSearchPlugin](plugins/command_search_plugin.cpp) | 从操作注册表生成 F3 搜索结果，复用操作选择菜单和标准派发 |
 | [HistoryPlugin 与 ViewPlugin](plugins/builtin_plugins.cpp) | 注册编辑历史、重置布局与相应的菜单和工具栏项 |
 | [ViewportPlugin](plugins/viewport_plugin.cpp) | 持有视口面板、Gizmo 操作、相机输入、场景渲染、调试线和拾取 |
+| [ConsolePlugin](plugins/console_plugin.cpp) | 持有日志订阅、会话缓冲和当前工作区的筛选设置，卸载时解除订阅 |
 | [WorkspacePlugin](plugins/workspace_plugin.cpp) | 贡献工作区标签、右键菜单和工作区操作 |
 | [Workspace](workspace/workspace.h) | 管理工作区目录与快照、调度帧间切换与保存，组织菜单、工具栏、停靠窗口、面板和状态栏 |
 | [EditorLayer](editor_layer.cpp) | 装配服务和插件，调度帧循环和图形提交，将插件输出交给 ImGui |
@@ -434,3 +448,5 @@ XDG_DATA_HOME="$editor_test_dir" ./build/linux-debug/bin/vulcal_editor
 ```
 
 用 `+` 复制 Layout 为 Debug，关闭 Hierarchy，改为旋转工具和 World。切回 Layout，再切到 Debug，确认工具和窗口各自恢复。等 2 秒后检查工作区文件，再退出并用**同一目录**重启。缩窄到 540 px 再放大，确认临时标签页没有覆盖停靠布局。最后比较 **Reset Layout** 和 **Reset Workspace**：只有后者会恢复插件默认值。
+
+Console 测试覆盖[缓冲上限、筛选、订阅回滚和状态恢复](../tests/editor/console.cpp)以及[底部停靠、Lua 日志、跨工作区复制和自动滚动](../tests/editor/layer.cpp)。手动验证时，在 Debug 打开 Console，搜索 `script`，运行 Snake 示例再停止。切到 Layout 再切回，确认仍能看到启动和停止消息。重启后应恢复搜索词，但不再显示上次运行的消息。
