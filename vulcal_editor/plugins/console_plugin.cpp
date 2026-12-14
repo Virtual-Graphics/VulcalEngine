@@ -79,6 +79,17 @@ ConsolePlugin::ConsolePlugin(std::shared_ptr<spdlog::logger> logger) : logger_(s
 ConsolePlugin::~ConsolePlugin() { std::erase(logger_->sinks(), log_); }
 
 void ConsolePlugin::register_editor(PluginRegistration& r) {
+    using namespace vulcal::reflect;
+    r.types().type<ConsolePreferences>("console.preferences")
+        .property("max_entries", &ConsolePreferences::max_entries_, DisplayName{ "Maximum Log Entries" },
+                  Range{ 64, 8192 }, Step{ 16 });
+    r.preferences(preferences_, {
+        .category_ = "Console", .title_ = "Log History", .icon_ = ICON_LC_SQUARE_TERMINAL,
+        .description_ = "Keep the latest messages in memory. Lowering the limit immediately discards older entries.",
+        .on_change_ = [this] { log_->set_capacity(preferences_.max_entries_); },
+    }, [](const ConsolePreferences& p) {
+        if (p.max_entries_ < 64 || p.max_entries_ > 8192) throw std::invalid_argument("Invalid console capacity");
+    });
     r.types().type<ConsoleState>("console.state")
         .property("search", &ConsoleState::search_)
         .property("debug", &ConsoleState::debug_)

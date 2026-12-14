@@ -40,6 +40,7 @@ class ConsoleLog final : public spdlog::sinks::base_sink<spdlog::details::null_m
 public:
     static constexpr std::size_t capacity = 2048;
     static constexpr std::size_t message_limit = 8192;
+    void set_capacity(std::size_t limit);
     bool empty() const { return entries_.empty(); }
     std::size_t count(ConsoleGroup group) const { return counts_[static_cast<std::size_t>(group)]; }
     void clear();
@@ -51,9 +52,11 @@ private:
     void sink_it_(const spdlog::details::log_msg& msg) override;
     void flush_() override {}
     bool matches(const ConsoleEntry& entry) const;
+    void trim();
 
     spdlog::pattern_formatter clock_{ "%T.%e", spdlog::pattern_time_type::local, "" };
     std::deque<ConsoleEntry> entries_;
+    std::size_t limit_ = capacity;
     std::uint64_t next_ = 1;
     std::array<std::size_t, 4> counts_{};
     ConsoleState filter_;

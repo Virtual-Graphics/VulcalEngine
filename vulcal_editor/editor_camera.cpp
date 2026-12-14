@@ -8,6 +8,12 @@
 
 namespace editor {
 
+void EditorCamera::configure(const CameraPreferences& preferences) {
+    // An unrelated input preference must not discard the user's temporary wheel speed.
+    if (preferences.move_speed_ != preferences_.move_speed_) speed_ = preferences.move_speed_;
+    preferences_ = preferences;
+}
+
 void EditorCamera::update_from_input(float seconds, bool discard_mouse_delta) {
     Input input;
     const auto down = [](base::Key key) { return base::Input::is_key_down(key) ? 1.0f : 0.0f; };
@@ -28,9 +34,10 @@ glm::vec3 EditorCamera::forward() const {
 }
 
 void EditorCamera::update(const Input& input, float seconds) {
-    speed_ = std::clamp(speed_ * std::pow(1.2f, std::clamp(input.wheel, -100.0f, 100.0f)), 0.05f, 1000.0f);
-    yaw_ = std::remainder(yaw_ + input.look_delta.x * 0.15f, 360.0f);
-    pitch_ = std::clamp(pitch_ - input.look_delta.y * 0.15f, -89.0f, 89.0f);
+    speed_ = std::clamp(speed_ * std::pow(preferences_.scroll_multiplier_, std::clamp(input.wheel, -100.0f, 100.0f)), 0.05f, 1000.0f);
+    yaw_ = std::remainder(yaw_ + input.look_delta.x * preferences_.mouse_sensitivity_, 360.0f);
+    const float dy = preferences_.invert_y_ ? -input.look_delta.y : input.look_delta.y;
+    pitch_ = std::clamp(pitch_ - dy * preferences_.mouse_sensitivity_, -89.0f, 89.0f);
 
     const auto ahead = forward();
     const auto right = glm::normalize(glm::cross(ahead, glm::vec3{ 0.0f, 1.0f, 0.0f }));

@@ -56,6 +56,11 @@ struct ToolbarEntry {
 
 enum class WorkspaceAction { New, Duplicate, Rename, Switch, Save, Reset, Delete };
 
+struct WorkspacePreferences {
+    bool auto_save_ = true;
+    float delay_ = 2;
+};
+
 struct WorkspaceRequest {
     WorkspaceAction action_;
     std::string id_;

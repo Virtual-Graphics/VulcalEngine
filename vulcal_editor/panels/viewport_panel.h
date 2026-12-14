@@ -34,6 +34,7 @@ public:
     void begin_frame();
     void draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer, const EditorContext& ctx,
                        UIActions& actions);
+    void configure_camera(const CameraPreferences& preferences) { camera_.configure(preferences); }
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.
@@ -72,6 +73,7 @@ struct ViewportPlugin {
     apps::ImGuiRenderer& renderer_;
     vulcal::scene::SceneExtractor extractor_{};
     ViewportPanel viewport_;
+    CameraPreferences preferences_;
     bool read_pick_ = false;
 
     ~ViewportPlugin() { viewport_.release_resources(); }

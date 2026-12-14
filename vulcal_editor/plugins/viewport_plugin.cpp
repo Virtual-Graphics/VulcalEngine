@@ -20,6 +20,22 @@ void select_pick(EditorSession& session, std::uint32_t pick_id) {
 } // namespace
 
 void ViewportPlugin::register_editor(PluginRegistration& r) {
+    using namespace vulcal::reflect;
+    r.types().type<CameraPreferences>("viewport.preferences")
+        .property("move_speed", &CameraPreferences::move_speed_, DisplayName{ "Movement Speed" }, Range{ 0.1, 100 }, Step{ 0.1 })
+        .property("mouse_sensitivity", &CameraPreferences::mouse_sensitivity_, Range{ 0.01, 2 }, Step{ 0.01 })
+        .property("scroll_multiplier", &CameraPreferences::scroll_multiplier_, Range{ 1, 3 }, Step{ 0.01 })
+        .property("invert_y", &CameraPreferences::invert_y_, DisplayName{ "Invert Y Axis" });
+    r.preferences(preferences_, {
+        .category_ = "Navigation", .title_ = "Viewport Camera", .icon_ = ICON_LC_ORBIT,
+        .description_ = "Control the editor camera in all workspaces. Scene cameras are unaffected.",
+        .on_change_ = [this] { viewport_.configure_camera(preferences_); },
+    }, [](const CameraPreferences& p) {
+        if (!(p.move_speed_ >= 0.1f && p.move_speed_ <= 100 && p.mouse_sensitivity_ >= 0.01f &&
+              p.mouse_sensitivity_ <= 2 && p.scroll_multiplier_ >= 1 && p.scroll_multiplier_ <= 3))
+            throw std::invalid_argument("Invalid camera navigation settings");
+    });
+
     r.types().type<GizmoOperation>("viewport.operation")
         .value("None", GizmoOperation::None).value("Translate", GizmoOperation::Translate)
         .value("Rotate", GizmoOperation::Rotate).value("Scale", GizmoOperation::Scale);

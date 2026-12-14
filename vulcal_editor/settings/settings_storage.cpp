@@ -43,13 +43,13 @@ void write_atomic(const std::filesystem::path& path, std::string_view bytes) {
     }
 }
 
-bool AutoSave::due(float seconds) {
+bool AutoSave::due(float seconds, float delay) {
     if (!dirty_) return false;
     seconds = std::max(0.0f, seconds);
     idle_ += seconds;
     age_ += seconds;
     retry_ -= seconds;
-    return retry_ <= 0 && (idle_ >= 2 || age_ >= 30);
+    return retry_ <= 0 && (idle_ >= delay || age_ >= 30);
 }
 
 } // namespace editor::settings

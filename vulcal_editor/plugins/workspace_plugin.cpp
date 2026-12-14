@@ -154,6 +154,20 @@ void workspace_bar(const EditorContext& ctx, float available) {
 } // namespace
 
 void WorkspacePlugin::register_editor(PluginRegistration& r) {
+    using namespace vulcal::reflect;
+    r.types().type<WorkspacePreferences>("workspace.preferences")
+        .property("auto_save", &WorkspacePreferences::auto_save_, DisplayName{ "Auto Save Workspace" })
+        .property("delay", &WorkspacePreferences::delay_, DisplayName{ "Save Delay (seconds)" }, Range{ 0.5, 30 }, Step{ 0.5 });
+    r.preferences(preferences_, {
+        .category_ = "Save & Load", .title_ = "Workspace", .icon_ = ICON_LC_SAVE,
+        .description_ = "Save layout changes after a period of inactivity. Switching workspaces and exiting still save the layout. Scenes are never saved here.",
+    }, [](const WorkspacePreferences& p) {
+        if (!(p.delay_ >= 0.5f && p.delay_ <= 30)) throw std::invalid_argument("Invalid workspace save delay");
+    });
+    r.object_drawer<WorkspacePreferences>([](UILayout& ui, ValueRef draft) {
+        ui.prop(draft, "auto_save");
+        ui.enabled(draft.get<WorkspacePreferences>().auto_save_, [&](UILayout& row) { row.prop(draft, "delay"); });
+    });
     const auto command = [&](WorkspaceAction action, const char* id, const char* title, const char* icon, const char* confirm) {
         r.add_operator<WorkspaceParams>({ .id_ = id, .label_ = std::string(title) + "...",
             .poll_ = [action](const EditorContext& ctx) {

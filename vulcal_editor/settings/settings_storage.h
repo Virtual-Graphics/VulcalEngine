@@ -15,7 +15,7 @@ class AutoSave {
 public:
     void mark_dirty() { dirty_ = true; idle_ = 0; }
     bool dirty() const { return dirty_; }
-    bool due(float seconds);
+    bool due(float seconds, float delay = 2);
     void saved() { *this = {}; }
     void failed() { dirty_ = true; retry_ = 10; }
 

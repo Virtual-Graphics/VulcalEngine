@@ -1,6 +1,7 @@
 #include "vulcal_editor/plugins/console_log.h"
 
 #include <algorithm>
+#include <stdexcept>
 #include <string_view>
 
 namespace editor {
@@ -47,13 +48,23 @@ void ConsoleLog::sink_it_(const spdlog::details::log_msg& msg) {
                          message_text({ msg.payload.data(), msg.payload.size() }) });
     const auto& entry = entries_.back();
     ++counts_[static_cast<std::size_t>(entry.group())];
-    if (entries_.size() > capacity) {
+    if (matches(entry)) visible_.push_back(&entry);
+    trim();
+}
+
+void ConsoleLog::set_capacity(std::size_t limit) {
+    if (!limit) throw std::invalid_argument("Console capacity must be positive");
+    limit_ = limit;
+    trim();
+}
+
+void ConsoleLog::trim() {
+    while (entries_.size() > limit_) {
         const auto& oldest = entries_.front();
         if (!visible_.empty() && visible_.front() == &oldest) visible_.pop_front();
         --counts_[static_cast<std::size_t>(oldest.group())];
         entries_.pop_front();
     }
-    if (matches(entry)) visible_.push_back(&entry);
 }
 
 void ConsoleLog::clear() {

@@ -11,6 +11,10 @@ class PluginRegistration;
 class EditorContext;
 class UILayout;
 
+struct ConsolePreferences {
+    std::uint32_t max_entries_ = ConsoleLog::capacity;
+};
+
 class ConsolePlugin {
 public:
     static constexpr auto id = "vulcal.console";
@@ -27,6 +31,7 @@ private:
     std::shared_ptr<spdlog::logger> logger_;
     std::shared_ptr<ConsoleLog> log_ = std::make_shared<ConsoleLog>();
     ConsoleState state_;
+    ConsolePreferences preferences_;
     std::uint64_t selected_ = 0;
     std::uint64_t last_visible_ = 0;
     bool following_ = false;

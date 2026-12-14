@@ -212,7 +212,9 @@ void Workspace::update(float seconds) {
         }
         if (auto request = std::exchange(request_, {})) apply(*request);
     }
-    if (!save_.due(seconds)) return;
+    const auto* preferences = registry_.preferences().find<WorkspacePreferences>();
+    if (preferences && !preferences->auto_save_) return;
+    if (!save_.due(seconds, preferences ? preferences->delay_ : WorkspacePreferences{}.delay_)) return;
     try {
         flush();
     } catch (const std::exception& e) {
