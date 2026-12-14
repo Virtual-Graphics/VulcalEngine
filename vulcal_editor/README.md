@@ -180,7 +180,55 @@ struct SceneTools {
 - **窗口**：`r.window` 自动注册 `view.<窗口 ID>` 操作和 View 菜单项。窗口和面板 ID 各自全局唯一，仅使用英文字母、数字、`.`、`_` 和 `-`。更改标题或图标时保持 ID 不变，以保留停靠位置。`DockArea` 支持 `Left`、`Center`、`Right` 和 `Floating`（默认）。
 - **区域**：按 `Header` → `Content`（默认）→ `Footer` 绘制，同一区域按注册顺序排列。`poll_` 为假时隐藏面板，`title_` 非空时生成折叠区。Play 期间 [Inspector](panels/inspector_panel.cpp) 的扩展控件与内置控件一起禁用。像 [Viewport](panels/viewport_panel.cpp) 这样的 `canvas_` 窗口可扩展 Header，但最多有一个 Content，不能添加 Footer。
 - **工具栏**：`r.toolbar` 复用已有 Operator 的图标、可用性和执行逻辑，每个操作只能绑定一次。可指定 `ToolbarGroup`（左、中、右）和 `ToolbarStyle`（`Icon`、`Label`、`Positive`、`Destructive`）。宽度不足时先收起文字，再将按钮移入 `…` 菜单。
-- **布局**：`registry.workspace()` 提供 `is_open`、`set_open` 和 `reset_layout`。窗口显隐与 ImGui 停靠位置一同写入 `vulcal_editor.ini`。窄窗口临时使用标签页，不覆盖常规停靠布局。**View → Reset Layout** 恢复各窗口的默认显隐与停靠区域。
+- **布局**：`registry.workspace()` 提供 `is_open`、`set_open` 和 `reset_layout`。窄窗口临时使用标签页，不覆盖常规停靠布局。**View → Reset Layout** 只恢复各窗口的默认显隐与停靠区域。
+
+## 多工作区与自动保存
+
+[WorkspacePlugin](plugins/workspace_plugin.cpp) 用与其他插件相同的 Operator 和弹窗接口提供以下操作。点击顶栏标签切换；放不下全部标签时，从下拉列表选择。也可以用 **F3** 搜索下表的操作 ID。
+
+| 入口 | 操作 | 效果 |
+| --- | --- | --- |
+| `+` | `workspace.new` / `workspace.duplicate` | 用默认值新建，或复制指定工作区的布局、窗口显隐和插件状态。成功后切到新工作区。 |
+| 标签右键 | `workspace.rename` | 修改显示名，ID、文件名和项目关联不变。 |
+| **View → Switch Workspace** | `workspace.switch` | 载入目标、保存当前工作区，再切换。读取或保存失败时保留当前布局。 |
+| **View → Save Workspace** | `workspace.save` | 在下一个安全帧间点保存当前工作区；不触发场景保存。 |
+| 标签右键 | `workspace.reset` / `workspace.delete` | 确认后恢复默认布局和插件状态，或删除工作区。内置 `layout` 不可删除；删除活动工作区时回到它。 |
+
+[ViewportPlugin](plugins/viewport_plugin.cpp) 按工作区保存 Gizmo 工具、Local/World 和 Debug Lines。**工作区不保存场景内容**、选择、撤销栈、视口相机、临时交互或 GPU 资源。切换工作区不会修改场景保存点，也不会替代 `Ctrl+S`。项目只关联上次使用的工作区 ID；多个项目可以共用同一套布局。启动恢复上次的工作区，不自动打开项目。
+
+### 让插件保存自己的设置
+
+插件持有普通 C++ 状态，`r.types()` 注册插件本地反射信息，`r.workspace_state` 每个插件可绑定一个对象。状态必须与插件实例同寿命，能够复制并支持 `noexcept` 移动赋值。注册时的值即默认值。状态修改后调用 `ctx.workspace().mark_dirty()`，不需要插件读写文件。
+
+```cpp
+#include "vulcal_editor/core/editor_registry.h"
+
+struct GridTools {
+    static constexpr auto id = "tools.grid";
+    struct State { bool visible_ = true; } state_;
+
+    void register_editor(editor::PluginRegistration& r) {
+        using namespace editor;
+        r.types().type<State>("grid.state").property("visible", &State::visible_);
+        r.workspace_state(state_, 1);
+        r.add_operator({ "grid.toggle", "Grid", {}, [this](const EditorContext& ctx) {
+            state_.visible_ = !state_.visible_;
+            ctx.workspace().mark_dirty();
+            return OperatorResult::Finished;
+        }, [this](const EditorContext&) { return state_.visible_; } });
+        r.menu("View", "grid.toggle");
+    }
+};
+```
+
+[状态绑定](workspace/workspace_state.h) 使用反射 YAML 编解码，快照持有数据，不持有反射引用或回调。枚举也需要注册取值。加载时先在默认值的副本上解码，再整体发布；版本不匹配或数据错误时报告错误并回退到该插件的默认值。卸载时捕获状态，缺席插件的快照仍会保留，重新注册同 ID 后恢复。插件状态结构发生不兼容变化时应提高版本号。
+
+### 文件与帧时序
+
+- 默认目录由 `SDL_GetPrefPath("VulcalEngine", "Editor")` 决定，Linux 通常为 `$XDG_DATA_HOME/VulcalEngine/Editor/`，未设置时在 `~/.local/share/` 下。首次启动没有 `session.yaml` 时会尝试导入当前目录的旧 `vulcal_editor.ini`，不会修改原文件。嵌入和测试可用 `EditorLayer(path)` 指定独立根目录，显式传空路径仅在内存中保存。
+- [存储格式](workspace/workspace_storage.cpp)带版本号。`session.yaml` 记录有序列表、名称、活动 ID 和项目绝对路径到工作区 ID 的映射。`workspaces/<id>.yaml` 保存窗口显隐、带校验值的 ImGui 布局和按插件 ID 分组的状态。启动时无法读取会话或活动工作区，会提示错误并退回内存模式，不覆盖损坏的文件。
+- [工作区切换](workspace/workspace_persistence.cpp)只在 `ImGui::NewFrame()` 之前执行，等待操作草稿、场景交互和停靠拖动结束。代码可用 `registry.execute("workspace.switch", registry.context(), editor::WorkspaceParams{ id })` 提交请求（包含 `plugins/workspace_plugin.h`）；`Finished` 表示已入队，不代表磁盘操作已完成。
+- [自动保存](settings/settings_storage.cpp)在主线程用帧时间计时，不创建后台线程。最后一次变更后约 2 秒保存，连续变化最多等待 30 秒。失败则保留脏标记，10 秒后重试，连续失败只弹一次错误。正常退出前再保存一次。每个文件写到同目录临时文件，关闭成功后再重命名替换；两个文件并非同一个原子事务。
 
 ## 用 UILayout 绘制属性和表单
 
@@ -334,21 +382,23 @@ session.schema().component<Cache, CacheSnapshot>("game.cache", "cache");
 | [CommandSearchPlugin](plugins/command_search_plugin.cpp) | 从操作注册表生成 F3 搜索结果，复用操作选择菜单和标准派发 |
 | [HistoryPlugin 与 ViewPlugin](plugins/builtin_plugins.cpp) | 注册编辑历史、重置布局与相应的菜单和工具栏项 |
 | [ViewportPlugin](plugins/viewport_plugin.cpp) | 持有视口面板、Gizmo 操作、相机输入、场景渲染、调试线和拾取 |
-| [Workspace](workspace/workspace.h) | 组织菜单、工具栏、停靠窗口、面板区域与状态栏，保存窗口显隐，派发面板请求 |
+| [WorkspacePlugin](plugins/workspace_plugin.cpp) | 贡献工作区标签、右键菜单和工作区操作 |
+| [Workspace](workspace/workspace.h) | 管理工作区目录与快照、调度帧间切换与保存，组织菜单、工具栏、停靠窗口、面板和状态栏 |
 | [EditorLayer](editor_layer.cpp) | 装配服务和插件，调度帧循环和图形提交，将插件输出交给 ImGui |
 
 原来从 `layer.context()` 获取长期状态的代码改用 `layer.session()`。例如 `layer.session().schema()` 用于注册项目组件，`layer.session().document().create_entity()` 用于创建实体。组件注册应在场景加载之前完成。具体示例见[反射文档](../vulcal_engine/reflection/README.md)。
 
-每个 `EditorRegistry` 持有一个工作区。目前支持静态 C++ 插件，尚不支持多套工作区预设切换、跨文档事务、历史持久化、Lua 编辑器插件或动态库加载。
+每个 `EditorRegistry` 持有一个 `Workspace`，管理多套命名工作区，同一时刻仅一套活动。目前支持静态 C++ 插件，尚不支持跨文档事务、历史持久化、Lua 编辑器插件或动态库加载。
 
 ### 输入和渲染扩展
 
-一般插件使用窗口、面板、操作和快捷键即可。只有需要逐帧输入或图形资源时才使用 `r.frame_hooks(...)`，按插件注册顺序调用，卸载时连同其他注册项移除。参见 [FrameHooks](core/editor_frame.h) 和 [ViewportPlugin](plugins/viewport_plugin.cpp)。
+一般插件使用窗口、面板、操作和快捷键即可。需要逐帧输入、特殊顶栏控件或图形资源时可使用 `r.frame_hooks(...)`，按插件注册顺序调用，卸载时连同其他注册项移除。参见 [FrameHooks](core/editor_frame.h) 和 [ViewportPlugin](plugins/viewport_plugin.cpp)。
 
 1. `begin_` 在 ImGui 新帧开始后、绘制工作区前调用。即使窗口隐藏也应重置上一帧的可见性与请求。
-2. `input_` 在工作区与弹窗之后运行，返回 `true` 表示占用输入、阻止全局快捷键。其他插件仍有机会释放捕获。
-3. `render_` 在 ImGui Pass 之前追加 FrameGraph Pass。把 UI 读取的图像句柄加入 `frame.sampled_`；`EditorRenderFrame` 仅在本次构图期间借用，不要跨帧保存。构图异常会中止整帧，不执行读回。
-4. `after_render_` 在成功提交后运行，可处理拾取读回。插件应在析构时释放鼠标和 GPU 资源；宿主先清空插件，再销毁 ImGui 和图形设备。
+2. `menu_bar_` 在主菜单和文档标题之间绘制内联控件，参数为上下文和剩余像素宽度。普通菜单项仍用 `r.menu`。
+3. `input_` 在工作区与弹窗之后运行，返回 `true` 表示占用输入、阻止全局快捷键。其他插件仍有机会释放捕获。
+4. `render_` 在 ImGui Pass 之前追加 FrameGraph Pass。把 UI 读取的图像句柄加入 `frame.sampled_`；`EditorRenderFrame` 仅在本次构图期间借用，不要跨帧保存。构图异常会中止整帧，不执行读回。
+5. `after_render_` 在成功提交后运行，可处理拾取读回。插件应在析构时释放鼠标和 GPU 资源；宿主先清空插件，再销毁 ImGui 和图形设备。
 
 ## 验证
 
@@ -376,4 +426,11 @@ ctest --test-dir build/linux-debug -R '^RHIRenderingTest\.' --output-on-failure
 
 检查界面时，启动后直接选中 Sun，确认 Light 的色块与 RGB 值一致。缩窄 Inspector，检查标签换行、XYZ 轴标记和组件标题的 `…` 菜单。编辑实体名后按 Esc，应恢复原名。再从 File 新建项目，在 Build Settings 中检查长路径、重置和取消，确认取消不会写回项目配置。
 
-检查工作区时，调整 Inspector 的宽度，关闭它并重启。确认它仍处于关闭状态，从 View 重新打开后应保留原宽度。将主窗口缩到 540 px 宽，在标签页中切换 Inspector 和 Viewport，再放大，检查原有停靠位置。最后点击工具栏 Play、Stop 和 Reset Layout，检查状态栏、控件可用性和默认布局。
+工作区测试覆盖[定时、损坏文件、迁移、插件卸载和跨启动恢复](../tests/editor/workspace.cpp)以及[实际停靠、命令弹窗、视口工具和项目关联](../tests/editor/layer.cpp)。手动验证时，使用独立用户目录，避免改动常用布局：
+
+```bash
+editor_test_dir="$(mktemp -d)"
+XDG_DATA_HOME="$editor_test_dir" ./build/linux-debug/bin/vulcal_editor
+```
+
+用 `+` 复制 Layout 为 Debug，关闭 Hierarchy，改为旋转工具和 World。切回 Layout，再切到 Debug，确认工具和窗口各自恢复。等 2 秒后检查工作区文件，再退出并用**同一目录**重启。缩窄到 540 px 再放大，确认临时标签页没有覆盖停靠布局。最后比较 **Reset Layout** 和 **Reset Workspace**：只有后者会恢复插件默认值。
