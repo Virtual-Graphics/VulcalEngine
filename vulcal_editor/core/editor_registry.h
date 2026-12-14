@@ -5,7 +5,7 @@
 #include "vulcal_editor/operators/operator_invocation.h"
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
-#include "vulcal_editor/workspace/workspace_state.h"
+#include "vulcal_editor/settings/state_binding.h"
 
 #include <cstdint>
 #include <imgui.h>
@@ -46,7 +46,7 @@ public:
     template<typename T>
     void workspace_state(T& state, unsigned version = 1) {
         if (state_) throw std::invalid_argument("Only one workspace state per plugin");
-        state_ = WorkspaceState::bind(state, version);
+        state_ = StateBinding::bind(state, version);
     }
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
@@ -71,7 +71,7 @@ public:
 private:
     friend class EditorRegistry;
     friend class Workspace;
-    std::optional<WorkspaceState> state_;
+    std::optional<StateBinding> state_;
     struct Field {
         std::type_index type_;
         std::string name_;
