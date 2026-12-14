@@ -22,6 +22,12 @@ class PluginRegistration;
 enum class GizmoOperation { None, Translate, Rotate, Scale };
 enum class GizmoMode { Local, World };
 
+struct ViewportWorkspaceState {
+    GizmoOperation operation_ = GizmoOperation::Translate;
+    GizmoMode mode_ = GizmoMode::Local;
+    bool debug_lines_ = true;
+};
+
 class ViewportPanel {
 public:
     // Reset per-frame submission even if the window is closed, covered or unregistered.
@@ -40,10 +46,11 @@ public:
     std::shared_ptr<vulchovy::rhi::ImageView> color_view() const { return target_ ? target_->sampled_color_view() : nullptr; }
     std::optional<vulchovy::render::PickRequest> take_pick_request();
 
-    GizmoOperation gizmo_operation() const { return gizmo_op_; }
-    void set_gizmo_operation(GizmoOperation op) { gizmo_op_ = op; }
-    GizmoMode gizmo_mode() const { return gizmo_mode_; }
-    void set_gizmo_mode(GizmoMode mode) { gizmo_mode_ = mode; }
+    ViewportWorkspaceState& workspace_state() { return state_; }
+    GizmoOperation gizmo_operation() const { return state_.operation_; }
+    void set_gizmo_operation(GizmoOperation op) { state_.operation_ = op; }
+    GizmoMode gizmo_mode() const { return state_.mode_; }
+    void set_gizmo_mode(GizmoMode mode) { state_.mode_ = mode; }
 
 private:
     std::optional<vulchovy::render::RenderTarget> target_;
@@ -55,8 +62,7 @@ private:
     bool focused_                = false;
     bool camera_requested_       = false;
     bool gizmo_cancelled_        = false;
-    GizmoOperation gizmo_op_     = GizmoOperation::Translate;
-    GizmoMode gizmo_mode_        = GizmoMode::Local;
+    ViewportWorkspaceState state_;
     std::optional<vulchovy::render::PickRequest> pending_pick_;
 };
 
@@ -66,7 +72,6 @@ struct ViewportPlugin {
     apps::ImGuiRenderer& renderer_;
     vulcal::scene::SceneExtractor extractor_{};
     ViewportPanel viewport_;
-    bool show_debug_lines_ = true;
     bool read_pick_ = false;
 
     ~ViewportPlugin() { viewport_.release_resources(); }

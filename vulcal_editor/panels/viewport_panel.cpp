@@ -128,12 +128,12 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
         }
 
         bool gizmo_blocking_pick = false;
-        if (session.can_edit_scene() && !controlling_camera() && gizmo_op_ != GizmoOperation::None) {
+        if (session.can_edit_scene() && !controlling_camera() && state_.operation_ != GizmoOperation::None) {
             auto selected = session.selected_entity();
             if (selected && selected.has_component<vulcal::scene::TransformComponent>()) {
                 ImGuizmo::OPERATION imguizmo_op = ImGuizmo::TRANSLATE;
                 float snap_values[3]{ 0.5f, 0.5f, 0.5f };
-                switch (gizmo_op_) {
+                switch (state_.operation_) {
                     case GizmoOperation::Translate:
                         imguizmo_op = ImGuizmo::TRANSLATE;
                         break;
@@ -149,7 +149,7 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
                         break;
                 }
                 const ImGuizmo::MODE imguizmo_mode =
-                    gizmo_mode_ == GizmoMode::Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
+                    state_.mode_ == GizmoMode::Local ? ImGuizmo::LOCAL : ImGuizmo::WORLD;
 
                 const bool snap = base::Input::is_key_down(base::Key::LeftCtrl) ||
                                   base::Input::is_key_down(base::Key::RightCtrl);
@@ -177,17 +177,17 @@ void ViewportPanel::draw_contents(vulchovy::rhi::Device& device, apps::ImGuiRend
                     glm::vec3 skew{ 0.0f };
                     glm::vec4 perspective{ 0.0f };
                     if (glm::decompose(model, scale_out, orientation, translation_out, skew, perspective)) {
-                        if (gizmo_op_ == GizmoOperation::Translate) {
+                        if (state_.operation_ == GizmoOperation::Translate) {
                             transform.translation_ = translation_out;
-                        } else if (gizmo_op_ == GizmoOperation::Rotate) {
+                        } else if (state_.operation_ == GizmoOperation::Rotate) {
                             transform.rotation_ = glm::eulerAngles(orientation);
-                        } else if (gizmo_op_ == GizmoOperation::Scale) {
+                        } else if (state_.operation_ == GizmoOperation::Scale) {
                             transform.scale_ = scale_out;
                         }
                     }
                 }
-                const auto label = gizmo_op_ == GizmoOperation::Translate ? "Move Entity"
-                        : gizmo_op_ == GizmoOperation::Rotate ? "Rotate Entity" : "Scale Entity";
+                const auto label = state_.operation_ == GizmoOperation::Translate ? "Move Entity"
+                        : state_.operation_ == GizmoOperation::Rotate ? "Rotate Entity" : "Scale Entity";
                 session.document().set_component(selected, transform, { "gizmo", dragging, gizmo_cancelled_, label, ViewportPlugin::id });
             }
         }

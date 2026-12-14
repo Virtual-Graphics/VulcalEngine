@@ -56,13 +56,15 @@ public:
 
 class EditorLayerTest : public testing::Test {
 protected:
-    void SetUp() override {
+    void SetUp() override { start_layer({}); }
+
+    void start_layer(const std::filesystem::path& settings) {
         application_ = std::make_unique<engine::Application>(engine::ApplicationCreateInfo{
             .width  = 1000,
             .height = 700,
             .title  = "Editor input test",
         });
-        auto layer   = std::make_unique<editor::EditorLayer>(std::filesystem::path{});
+        auto layer   = std::make_unique<editor::EditorLayer>(settings);
         layer_       = layer.get();
         application_->push_layer(std::move(layer));
         // Feed ImGui input directly so OS mouse motion cannot overwrite test events.
@@ -990,6 +992,94 @@ TEST_F(EditorLayerTest, CompactTabsDoNotOverwriteNormalDockingOrClosedWindows) {
     EXPECT_EQ(hierarchy->DockId, dock);
     EXPECT_EQ(hierarchy->Size.x, width);
     EXPECT_FALSE(workspace.is_open("inspector"));
+}
+
+TEST_F(EditorLayerTest, WorkspaceSwitchRestoresDockingVisibilityAndViewportToolsWithoutTouchingTheScene) {
+    using namespace editor;
+    using enum WorkspaceAction;
+    auto& registry = layer_->registry();
+    auto& workspace = registry.workspace();
+    auto& session = layer_->session();
+    const auto ctx = registry.context();
+    const auto entity = session.document().create_entity();
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
+    const auto right = inspector->DockId;
+    const auto left = ImGui::FindWindowByName("###window.hierarchy")->DockId;
+    ASSERT_NE(left, right);
+    const auto change = [&](WorkspaceRequest request) {
+        workspace.request(std::move(request));
+        frame();
+        frame();
+        ASSERT_FALSE(workspace.busy());
+    };
+    change({ Duplicate, {}, "Debug" });
+    const auto debug = workspace.active().id_;
+    ASSERT_NE(debug, "layout");
+    ImGui::DockBuilderDockWindow(inspector->Name, left);
+    workspace.set_open("hierarchy", false);
+    frame();
+    frame();
+    ASSERT_EQ(inspector->DockId, left);
+    workspace.flush();
+    registry.execute("viewport.rotate", ctx);
+    EXPECT_TRUE(workspace.dirty());
+    registry.execute("viewport.toggle_space", ctx);
+    registry.execute("view.debug_lines", ctx);
+    change({ Switch, "layout" });
+    EXPECT_EQ(inspector->DockId, right);
+    EXPECT_TRUE(workspace.is_open("hierarchy"));
+    EXPECT_TRUE(registry.checked("viewport.translate", ctx));
+    EXPECT_TRUE(registry.checked("viewport.toggle_space", ctx));
+    EXPECT_TRUE(registry.checked("view.debug_lines", ctx));
+    change({ Switch, debug });
+    EXPECT_EQ(inspector->DockId, left);
+    EXPECT_FALSE(workspace.is_open("hierarchy"));
+    EXPECT_TRUE(registry.checked("viewport.rotate", ctx));
+    EXPECT_FALSE(registry.checked("viewport.toggle_space", ctx));
+    EXPECT_FALSE(registry.checked("view.debug_lines", ctx));
+    registry.execute("view.reset_layout", ctx);
+    frame();
+    EXPECT_EQ(inspector->DockId, right);
+    EXPECT_TRUE(workspace.is_open("hierarchy"));
+    EXPECT_TRUE(registry.checked("viewport.rotate", ctx));
+    change({ Reset, debug });
+    EXPECT_TRUE(registry.checked("viewport.translate", ctx));
+    EXPECT_TRUE(registry.checked("view.debug_lines", ctx));
+    EXPECT_EQ(session.selected_entity(), entity);
+    ASSERT_TRUE(session.document().undo());
+    EXPECT_FALSE(session.document().can_undo());
+    EXPECT_FALSE(session.document().scene_dirty());
+}
+
+TEST_F(EditorLayerTest, ProjectOpenRecallsItsWorkspaceAfterAnEditorSessionReload) {
+    using namespace editor;
+    ScriptProject settings, first, second;
+    auto& registry = layer_->registry();
+    auto& workspace = registry.workspace();
+    workspace.initialize(settings.directory);
+    create_project(first.directory, "First");
+    const auto path = layer_->session().project_file();
+    frame();
+    workspace.request({ WorkspaceAction::New, {}, "Preview" });
+    frame();
+    const auto preview = workspace.active().id_;
+    registry.execute("viewport.scale", registry.context());
+    create_project(second.directory, "Second");
+    frame();
+    workspace.request({ WorkspaceAction::Switch, "layout" });
+    frame();
+    workspace.flush();
+    EXPECT_EQ(WorkspaceStorage(settings.directory).catalog().projects_.size(), 2);
+    application_.reset();
+    start_layer(settings.directory);
+    auto& restarted = layer_->registry();
+    ASSERT_EQ(restarted.workspace().active().id_, "layout");
+    ASSERT_EQ(restarted.execute("project.open", restarted.context(), FileParams{ path }), OperatorResult::Finished);
+    frame();
+    frame();
+    EXPECT_EQ(restarted.workspace().active().id_, preview);
+    EXPECT_TRUE(restarted.checked("viewport.scale", restarted.context()));
+    application_.reset(); // Detach before the temporary settings directory is removed.
 }
 
 TEST_F(EditorLayerTest, VisibilityLivesOutsideTheBackendLayoutAndResetRestoresDefaults) {
