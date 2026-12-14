@@ -11,6 +11,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/command_search.h"
+#include "vulcal_editor/plugins/console_plugin.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
 #include "vulcal_editor/plugins/workspace_plugin.h"
 #include "vulcal_editor/panels/viewport_panel.h"
@@ -96,6 +97,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<InspectorPlugin>();
     registry_.add_plugin<ViewportPlugin>(application().get_graphics_device(), imgui_->renderer(),
                                          vulcal::scene::SceneExtractor(*gpu_resources_));
+    registry_.add_plugin<ConsolePlugin>();
     registry_.add_plugin<ViewPlugin>(registry_.workspace());
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
