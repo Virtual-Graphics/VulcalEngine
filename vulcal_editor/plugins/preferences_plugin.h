@@ -22,6 +22,8 @@ private:
     Preferences& preferences_;
     std::string search_;
     std::string category_;
+    float work_width_ = 0;
+    float work_height_ = 0;
     bool open_ = false;
     bool focus_ = false;
     bool focused_ = false;

@@ -44,15 +44,20 @@ void PreferencesPlugin::register_editor(PluginRegistration& r) {
 }
 
 void PreferencesPlugin::draw(const EditorContext& ctx) {
-    focused_ = false;
+    const bool was_focused = std::exchange(focused_, false);
     if (!open_) return;
     const auto* viewport = ImGui::GetMainViewport();
     const float unit = ImGui::GetFontSize();
     const auto size = viewport->WorkSize;
-    ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Appearing, { 0.5f, 0.5f });
+    // ImGui normally leaves only a title bar corner visible after a resize.
+    // Keep both the search field and the footer reachable on compact displays.
+    const bool shrunk = size.x < work_width_ || size.y < work_height_;
+    work_width_ = size.x;
+    work_height_ = size.y;
+    ImGui::SetNextWindowPos(viewport->GetWorkCenter(), shrunk ? ImGuiCond_Always : ImGuiCond_Appearing, { 0.5f, 0.5f });
     ImGui::SetNextWindowSize({ 48 * unit, 26 * unit }, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSizeConstraints({ std::min(size.x, 21 * unit), std::min(size.y, 15 * unit) }, size);
-    if (std::exchange(focus_, false)) ImGui::SetNextWindowFocus();
+    if (std::exchange(focus_, false) || (shrunk && was_focused)) ImGui::SetNextWindowFocus();
     UIActions actions(ctx.operators(), ctx);
     {
         const bool visible = ImGui::Begin(ICON_LC_SETTINGS "  Preferences###editor.preferences", &open_,
@@ -81,8 +86,9 @@ void PreferencesPlugin::contents(UIActions& actions) {
         const auto& options = binding.options_;
         const auto& type = section.types_->get(binding.read_().type());
         if (!search_.empty() && !matches(options.category_, search_) && !matches(options.title_, search_) &&
-            !matches(section.id_, search_) && std::ranges::none_of(type.properties(), [&](const auto& prop) {
-                return !prop.attributes().template has<vulcal::reflect::Hidden>() &&
+            !matches(section.id_, search_) && !matches(options.description_, search_) &&
+            std::ranges::none_of(type.properties(), [&](const vulcal::reflect::PropertyInfo& prop) {
+                return !prop.attributes().has<vulcal::reflect::Hidden>() &&
                     (matches(prop.name(), search_) || matches(property_label(prop.name(), prop.attributes()), search_));
             })) continue;
         results.push_back(&section);
@@ -134,7 +140,7 @@ void PreferencesPlugin::contents(UIActions& actions) {
     ImGui::Separator();
     save_status(preferences_);
     const float button = unit * 5;
-    ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - button);
+    ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - button);
     if (ImGui::Button("Close", { button, 0 })) open_ = false;
 }
 

@@ -198,7 +198,8 @@ void Workspace::draw_compact() {
         ImGui::SetNextWindowSize(viewport->WorkSize);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
         const bool visible = ImGui::Begin("##CompactWorkspace", nullptr, ImGuiWindowFlags_NoDecoration |
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus);
         ImGui::PopStyleVar();
         ui::ScopeExit end{ [] { ImGui::End(); } };
         if (!visible || !ImGui::BeginTabBar("##windows", ImGuiTabBarFlags_FittingPolicyScroll |
