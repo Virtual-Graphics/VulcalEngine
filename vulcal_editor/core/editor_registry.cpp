@@ -229,6 +229,16 @@ void EditorRegistry::begin_frame() {
     }
 }
 
+void EditorRegistry::draw_menu_bar_items(float right_edge) const {
+    DispatchScope scope(dispatch_depth_);
+    for (const auto* hook: hooks_) {
+        if (!hook->menu_bar_) continue;
+        const float width = right_edge - ImGui::GetCursorPosX();
+        if (width <= 0) break;
+        interaction_.run_guarded([&] { hook->menu_bar_(context(), width); });
+    }
+}
+
 bool EditorRegistry::update_input(float seconds, SDL_Window* window) {
     DispatchScope scope(dispatch_depth_);
     bool captured = false;

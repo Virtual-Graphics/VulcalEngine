@@ -70,6 +70,7 @@ add_library(vulcal_editor_lib STATIC
     plugins/scene_plugin.cpp
     plugins/asset_plugin.cpp
     plugins/viewport_plugin.cpp
+    plugins/workspace_plugin.cpp
     editor_layer.cpp
     panels/viewport_panel.cpp
     panels/hierarchy_panel.cpp

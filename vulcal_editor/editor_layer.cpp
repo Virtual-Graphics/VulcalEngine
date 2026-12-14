@@ -12,6 +12,7 @@
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/command_search.h"
 #include "vulcal_editor/plugins/entity_plugin.h"
+#include "vulcal_editor/plugins/workspace_plugin.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "vulcal_editor/ui/editor_style.h"
 #include "vulcal_editor/ui/operator_ui.h"
@@ -99,6 +100,7 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<ComponentDrawers>();
+    registry_.add_plugin<WorkspacePlugin>();
     try {
         if (settings_directory_) registry_.workspace().initialize(*settings_directory_);
         else registry_.workspace().initialize(settings::user_directory(), "vulcal_editor.ini");

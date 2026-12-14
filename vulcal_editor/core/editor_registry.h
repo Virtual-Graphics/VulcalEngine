@@ -117,6 +117,7 @@ public:
     void clear();
 
     void begin_frame();
+    void draw_menu_bar_items(float right_edge) const;
     bool update_input(float seconds, SDL_Window* window);
     void render(EditorRenderFrame& frame);
     void after_render(vulchovy::render::Renderer& renderer);
