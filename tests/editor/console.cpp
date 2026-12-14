@@ -1,7 +1,12 @@
-#include "vulcal_editor/plugins/console_log.h"
+#include "base/uuid.h"
+#include "vulcal_editor/plugins/console_plugin.h"
+#include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/plugins/command_search.h"
 
 #include <gtest/gtest.h>
 #include <spdlog/logger.h>
+#include <spdlog/sinks/ostream_sink.h>
+#include <sstream>
 
 namespace {
 using namespace editor;
@@ -61,6 +66,101 @@ TEST_F(ConsoleCapture, OwnsBoundedMessagesWithoutSplittingUtf8OrTruncatingAtNul)
     ASSERT_EQ(log->visible(state).size(), 2);
     EXPECT_EQ(log->visible(state).front()->message_, prefix + "...");
     EXPECT_EQ(log->visible(state).back()->message_, "abc def");
+}
+
+TEST(ConsolePluginTest, SubscribesOnceAndUnloadsWithoutChangingOtherSinksOrSceneHistory) {
+    std::ostringstream terminal;
+    auto original = std::make_shared<spdlog::sinks::ostream_sink_st>(terminal);
+    auto logger = std::make_shared<spdlog::logger>("test", original);
+    EditorSession session;
+    session.document().new_scene();
+    EditorRegistry registry(session);
+    const auto ctx = registry.context();
+    registry.add_plugin<ConsolePlugin>(logger);
+    ASSERT_EQ(logger->sinks().size(), 2);
+    EXPECT_FALSE(registry.checked("view.console", ctx));
+    EXPECT_FALSE(registry.poll("console.clear", ctx));
+    EXPECT_FALSE(registry.poll("console.copy", ctx)); // No platform clipboard without ImGui.
+    EXPECT_EQ(registry.shortcut("view.console"), ImGuiMod_Ctrl | ImGuiKey_GraveAccent);
+    logger->warn("a message while hidden");
+    EXPECT_TRUE(registry.poll("console.clear", ctx));
+    auto matches = command_search::search(ctx, "clear console");
+    ASSERT_FALSE(matches.empty());
+    EXPECT_EQ(matches.front().op_->id_, "console.clear");
+    EXPECT_EQ(registry.execute("console.clear", ctx), OperatorResult::Finished);
+    EXPECT_FALSE(registry.poll("console.clear", ctx));
+    EXPECT_FALSE(session.document().can_undo());
+    EXPECT_FALSE(session.document().scene_dirty());
+    ASSERT_TRUE(registry.remove_plugin(ConsolePlugin::id));
+    ASSERT_EQ(logger->sinks().size(), 1);
+    EXPECT_EQ(logger->sinks().front(), original);
+    logger->info("still logging");
+    EXPECT_NE(terminal.str().find("a message while hidden"), std::string::npos);
+    EXPECT_NE(terminal.str().find("still logging"), std::string::npos);
+    EXPECT_FALSE(registry.find("view.console"));
+    EXPECT_FALSE(registry.find("console.clear"));
+    EXPECT_TRUE(registry.toolbar().empty());
+    registry.add_plugin<ConsolePlugin>(logger);
+    EXPECT_FALSE(registry.poll("console.clear", ctx));
+    registry.clear();
+    EXPECT_EQ(logger->sinks().size(), 1);
+}
+
+struct Conflict {
+    static constexpr auto id = "test.console_conflict";
+    void register_editor(PluginRegistration& r) { r.window({ "console", "Other Console" }); }
+};
+
+TEST(ConsolePluginTest, FailedRegistrationReleasesItsSubscription) {
+    auto logger = std::make_shared<spdlog::logger>("test");
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<Conflict>();
+    EXPECT_THROW(registry.add_plugin<ConsolePlugin>(logger), std::invalid_argument);
+    EXPECT_TRUE(logger->sinks().empty());
+    EXPECT_FALSE(registry.find("console.clear"));
+}
+
+TEST(ConsolePluginTest, WorkspaceSettingsSurviveReloadButMessagesAreSessionOnly) {
+    const auto root = std::filesystem::temp_directory_path() / ("ve-console-" + base::UUID::generate().to_string());
+    auto logger = std::make_shared<spdlog::logger>("test");
+    EditorSession session;
+    {
+        EditorRegistry registry(session);
+        registry.add_plugin<ConsolePlugin>(logger);
+        auto& workspace = registry.workspace();
+        workspace.initialize(root);
+        const auto ctx = registry.context();
+        workspace.request({ WorkspaceAction::Duplicate, {}, "Debug" });
+        workspace.update(0);
+        registry.execute("view.console", ctx);
+        registry.execute("console.timestamps", ctx);
+        registry.execute("console.auto_scroll", ctx);
+        logger->warn("only-in-this-session");
+        const auto debug = workspace.active().id_;
+        workspace.request({ WorkspaceAction::Switch, "layout" });
+        workspace.update(0);
+        EXPECT_FALSE(workspace.is_open("console"));
+        EXPECT_TRUE(registry.checked("console.timestamps", ctx));
+        EXPECT_TRUE(registry.checked("console.auto_scroll", ctx));
+        EXPECT_TRUE(registry.poll("console.clear", ctx));
+        workspace.request({ WorkspaceAction::Switch, debug });
+        workspace.update(0);
+        EXPECT_TRUE(workspace.is_open("console"));
+        EXPECT_FALSE(registry.checked("console.timestamps", ctx));
+        EXPECT_FALSE(registry.checked("console.auto_scroll", ctx));
+        EXPECT_TRUE(registry.poll("console.clear", ctx));
+        const auto saved = settings::read(root / "workspaces" / (debug + ".yaml"));
+        EXPECT_EQ(saved.find("only-in-this-session"), std::string::npos);
+    }
+    EXPECT_TRUE(logger->sinks().empty());
+    EditorRegistry restarted(session);
+    restarted.workspace().initialize(root);
+    restarted.add_plugin<ConsolePlugin>(logger);
+    EXPECT_TRUE(restarted.workspace().is_open("console"));
+    EXPECT_FALSE(restarted.checked("console.timestamps", restarted.context()));
+    EXPECT_FALSE(restarted.poll("console.clear", restarted.context()));
+    std::filesystem::remove_all(root);
 }
 
 } // namespace

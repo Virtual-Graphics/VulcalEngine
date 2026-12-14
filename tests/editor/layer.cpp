@@ -5,6 +5,7 @@
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/command_search.h"
+#include "vulcal_editor/plugins/console_plugin.h"
 #include "vulcal_editor/plugins/workspace_plugin.h"
 #include "engine/application.h"
 #include "render/frame_graph/builder.h"
@@ -879,6 +880,179 @@ TEST_F(EditorLayerTest, ToolbarReservesWorkspaceBoundsAndDispatchesTheSamePlayAn
     press("###entity.create");
     EXPECT_TRUE(session.selected_entity());
     EXPECT_EQ(session.document().scene_revision(), revision + 1);
+}
+
+// Keep clipboard assertions local to the test, even under a desktop display.
+struct ConsoleClipboard {
+    ImGuiPlatformIO& platform = ImGui::GetPlatformIO();
+    decltype(platform.Platform_SetClipboardTextFn) previous = platform.Platform_SetClipboardTextFn;
+    void* data = platform.Platform_ClipboardUserData;
+    std::string text;
+    ConsoleClipboard() {
+        platform.Platform_ClipboardUserData = &text;
+        platform.Platform_SetClipboardTextFn = [](ImGuiContext* gui, const char* value) {
+            *static_cast<std::string*>(gui->PlatformIO.Platform_ClipboardUserData) = value;
+        };
+    }
+    ~ConsoleClipboard() {
+        platform.Platform_SetClipboardTextFn = previous;
+        platform.Platform_ClipboardUserData = data;
+    }
+};
+
+TEST_F(EditorLayerTest, ConsoleDocksAtTheBottomAndFollowsWorkspaceVisibilityAndSearch) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    auto& ws = registry.workspace();
+    const auto ctx = registry.context();
+    const auto* viewport = ImGui::FindWindowByName("###window.viewport");
+    const auto full_height = viewport->Size.y;
+    ASSERT_FALSE(ws.is_open("console"));
+    ws.request({ WorkspaceAction::Duplicate, {}, "Debug" });
+    frame();
+    const auto debug = ws.active().id_;
+    press_ctrl_shortcut(ImGuiKey_GraveAccent);
+    ASSERT_TRUE(ws.is_open("console"));
+    const auto* console = ImGui::FindWindowByName("###window.console");
+    ASSERT_NE(console, nullptr);
+    EXPECT_NE(console->DockId, 0u);
+    EXPECT_GE(console->Pos.y, viewport->Pos.y + viewport->Size.y);
+    EXPECT_LT(viewport->Size.y, full_height);
+    const auto dock = console->DockId;
+    registry.execute("console.clear", ctx);
+    spdlog::info("[core] normal");
+    spdlog::warn("[script] pending");
+    spdlog::error("[script] load failed\nline 2");
+    ConsoleClipboard clipboard;
+    click({ console->DC.CursorStartPos.x + 36, console->DC.CursorStartPos.y + ImGui::GetFrameHeight() * 0.5f });
+    ImGui::GetIO().AddInputCharactersUTF8("SCRIPT");
+    frame();
+    press_key(ImGuiKey_Enter);
+    EXPECT_TRUE(ws.dirty());
+    registry.execute("console.timestamps", ctx);
+    EXPECT_EQ(registry.execute("console.copy", ctx), OperatorResult::Finished);
+    EXPECT_EQ(clipboard.text, "[warning] [script] pending\n[error] [script] load failed\nline 2");
+    ws.request({ WorkspaceAction::Switch, "layout" });
+    frame();
+    frame();
+    EXPECT_FALSE(console->Active);
+    EXPECT_EQ(viewport->Size.y, full_height);
+    registry.execute("console.copy", ctx);
+    EXPECT_TRUE(clipboard.text.contains("[core] normal"));
+    ws.request({ WorkspaceAction::Switch, debug });
+    frame();
+    frame();
+    EXPECT_TRUE(console->Active);
+    EXPECT_EQ(console->DockId, dock);
+    registry.execute("console.copy", ctx);
+    EXPECT_EQ(clipboard.text, "[warning] [script] pending\n[error] [script] load failed\nline 2");
+    ASSERT_FALSE(console->DC.ChildWindows.empty());
+    const auto* list = console->DC.ChildWindows.front();
+    click({ list->Pos.x + 25, list->Pos.y + 10 });
+    press_ctrl_shortcut(ImGuiKey_C);
+    EXPECT_EQ(clipboard.text, "[warning] [script] pending");
+    ASSERT_TRUE(registry.remove_plugin(ConsolePlugin::id));
+    frame();
+    frame();
+    EXPECT_FALSE(console->Active);
+    EXPECT_FALSE(registry.find("view.console"));
+    EXPECT_EQ(viewport->Size.y, full_height);
+}
+
+TEST_F(EditorLayerTest, ConsoleCapturesLuaDuringPlayEvenWhileClosed) {
+    using namespace editor;
+    ScriptProject project;
+    create_project(project.directory, "Play");
+    project.prepare(layer_->session());
+    std::ofstream(project.directory / "assets/lifecycle.lua") << R"(
+        function on_create() Log.warn('script_started') end
+        function on_destroy() Log.error('script_stopped') end
+    )";
+    auto& registry = layer_->registry();
+    const auto ctx = registry.context();
+    ASSERT_FALSE(registry.workspace().is_open("console"));
+    ConsoleClipboard clipboard;
+    registry.execute("console.clear", ctx);
+    layer_->play();
+    ASSERT_EQ(registry.execute("console.copy", ctx), OperatorResult::Finished);
+    EXPECT_TRUE(clipboard.text.contains("[warning] script_started"));
+    ASSERT_EQ(registry.execute("console.clear", ctx), OperatorResult::Finished);
+    EXPECT_FALSE(registry.poll("console.copy", ctx));
+    layer_->stop();
+    ASSERT_EQ(registry.execute("view.console", ctx), OperatorResult::Finished);
+    frame();
+    frame();
+    ASSERT_EQ(registry.execute("console.copy", ctx), OperatorResult::Finished);
+    EXPECT_TRUE(clipboard.text.contains("[error] script_stopped"));
+    EXPECT_FALSE(clipboard.text.contains("script_started"));
+    EXPECT_TRUE(ImGui::FindWindowByName("###window.console")->Active);
+}
+
+TEST_F(EditorLayerTest, ConsoleAutoScrollFollowsNewMessagesButDoesNotInterruptReading) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    const auto ctx = registry.context();
+    registry.execute("console.clear", ctx);
+    registry.execute("view.console", ctx);
+    for (int i = 0; i < 30; ++i) spdlog::info("line {}", i);
+    frame();
+    frame();
+    frame();
+    const auto* console = ImGui::FindWindowByName("###window.console");
+    ASSERT_FALSE(console->DC.ChildWindows.empty());
+    auto* list = console->DC.ChildWindows.front();
+    ASSERT_GT(list->ScrollMax.y, 100);
+    EXPECT_NEAR(list->Scroll.y, list->ScrollMax.y, 1);
+    ImGui::SetScrollY(list, 0);
+    frame();
+    spdlog::warn("new while reading");
+    frame();
+    frame();
+    EXPECT_EQ(list->Scroll.y, 0);
+    registry.execute("console.auto_scroll", ctx);
+    frame();
+    registry.execute("console.auto_scroll", ctx);
+    frame();
+    frame();
+    EXPECT_NEAR(list->Scroll.y, list->ScrollMax.y, 1);
+}
+
+struct BottomTools {
+    static constexpr auto id = "test.bottom_tools";
+    void register_editor(editor::PluginRegistration& r) {
+        r.window({ "more_tools", "More Tools", editor::DockArea::Bottom });
+    }
+};
+
+TEST_F(EditorLayerTest, LateBottomToolsShareADockAndPreserveSidePanels) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    ASSERT_TRUE(registry.remove_plugin(ConsolePlugin::id));
+    registry.workspace().reset_layout();
+    frame();
+    frame();
+    const auto* inspector = ImGui::FindWindowByName("###window.inspector");
+    const auto right = inspector->DockId;
+    const auto size = inspector->Size;
+    registry.add_plugin<ConsolePlugin>();
+    registry.workspace().set_open("console", true);
+    frame();
+    frame();
+    const auto* console = ImGui::FindWindowByName("###window.console");
+    ASSERT_NE(console, nullptr);
+    EXPECT_NE(console->DockId, 0u);
+    EXPECT_EQ(inspector->DockId, right);
+    EXPECT_EQ(inspector->Size.x, size.x);
+    EXPECT_EQ(inspector->Size.y, size.y);
+    EXPECT_GE(console->Pos.y, ImGui::FindWindowByName("###window.viewport")->Pos.y + 100);
+    const auto bottom = console->DockId;
+    registry.add_plugin<BottomTools>();
+    frame();
+    frame();
+    const auto* other = ImGui::FindWindowByName("###window.more_tools");
+    ASSERT_NE(other, nullptr);
+    EXPECT_EQ(other->DockId, bottom);
+    EXPECT_EQ(console->DockId, bottom);
 }
 
 struct WorkspaceTools {
