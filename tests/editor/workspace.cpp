@@ -1,4 +1,5 @@
 #include "vulcal_editor/core/editor_registry.h"
+#include "vulcal_editor/plugins/workspace_plugin.h"
 #include "vulcal_editor/settings/settings_storage.h"
 #include "vulcal_editor/workspace/workspace_storage.h"
 #include "base/uuid.h"
@@ -77,6 +78,85 @@ struct BrushPlugin {
         r.window({ "brush", "Brush" });
     }
 };
+
+TEST_F(WorkspaceFiles, WorkspaceOperatorsValidateTargetsBeforeQueuingAndRespectPluginLifetime) {
+    using enum OperatorResult;
+    EditorSession session;
+    session.document().new_scene();
+    EditorRegistry registry(session);
+    auto& ws = registry.workspace();
+    ws.initialize(root);
+    registry.add_plugin<WorkspacePlugin>();
+    const auto ctx = registry.context();
+    EXPECT_FALSE(registry.poll("workspace.switch", ctx));
+    EXPECT_FALSE(registry.poll("workspace.delete", ctx));
+    EXPECT_EQ(registry.execute("workspace.new", ctx, WorkspaceParams{ {}, "Layout" }), Disabled);
+    EXPECT_EQ(registry.execute("workspace.new", ctx, WorkspaceParams{ {}, "Debug" }), Finished);
+    EXPECT_EQ(ws.active().name_, "Layout");
+    EXPECT_EQ(registry.execute("workspace.save", ctx), Disabled);
+    ws.update(0);
+    const auto debug = ws.active().id_;
+    EXPECT_EQ(ws.active().name_, "Debug");
+    EXPECT_EQ(registry.execute("workspace.delete", ctx, WorkspaceParams{ "layout" }), Disabled);
+    EXPECT_EQ(registry.execute("workspace.rename", ctx, WorkspaceParams{ debug, "Layout" }), Disabled);
+    EXPECT_EQ(registry.execute("workspace.switch", ctx, WorkspaceParams{ "missing" }), Disabled);
+    EXPECT_EQ(registry.invoke("workspace.rename", ctx, WorkspaceParams{ "layout", "Modeling" }), Pending);
+    EXPECT_EQ(registry.confirm_operator(), Finished);
+    ws.update(0);
+    EXPECT_EQ(ws.active().id_, debug);
+    EXPECT_EQ(ws.catalog().find("layout")->name_, "Modeling");
+    EXPECT_EQ(registry.invoke("workspace.delete", ctx), Pending);
+    registry.cancel_operator();
+    EXPECT_FALSE(ws.busy());
+    EXPECT_EQ(registry.invoke("workspace.reset", ctx), Pending);
+    ASSERT_TRUE(registry.remove_plugin(WorkspacePlugin::id));
+    EXPECT_TRUE(registry.pending_operator().empty());
+    EXPECT_FALSE(registry.find("workspace.reset"));
+    EXPECT_TRUE(registry.menus().empty());
+    EXPECT_FALSE(session.document().scene_dirty());
+    EXPECT_FALSE(session.document().can_undo());
+}
+
+TEST_F(WorkspaceFiles, QueuedChangesWaitForSceneGesturesAndDraftsToEnd) {
+    EditorSession session;
+    session.document().new_scene();
+    EditorRegistry registry(session);
+    auto& ws = registry.workspace();
+    registry.add_plugin<WorkspacePlugin>();
+    auto gesture = session.document().begin_interaction("Move");
+    ASSERT_EQ(registry.invoke("workspace.duplicate", registry.context()), OperatorResult::Pending);
+    ws.request({ WorkspaceAction::New, {}, "Studio" });
+    ws.update(0);
+    EXPECT_TRUE(ws.busy());
+    EXPECT_EQ(registry.pending_operator(), "workspace.duplicate");
+    registry.cancel_operator();
+    ws.update(0);
+    EXPECT_TRUE(ws.busy());
+    EXPECT_TRUE(gesture.active());
+    gesture.cancel();
+    ws.update(0);
+    EXPECT_FALSE(ws.busy());
+    EXPECT_EQ(ws.active().name_, "Studio");
+}
+
+TEST_F(WorkspaceFiles, AutoSaveReportsOneErrorUntilAWriteSucceeds) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& ws = registry.workspace();
+    ws.initialize(root);
+    settings::write_atomic(root / "workspaces", "not a directory");
+    ws.update(2);
+    EXPECT_TRUE(registry.interaction().take_error());
+    ws.update(10);
+    EXPECT_FALSE(registry.interaction().take_error());
+    EXPECT_TRUE(ws.dirty());
+    std::filesystem::remove(root / "workspaces");
+    ws.update(9);
+    EXPECT_FALSE(files.exists());
+    ws.update(1);
+    EXPECT_TRUE(files.exists());
+    EXPECT_FALSE(ws.dirty());
+}
 
 TEST_F(WorkspaceFiles, PluginValuesSurviveUnloadSwitchAndRestartWithoutSceneHistory) {
     using enum WorkspaceAction;

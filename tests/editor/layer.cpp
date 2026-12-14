@@ -5,6 +5,7 @@
 #include "vulcal_editor/core/editor_context.h"
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/command_search.h"
+#include "vulcal_editor/plugins/workspace_plugin.h"
 #include "engine/application.h"
 #include "render/frame_graph/builder.h"
 #include "scene/components.h"
@@ -992,6 +993,76 @@ TEST_F(EditorLayerTest, CompactTabsDoNotOverwriteNormalDockingOrClosedWindows) {
     EXPECT_EQ(hierarchy->DockId, dock);
     EXPECT_EQ(hierarchy->Size.x, width);
     EXPECT_FALSE(workspace.is_open("inspector"));
+}
+
+TEST_F(EditorLayerTest, WorkspaceTabsAndSearchUseTheSameDraftsAndDispatchAfterConfirmation) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    auto& ws = registry.workspace();
+    press_key(ImGuiKey_F3);
+    ImGui::GetIO().AddInputCharactersUTF8("workspace.duplicate");
+    frame();
+    press_key(ImGuiKey_Enter);
+    ASSERT_EQ(registry.pending_operator(), "workspace.duplicate");
+    auto* dialog = ImGui::FindWindowByName("Duplicate Workspace");
+    ASSERT_NE(dialog, nullptr);
+    ASSERT_TRUE(dialog->Active);
+    press_ctrl_shortcut(ImGuiKey_A);
+    ImGui::GetIO().AddInputCharactersUTF8("Debug");
+    frame();
+    ImGui::ActivateItemByID(dialog->GetID("Duplicate"));
+    frame();
+    ASSERT_TRUE(ws.busy());
+    EXPECT_EQ(ws.active().name_, "Layout");
+    frame();
+    frame();
+    ASSERT_EQ(ws.active().name_, "Debug");
+    const auto debug = ws.active().id_;
+    // The inactive tab's menu must not silently redirect to the current tab.
+    click({ 215, 11 }, ImGuiMouseButton_Right);
+    frame();
+    auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+    ASSERT_EQ(popups.Size, 1);
+    ASSERT_NE(popups[0].Window, nullptr);
+    ImGui::ActivateItemByID(popups[0].Window->GetID("###workspace.rename"));
+    frame();
+    frame();
+    ASSERT_EQ(registry.pending_operator(), "workspace.rename");
+    press_ctrl_shortcut(ImGuiKey_A);
+    ImGui::GetIO().AddInputCharactersUTF8("Modeling");
+    frame();
+    EXPECT_EQ(registry.confirm_operator(), OperatorResult::Finished);
+    frame();
+    frame();
+    EXPECT_EQ(ws.active().id_, debug);
+    EXPECT_EQ(ws.catalog().find("layout")->name_, "Modeling");
+    click({ 215, 11 });
+    frame();
+    EXPECT_EQ(ws.active().id_, "layout");
+    ASSERT_TRUE(registry.remove_plugin(WorkspacePlugin::id));
+    frame();
+    click({ 215, 11 }, ImGuiMouseButton_Right);
+    EXPECT_TRUE(popups.empty());
+    EXPECT_EQ(ws.catalog().entries_.size(), 2);
+}
+
+TEST_F(EditorLayerTest, WorkspaceAddMenuOpensANewDraftAndCancelKeepsTheLayout) {
+    auto& registry = layer_->registry();
+    click({ 268, 11 });
+    frame();
+    auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+    ASSERT_EQ(popups.Size, 1);
+    ASSERT_NE(popups[0].Window, nullptr);
+    ImGui::ActivateItemByID(popups[0].Window->GetID("###workspace.new"));
+    frame();
+    frame();
+    ASSERT_EQ(registry.pending_operator(), "workspace.new");
+    ASSERT_EQ(popups.Size, 1);
+    EXPECT_EQ(popups[0].Window, ImGui::FindWindowByName("New Workspace"));
+    registry.cancel_operator();
+    frame();
+    EXPECT_TRUE(popups.empty());
+    EXPECT_EQ(registry.workspace().catalog().entries_.size(), 1);
 }
 
 TEST_F(EditorLayerTest, WorkspaceSwitchRestoresDockingVisibilityAndViewportToolsWithoutTouchingTheScene) {
