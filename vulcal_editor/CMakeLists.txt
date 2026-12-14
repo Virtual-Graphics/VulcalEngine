@@ -53,6 +53,7 @@ add_library(vulcal_editor_lib STATIC
     dialogs/operator_dialog.cpp
     settings/settings_storage.cpp
     workspace/workspace_storage.cpp
+    workspace/workspace_persistence.cpp
     workspace/workspace.cpp
     workspace/workspace_bars.cpp
     ui/editor_style.cpp

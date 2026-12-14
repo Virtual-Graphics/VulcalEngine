@@ -62,7 +62,7 @@ protected:
             .height = 700,
             .title  = "Editor input test",
         });
-        auto layer   = std::make_unique<editor::EditorLayer>();
+        auto layer   = std::make_unique<editor::EditorLayer>(std::filesystem::path{});
         layer_       = layer.get();
         application_->push_layer(std::move(layer));
         // Feed ImGui input directly so OS mouse motion cannot overwrite test events.
@@ -982,7 +982,7 @@ TEST_F(EditorLayerTest, CompactTabsDoNotOverwriteNormalDockingOrClosedWindows) {
     EXPECT_FALSE(workspace.is_open("inspector"));
     const std::string saved = ImGui::SaveIniSettingsToMemory();
     EXPECT_EQ(saved.find("##CompactWorkspace"), std::string::npos);
-    EXPECT_NE(saved.find("inspector=0"), std::string::npos);
+    EXPECT_EQ(saved.find("inspector=0"), std::string::npos);
     resize(1000, 700);
     EXPECT_FALSE(compact->Active);
     EXPECT_TRUE(hierarchy->Active);
@@ -992,7 +992,7 @@ TEST_F(EditorLayerTest, CompactTabsDoNotOverwriteNormalDockingOrClosedWindows) {
     EXPECT_FALSE(workspace.is_open("inspector"));
 }
 
-TEST_F(EditorLayerTest, VisibilityRoundTripsInTheSameIniAsDockingAndResetRestoresDefaults) {
+TEST_F(EditorLayerTest, VisibilityLivesOutsideTheBackendLayoutAndResetRestoresDefaults) {
     auto& registry = layer_->registry();
     auto& workspace = registry.workspace();
     const editor::EditorContext context(layer_->session());
@@ -1000,12 +1000,13 @@ TEST_F(EditorLayerTest, VisibilityRoundTripsInTheSameIniAsDockingAndResetRestore
     frame();
     EXPECT_FALSE(ImGui::FindWindowByName("###window.inspector")->Active);
     const std::string saved = ImGui::SaveIniSettingsToMemory();
-    EXPECT_NE(saved.find("[VulcalWorkspace][Windows]"), std::string::npos);
-    EXPECT_NE(saved.find("inspector=0"), std::string::npos);
+    EXPECT_EQ(saved.find("[VulcalWorkspace][Windows]"), std::string::npos);
+    EXPECT_EQ(saved.find("inspector=0"), std::string::npos);
     EXPECT_NE(saved.find("[Docking][Data]"), std::string::npos);
     workspace.set_open("inspector", true);
     ImGui::LoadIniSettingsFromMemory(saved.c_str());
-    EXPECT_FALSE(registry.checked("view.inspector", context));
+    EXPECT_TRUE(registry.checked("view.inspector", context));
+    workspace.set_open("inspector", false);
     frame();
     EXPECT_FALSE(ImGui::FindWindowByName("###window.inspector")->Active);
     ImGui::ActivateItemByID(ImGui::FindWindowByName("##EditorToolbar")->GetID("###view.reset_layout"));

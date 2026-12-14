@@ -24,6 +24,7 @@ namespace editor {
 class EditorLayer : public engine::Layer {
 public:
     EditorLayer();
+    explicit EditorLayer(std::filesystem::path settings_directory);
     ~EditorLayer() override;
 
     void on_attach() override;
@@ -49,7 +50,7 @@ private:
 
     std::string base_window_title_;
     EditorRegistry registry_{ session_ };
-    // The workspace settings handler must outlive the ImGui context.
+    std::optional<std::filesystem::path> settings_directory_;
     std::unique_ptr<apps::ImGuiIntegration> imgui_;
 };
 

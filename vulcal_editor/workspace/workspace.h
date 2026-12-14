@@ -1,14 +1,18 @@
 #pragma once
 
 #include "vulcal_editor/operators/operator.h"
+#include "vulcal_editor/settings/settings_storage.h"
+#include "vulcal_editor/workspace/workspace_storage.h"
 
-#include <map>
+#include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace editor {
 
 class EditorRegistry;
 class UILayout;
+class PluginRegistration;
 
 enum class DockArea { Left, Center, Right, Floating };
 enum class Region { Header, Content, Footer };
@@ -50,6 +54,14 @@ struct ToolbarEntry {
     ToolbarStyle style_;
 };
 
+enum class WorkspaceAction { New, Duplicate, Rename, Switch, Save, Reset, Delete };
+
+struct WorkspaceRequest {
+    WorkspaceAction action_;
+    std::string id_;
+    std::string name_;
+};
+
 // Per editor instance. Only stable IDs and preferences survive plugin removal.
 class Workspace {
 public:
@@ -60,15 +72,39 @@ public:
     bool is_open(std::string_view id) const;
     void set_open(std::string_view id, bool open);
     void reset_layout();
-    void install_settings();
+    const WorkspaceCatalog& catalog() const { return catalog_; }
+    const WorkspaceEntry& active() const { return *catalog_.find(catalog_.active_); }
+    void initialize(const std::filesystem::path& root, const std::filesystem::path& legacy = {});
+    void mark_dirty() { save_.mark_dirty(); }
+    bool dirty() const { return save_.dirty(); }
+    bool busy() const { return request_.has_value(); }
+    void request(WorkspaceRequest request);
+    // Called between ImGui frames, not during window or operator callbacks.
+    void update(float seconds);
+    void flush();
     void draw();
     void draw_window(std::string_view id);
 
 private:
+    friend class EditorRegistry;
+    void restore_plugin(const std::string& id, const PluginRegistration& registration);
+    void capture_plugin(const std::string& id, const PluginRegistration& registration);
+    WorkspaceSnapshot capture() const;
+    void restore(WorkspaceSnapshot snapshot);
+    void apply(const WorkspaceRequest& request);
+    void change_project(std::string project);
     void dock_windows(bool compact);
     void draw_compact();
     EditorRegistry& registry_;
-    std::map<std::string, bool, std::less<>> visibility_;
+    WorkspaceCatalog catalog_;
+    WorkspaceSnapshot current_;
+    std::optional<WorkspaceStorage> storage_;
+    std::map<std::string, WorkspaceSnapshot> memory_;
+    std::string project_;
+    std::optional<std::uint64_t> generation_;
+    std::optional<WorkspaceRequest> request_;
+    settings::AutoSave save_;
+    bool error_reported_ = false;
     bool reset_ = false;
 };
 

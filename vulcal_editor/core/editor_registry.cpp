@@ -62,6 +62,13 @@ void EditorRegistry::install(std::string id, std::shared_ptr<void> instance, Plu
     auto entry = std::make_unique<PluginEntry>(PluginEntry{ std::move(id), std::move(instance), std::move(registration) });
     plugins_.push_back(std::move(entry));
     try {
+        auto& plugin = *plugins_.back();
+        if (plugin.registration_.state_) {
+            DispatchScope scope(dispatch_depth_);
+            // Validate the codec before the registration becomes observable.
+            plugin.registration_.state_->capture_(plugin.registration_.types_);
+            workspace_.restore_plugin(plugin.id_, plugin.registration_);
+        }
         rebuild_bindings();
     } catch (...) {
         plugins_.pop_back();
@@ -174,6 +181,7 @@ void EditorRegistry::rebuild_bindings(const PluginEntry* exclude) {
     // commit a drag, and a failed cancellation must not publish new bindings.
     if (exclude) {
         DispatchScope scope(dispatch_depth_);
+        workspace_.capture_plugin(exclude->id_, exclude->registration_);
         session_.document().release_interaction(exclude->id_);
         if (pending_ && !operators.contains(pending_->id_)) pending_.reset();
     }

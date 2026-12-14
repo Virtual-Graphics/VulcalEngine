@@ -5,6 +5,7 @@
 #include "vulcal_editor/operators/operator_invocation.h"
 #include "vulcal_editor/ui/property_ui.h"
 #include "vulcal_editor/workspace/workspace.h"
+#include "vulcal_editor/workspace/workspace_state.h"
 
 #include <cstdint>
 #include <imgui.h>
@@ -40,7 +41,13 @@ public:
         operators_.push_back(std::make_unique<detail::RegisteredOperator<Params...>>(std::move(op)));
     }
     // Plugin-local reflection descriptors never enter the scene schema.
-    vulcal::reflect::Registry& parameter_types() { return types_; }
+    vulcal::reflect::Registry& types() { return types_; }
+    vulcal::reflect::Registry& parameter_types() { return types(); }
+    template<typename T>
+    void workspace_state(T& state, unsigned version = 1) {
+        if (state_) throw std::invalid_argument("Only one workspace state per plugin");
+        state_ = WorkspaceState::bind(state, version);
+    }
     void menu(std::string menu, std::string id, bool separator_before = false);
     void popup(std::string popup, std::string id, bool separator_before = false);
     void bind(ImGuiKeyChord chord, std::string id);
@@ -63,6 +70,8 @@ public:
 
 private:
     friend class EditorRegistry;
+    friend class Workspace;
+    std::optional<WorkspaceState> state_;
     struct Field {
         std::type_index type_;
         std::string name_;
@@ -112,7 +121,7 @@ public:
     void render(EditorRenderFrame& frame);
     void after_render(vulchovy::render::Renderer& renderer);
 
-    Workspace& workspace() { return workspace_; }
+    Workspace& workspace() const { return workspace_; }
     const WindowDefinition* find_window(std::string_view id) const;
     std::span<const WindowDefinition* const> windows() const { return windows_; }
     std::span<const PanelDefinition* const> panels() const { return panels_; }
@@ -207,7 +216,7 @@ private:
     void require_idle() const;
 
     EditorSession& session_;
-    Workspace workspace_{ *this };
+    mutable Workspace workspace_{ *this };
     std::vector<const FrameHooks*> hooks_;
     std::vector<const WindowDefinition*> windows_;
     std::vector<const PanelDefinition*> panels_;

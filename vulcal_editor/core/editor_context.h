@@ -8,6 +8,7 @@
 namespace editor {
 
 class EditorRegistry;
+class Workspace;
 
 // Borrows the session for a single poll or invocation. An explicit target (even
 // an invalid one) never falls back to selection, e.g. in a row's context menu.
@@ -18,6 +19,7 @@ public:
 
     const EditorRegistry& operators() const;
     EditorInteraction& interaction() const;
+    Workspace& workspace() const;
     EditorSession& session() const { return session_; }
     SceneDocument& document() const { return session_.document(); }
     bool lost_target() const {

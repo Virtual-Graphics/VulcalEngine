@@ -33,6 +33,10 @@ extern const std::size_t kLucideFontDataSize;
 EditorLayer::EditorLayer()
         : engine::Layer("EditorLayer") {}
 
+EditorLayer::EditorLayer(std::filesystem::path settings_directory) : EditorLayer() {
+    settings_directory_ = std::move(settings_directory);
+}
+
 EditorLayer::~EditorLayer() { stop(); }
 
 void EditorLayer::play() { session_.begin_play(); }
@@ -73,10 +77,10 @@ void EditorLayer::on_attach() {
                 font_size, &icon_cfg, icon_ranges);
         });
     ui::apply_editor_style();
-    registry_.workspace().install_settings();
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    io.IniFilename                       = "vulcal_editor.ini";
+    io.IniFilename                       = nullptr;
+    io.IniSavingRate                     = 0.1f; // Signal changes; Workspace owns the debounce and file writes.
     io.ConfigWindowsMoveFromTitleBarOnly = true;
 
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
@@ -95,6 +99,12 @@ void EditorLayer::on_attach() {
     registry_.add_plugin<EntityPlugin>();
     registry_.add_plugin<AssetPlugin>(assets_, *gpu_resources_);
     registry_.add_plugin<ComponentDrawers>();
+    try {
+        if (settings_directory_) registry_.workspace().initialize(*settings_directory_);
+        else registry_.workspace().initialize(settings::user_directory(), "vulcal_editor.ini");
+    } catch (const std::exception& error) {
+        registry_.interaction().report_error(std::string("Workspaces are in memory only. Cannot load settings: ") + error.what());
+    }
     session_.document().new_scene();
     const auto entity_count = session_.scene().registry().view<vulcal::scene::TagComponent>().size();
     base::log::info("[editor] Editor initialized with {} entities", entity_count);
@@ -102,6 +112,12 @@ void EditorLayer::on_attach() {
 
 void EditorLayer::on_detach() {
     stop();
+    try {
+        registry_.workspace().update(0);
+        registry_.workspace().flush();
+    } catch (const std::exception& e) {
+        base::log::error("[workspace] Could not save on exit: {}", e.what());
+    }
     registry_.clear();
     imgui_.reset();
     gpu_resources_.reset();
@@ -112,6 +128,7 @@ void EditorLayer::on_detach() {
 
 void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
+    registry_.interaction().run_guarded([&] { registry_.workspace().update(dt.get_seconds()); });
     session_.update_play(dt.get_seconds());
     imgui_->begin_frame();
     registry_.begin_frame();

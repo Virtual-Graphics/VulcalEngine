@@ -1,3 +1,4 @@
+#include "vulcal_editor/core/editor_registry.h"
 #include "vulcal_editor/settings/settings_storage.h"
 #include "vulcal_editor/workspace/workspace_storage.h"
 #include "base/uuid.h"
@@ -65,6 +66,147 @@ TEST_F(WorkspaceFiles, RejectsInvalidPathsAndDamagedLayoutsAndCleansUpFailedWrit
     EXPECT_THROW(settings::write_atomic(root / "workspaces", "bad"), std::runtime_error);
     EXPECT_TRUE(std::filesystem::exists(path));
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(root), {}), 1);
+}
+
+struct BrushPlugin {
+    static constexpr auto id = "tools.brush";
+    struct State { int size_ = 5; std::string mode_ = "Normal"; } state_;
+    void register_editor(PluginRegistration& r) {
+        r.types().type<State>("brush.state").property("size", &State::size_).property("mode", &State::mode_);
+        r.workspace_state(state_);
+        r.window({ "brush", "Brush" });
+    }
+};
+
+TEST_F(WorkspaceFiles, PluginValuesSurviveUnloadSwitchAndRestartWithoutSceneHistory) {
+    using enum WorkspaceAction;
+    std::string copy;
+    {
+        EditorSession session;
+        session.document().new_scene();
+        const auto entity = session.document().create_entity();
+        EditorRegistry registry(session);
+        auto& workspace = registry.workspace();
+        workspace.initialize(root);
+        auto& brush = registry.add_plugin<BrushPlugin>();
+        brush.state_.size_ = 42;
+        workspace.set_open("brush", false);
+        workspace.request({ Duplicate, {}, "Debug" });
+        workspace.update(0);
+        copy = workspace.active().id_;
+        EXPECT_EQ(workspace.active().name_, "Debug");
+        EXPECT_FALSE(workspace.is_open("brush"));
+        EXPECT_EQ(brush.state_.size_, 42);
+        brush.state_.size_ = 100;
+        workspace.reset_layout();
+        EXPECT_EQ(brush.state_.size_, 100);
+        EXPECT_TRUE(workspace.is_open("brush"));
+        ASSERT_TRUE(registry.remove_plugin(BrushPlugin::id));
+        workspace.request({ Switch, "layout" });
+        workspace.update(0);
+        EXPECT_FALSE(workspace.is_open("brush"));
+        auto& restored = registry.add_plugin<BrushPlugin>();
+        EXPECT_EQ(restored.state_.size_, 42);
+        EXPECT_FALSE(workspace.is_open("brush"));
+        workspace.request({ Switch, copy });
+        workspace.update(0);
+        EXPECT_EQ(restored.state_.size_, 100);
+        EXPECT_TRUE(workspace.is_open("brush"));
+        EXPECT_EQ(session.selected_entity(), entity);
+        ASSERT_TRUE(session.document().undo());
+        EXPECT_FALSE(session.document().can_undo());
+        EXPECT_FALSE(session.document().scene_dirty());
+        workspace.flush();
+    }
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& brush = registry.add_plugin<BrushPlugin>();
+    auto& workspace = registry.workspace();
+    workspace.initialize(root);
+    EXPECT_EQ(workspace.active().id_, copy);
+    EXPECT_EQ(brush.state_.size_, 100);
+    workspace.request({ Rename, copy, "My Tools" });
+    workspace.update(0);
+    EXPECT_EQ(files.catalog().find(copy)->name_, "My Tools");
+    workspace.request({ Reset, copy });
+    workspace.update(0);
+    EXPECT_EQ(brush.state_.size_, 5);
+    workspace.request({ Delete, copy });
+    workspace.update(0);
+    EXPECT_EQ(workspace.active().id_, "layout");
+    EXPECT_EQ(brush.state_.size_, 42);
+    EXPECT_FALSE(std::filesystem::exists(root / "workspaces" / (copy + ".yaml")));
+    EXPECT_THROW(workspace.request({ Delete, "layout" }), std::invalid_argument);
+    EXPECT_THROW(workspace.request({ New, {}, "Layout" }), std::invalid_argument);
+}
+
+TEST_F(WorkspaceFiles, MigratesLegacyIniOnceAndSeparatesBackendLayoutFromVisibility) {
+    auto legacy = root / "vulcal_editor.ini";
+    const std::string ini = "[Window][window.brush]\r\nSize=42,50\r\n[VulcalWorkspace][Windows]\r\nbrush=0\r\n";
+    settings::write_atomic(legacy, ini);
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& workspace = registry.workspace();
+    workspace.initialize(root, legacy);
+    registry.add_plugin<BrushPlugin>();
+    EXPECT_FALSE(workspace.is_open("brush"));
+    workspace.set_open("brush", true);
+    workspace.update(1);
+    EXPECT_FALSE(files.exists());
+    workspace.update(1);
+    EXPECT_FALSE(workspace.dirty());
+    EXPECT_EQ(settings::read(legacy), ini);
+    EXPECT_EQ(files.load("layout").layout_, "[Window][window.brush]\nSize=42,50\n");
+    EditorRegistry restarted(session);
+    restarted.workspace().initialize(root, legacy);
+    restarted.add_plugin<BrushPlugin>();
+    EXPECT_TRUE(restarted.workspace().is_open("brush"));
+}
+
+TEST_F(WorkspaceFiles, FailedReadOrWriteNeverReplacesTheCurrentWorkspace) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    auto& workspace = registry.workspace();
+    workspace.initialize(root);
+    auto& brush = registry.add_plugin<BrushPlugin>();
+    workspace.request({ WorkspaceAction::New, {}, "Fresh" });
+    workspace.update(0);
+    brush.state_.size_ = 17;
+    const auto other = workspace.active().id_;
+    settings::write_atomic(root / "workspaces/layout.yaml", "invalid");
+    workspace.request({ WorkspaceAction::Switch, "layout" });
+    EXPECT_THROW(workspace.update(0), std::exception);
+    EXPECT_EQ(workspace.active().id_, other);
+    EXPECT_EQ(brush.state_.size_, 17);
+    files.save("layout", {});
+    const auto path = root / "workspaces" / (other + ".yaml");
+    std::filesystem::remove(path);
+    std::filesystem::create_directory(path);
+    workspace.request({ WorkspaceAction::Switch, "layout" });
+    EXPECT_THROW(workspace.update(0), std::runtime_error);
+    EXPECT_EQ(workspace.active().id_, other);
+    EXPECT_TRUE(workspace.dirty());
+    EXPECT_EQ(brush.state_.size_, 17);
+    std::filesystem::remove(path);
+    workspace.update(10);
+    EXPECT_FALSE(workspace.dirty());
+    EXPECT_EQ(files.load(other).plugins_.at(BrushPlugin::id)["data"]["size"].as<int>(), 17);
+}
+
+TEST_F(WorkspaceFiles, IncompletePluginStateFallsBackAsAWholeAndUnloadedStateIsRetained) {
+    WorkspaceSnapshot data;
+    data.plugins_[BrushPlugin::id] = YAML::Load("{version: 1, data: {size: 99}}");
+    data.plugins_["missing"] = YAML::Load("{version: 3, data: {field: active}}");
+    files.save_catalog({});
+    files.save("layout", data);
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.workspace().initialize(root);
+    auto& brush = registry.add_plugin<BrushPlugin>();
+    EXPECT_EQ(brush.state_.size_, 5);
+    EXPECT_TRUE(registry.interaction().take_error());
+    registry.workspace().flush();
+    EXPECT_EQ(files.load("layout").plugins_.at("missing")["data"]["field"].as<std::string>(), "active");
 }
 
 } // namespace

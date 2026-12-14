@@ -48,6 +48,8 @@ const EditorRegistry& EditorContext::operators() const {
     return *operators_;
 }
 
+Workspace& EditorContext::workspace() const { return operators().workspace(); }
+
 EditorInteraction& EditorContext::interaction() const { return operators().interaction(); }
 
 EditorContext EditorRegistry::context(std::optional<vulcal::scene::Entity> target) const {

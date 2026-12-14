@@ -11,10 +11,6 @@
 namespace editor {
 namespace {
 
-void mark_dirty() {
-    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
-}
-
 // Preserve dock positions from before tab titles gained icons and stable IDs.
 void migrate_window(const WindowDefinition& window) {
     if (window.legacy_name_.empty()) return;
@@ -69,52 +65,21 @@ std::string WindowDefinition::name() const {
 bool Workspace::is_open(std::string_view id) const {
     const auto* window = registry_.find_window(id);
     if (!window) return false;
-    const auto it = visibility_.find(id);
-    return it == visibility_.end() ? window->default_open_ : it->second;
+    const auto it = current_.visibility_.find(id);
+    return it == current_.visibility_.end() ? window->default_open_ : it->second;
 }
 
 void Workspace::set_open(std::string_view id, bool open) {
     const auto* window = registry_.find_window(id);
     if (!window) throw std::invalid_argument("Unknown editor window: " + std::string(id));
-    visibility_[window->id_] = open;
+    current_.visibility_[window->id_] = open;
     mark_dirty();
 }
 
 void Workspace::reset_layout() {
-    visibility_.clear();
+    current_.visibility_.clear();
     reset_ = true;
     mark_dirty();
-}
-
-void Workspace::install_settings() {
-    ImGuiSettingsHandler settings;
-    settings.TypeName = "VulcalWorkspace";
-    settings.TypeHash = ImHashStr(settings.TypeName);
-    settings.UserData = this;
-    settings.ClearAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler) {
-        static_cast<Workspace*>(handler->UserData)->visibility_.clear();
-    };
-    settings.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, const char* section) -> void* {
-        if (std::string_view(section) != "Windows") return nullptr;
-        auto* workspace = static_cast<Workspace*>(handler->UserData);
-        workspace->visibility_.clear();
-        return workspace;
-    };
-    settings.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line) {
-        const std::string_view value(line);
-        const auto split = value.find('=');
-        if (split == std::string_view::npos || split == 0) return;
-        const auto open = value.substr(split + 1);
-        if (open == "0" || open == "1")
-            static_cast<Workspace*>(entry)->visibility_[std::string(value.substr(0, split))] = open == "1";
-    };
-    settings.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* handler, ImGuiTextBuffer* buffer) {
-        buffer->append("[VulcalWorkspace][Windows]\n");
-        for (const auto& [id, open]: static_cast<Workspace*>(handler->UserData)->visibility_)
-            buffer->appendf("%s=%d\n", id.c_str(), static_cast<int>(open));
-        buffer->append("\n");
-    };
-    ImGui::AddSettingsHandler(&settings);
 }
 
 void Workspace::dock_windows(bool compact) {
