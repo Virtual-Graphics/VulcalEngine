@@ -6,11 +6,13 @@
 #include "vulcal_editor/plugins/builtin_plugins.h"
 #include "vulcal_editor/plugins/command_search.h"
 #include "vulcal_editor/plugins/console_plugin.h"
+#include "vulcal_editor/plugins/preferences_plugin.h"
 #include "vulcal_editor/plugins/workspace_plugin.h"
 #include "engine/application.h"
 #include "render/frame_graph/builder.h"
 #include "scene/components.h"
 
+#include <IconsLucide.h>
 #include <SDL3/SDL.h>
 #include <gtest/gtest.h>
 #include <imgui.h>
@@ -899,6 +901,122 @@ struct ConsoleClipboard {
         platform.Platform_ClipboardUserData = data;
     }
 };
+
+TEST_F(EditorLayerTest, PreferencesOpenByShortcutEditNativePropertiesAndSurviveWorkspaceSwitchButNotRestart) {
+    using namespace editor;
+    ScriptProject settings;
+    auto& registry = layer_->registry();
+    registry.preferences().initialize(settings.directory);
+    registry.workspace().initialize(settings.directory);
+    ASSERT_FALSE(ImGui::FindWindowByName("###editor.preferences"));
+    press_ctrl_shortcut(ImGuiKey_Comma);
+    auto* window = ImGui::FindWindowByName("###editor.preferences");
+    ASSERT_NE(window, nullptr);
+    ASSERT_TRUE(window->Active);
+    EXPECT_EQ(window->DockId, 0u);
+    EXPECT_TRUE(window->Flags & ImGuiWindowFlags_NoSavedSettings);
+    ASSERT_EQ(window->DC.ChildWindows.size(), 2);
+    auto* contents = window->DC.ChildWindows.back();
+    const auto section = contents->GetID("vulcal.viewport");
+    ImGui::ActivateItemByID(ImHashStr("##value", 0, ImHashStr("invert_y", 0, section)));
+    frame();
+    frame();
+    EXPECT_TRUE(registry.context().preferences().get<CameraPreferences>().invert_y_);
+    EXPECT_TRUE(registry.preferences().dirty());
+    EXPECT_FALSE(layer_->session().document().scene_dirty());
+    EXPECT_FALSE(layer_->session().document().can_undo());
+    ImGui::ActivateItemByID(ImHashStr(ICON_LC_ROTATE_CCW "  Reset Section", 0, section));
+    frame();
+    frame();
+    EXPECT_FALSE(registry.preferences().get<CameraPreferences>().invert_y_);
+    registry.preferences().set(CameraPreferences{ .move_speed_ = 12 });
+    registry.workspace().request({ WorkspaceAction::Duplicate, {}, "Debug" });
+    frame();
+    frame();
+    EXPECT_TRUE(window->Active);
+    EXPECT_EQ(registry.preferences().get<CameraPreferences>().move_speed_, 12);
+    application_.reset(); // Shutdown must flush even before the debounce expires.
+    const auto layout = WorkspaceStorage(settings.directory).load("layout");
+    EXPECT_FALSE(layout.layout_.contains("editor.preferences"));
+    EXPECT_FALSE(layout.plugins_.at("vulcal.viewport")["data"]["move_speed"]);
+    start_layer(settings.directory);
+    EXPECT_FALSE(ImGui::FindWindowByName("###editor.preferences"));
+    EXPECT_EQ(layer_->registry().preferences().get<CameraPreferences>().move_speed_, 12);
+    EXPECT_EQ(layer_->registry().workspace().active().name_, "Debug");
+    application_.reset();
+}
+
+TEST_F(EditorLayerTest, PreferencesSearchUsesPropertyLabelsAndHandlesPluginRemovalWhileOpen) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    press_key(ImGuiKey_F3);
+    ImGui::GetIO().AddInputCharactersUTF8("edit.preferences");
+    frame();
+    press_key(ImGuiKey_Enter);
+    auto* window = ImGui::FindWindowByName("###editor.preferences");
+    ASSERT_NE(window, nullptr);
+    ASSERT_TRUE(window->Active);
+    click({ window->DC.CursorStartPos.x + 20, window->DC.CursorStartPos.y + 10 });
+    ImGui::GetIO().AddInputCharactersUTF8("SAVE delay");
+    frame();
+    press_key(ImGuiKey_Enter);
+    ASSERT_EQ(window->DC.ChildWindows.size(), 2);
+    auto* contents = window->DC.ChildWindows.back();
+    const auto section = contents->GetID("vulcal.workspace");
+    ImGui::ActivateItemByID(ImHashStr("##value", 0, ImHashStr("auto_save", 0, section)));
+    frame();
+    frame();
+    EXPECT_FALSE(registry.preferences().get<WorkspacePreferences>().auto_save_);
+    EXPECT_TRUE(registry.remove_plugin(WorkspacePlugin::id));
+    frame();
+    EXPECT_TRUE(window->Active);
+    EXPECT_FALSE(registry.preferences().find<WorkspacePreferences>());
+    EXPECT_FALSE(registry.add_plugin<WorkspacePlugin>().preferences_.auto_save_);
+    frame();
+    press_key(ImGuiKey_Escape);
+    EXPECT_FALSE(window->Active);
+    EXPECT_TRUE(registry.remove_plugin(PreferencesPlugin::id));
+    EXPECT_FALSE(registry.find(PreferencesPlugin::command));
+    EXPECT_TRUE(registry.preferences().find<CameraPreferences>());
+}
+
+TEST_F(EditorLayerTest, PreferencesRemainAccessibleWhenTheEditorSwitchesToCompactLayout) {
+    press_ctrl_shortcut(ImGuiKey_Comma);
+    auto* window = ImGui::FindWindowByName("###editor.preferences");
+    ASSERT_NE(window, nullptr);
+    auto* host = application_->get_window().handle();
+    ASSERT_TRUE(SDL_SetWindowSize(host, 500, 520));
+    ASSERT_TRUE(SDL_SyncWindow(host));
+    frame();
+    frame();
+    frame();
+    EXPECT_TRUE(window->Active);
+    EXPECT_EQ(window->DC.ChildWindows.size(), 1);
+    EXPECT_GE(window->Pos.x, 0);
+    EXPECT_GE(window->Pos.y, 0);
+    EXPECT_LE(window->Pos.x + window->Size.x, 500);
+    EXPECT_LE(window->Pos.y + window->Size.y, 520);
+    click({ window->DC.CursorStartPos.x + 20, window->DC.CursorStartPos.y + 10 });
+    EXPECT_TRUE(ImGui::GetIO().WantTextInput);
+}
+
+TEST_F(EditorLayerTest, ConsolePreferencesApplyWhenClosedWithoutChangingFilters) {
+    using namespace editor;
+    auto& registry = layer_->registry();
+    const auto ctx = registry.context();
+    ConsoleClipboard clipboard;
+    registry.execute("console.clear", ctx);
+    registry.execute("console.timestamps", ctx);
+    for (int i = 0; i < 70; ++i) spdlog::info("row {}", i);
+    EXPECT_THROW(registry.preferences().set(ConsolePreferences{ 0 }), std::invalid_argument);
+    registry.preferences().set(ConsolePreferences{ 64 });
+    ASSERT_EQ(registry.execute("console.copy", ctx), OperatorResult::Finished);
+    EXPECT_TRUE(clipboard.text.starts_with("[info] row 6\n"));
+    registry.preferences().reset(ConsolePlugin::id);
+    EXPECT_EQ(registry.preferences().get<ConsolePreferences>().max_entries_, 2048u);
+    EXPECT_FALSE(registry.checked("console.timestamps", ctx));
+    EXPECT_FALSE(registry.workspace().is_open("console"));
+}
 
 TEST_F(EditorLayerTest, ConsoleDocksAtTheBottomAndFollowsWorkspaceVisibilityAndSearch) {
     using namespace editor;

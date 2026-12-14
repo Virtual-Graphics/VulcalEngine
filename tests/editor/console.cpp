@@ -41,6 +41,25 @@ TEST_F(ConsoleCapture, FiltersChannelsAndMultilineTextWithoutChangingTheLogger) 
     EXPECT_EQ(source.level(), spdlog::level::trace);
 }
 
+TEST_F(ConsoleCapture, ReducingCapacityImmediatelyTrimsFilteredPointersAndCounts) {
+    source.info("visible");
+    source.debug("hidden");
+    source.error("keep");
+    source.warn("also keep");
+    ASSERT_EQ(log->visible(state).size(), 3);
+    log->set_capacity(2);
+    EXPECT_EQ(log->count(ConsoleGroup::Debug), 0);
+    EXPECT_EQ(log->count(ConsoleGroup::Info), 0);
+    ASSERT_EQ(log->visible(state).size(), 2);
+    EXPECT_EQ(log->visible(state).front()->message_, "keep");
+    source.debug("new hidden");
+    EXPECT_EQ(log->visible(state).size(), 1);
+    log->set_capacity(5);
+    state.debug_ = true;
+    EXPECT_EQ(log->visible(state).size(), 2);
+    EXPECT_THROW(log->set_capacity(0), std::invalid_argument);
+}
+
 TEST_F(ConsoleCapture, EvictsVisibleAndHiddenEntriesAndResetsCountersOnClear) {
     source.info("old");
     source.debug("hidden");

@@ -35,6 +35,38 @@ TEST(WorkspaceAutoSave, DebouncesEditsBoundsWaitAndBacksOffAfterFailure) {
     }
 }
 
+TEST_F(WorkspaceFiles, UserSaveDelayAndDisableOnlyAffectTimedWorkspaceWrites) {
+    EditorSession session;
+    EditorRegistry registry(session);
+    registry.add_plugin<WorkspacePlugin>();
+    auto& prefs = registry.preferences();
+    prefs.initialize(root);
+    auto& ws = registry.workspace();
+    ws.initialize(root);
+    prefs.set(WorkspacePreferences{ false, 4 });
+    ws.update(40);
+    ASSERT_TRUE(ws.dirty());
+    EXPECT_FALSE(files.exists());
+    prefs.update(2);
+    EXPECT_FALSE(prefs.dirty());
+    EXPECT_TRUE(std::filesystem::exists(root / "preferences.yaml"));
+    ws.request({ WorkspaceAction::Save });
+    ws.update(0);
+    EXPECT_TRUE(files.exists());
+    EXPECT_FALSE(ws.dirty());
+    prefs.set(WorkspacePreferences{ true, 4 });
+    EXPECT_THROW(prefs.set(WorkspacePreferences{ true, 0 }), std::invalid_argument);
+    ws.mark_dirty();
+    ws.update(3);
+    EXPECT_TRUE(ws.dirty());
+    ws.update(1);
+    EXPECT_FALSE(ws.dirty());
+    EXPECT_TRUE(prefs.dirty());
+    ws.request({ WorkspaceAction::Reset });
+    ws.update(0);
+    EXPECT_EQ(prefs.get<WorkspacePreferences>().delay_, 4);
+}
+
 TEST_F(WorkspaceFiles, RoundTripsOrderVisibilityLayoutAndUnknownPlugins) {
     WorkspaceCatalog catalog;
     catalog.entries_.push_back({ "42", "Debug" });

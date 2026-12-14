@@ -675,6 +675,24 @@ TEST(EditorCamera, WheelChangesSpeedWithinFinitePositiveBounds) {
     EXPECT_LT(camera.speed(), 10000.0f);
 }
 
+TEST(EditorCamera, NavigationPreferencesKeepTemporarySpeedSeparateAndInvertOnlyVerticalLook) {
+    editor::EditorCamera camera;
+    editor::CameraPreferences prefs{ .move_speed_ = 10, .mouse_sensitivity_ = 0.3f, .scroll_multiplier_ = 2 };
+    camera.configure(prefs);
+    EXPECT_FLOAT_EQ(camera.speed(), 10);
+    camera.update({ .wheel = 1 }, 0);
+    EXPECT_FLOAT_EQ(camera.speed(), 20);
+    prefs.invert_y_ = true;
+    camera.configure(prefs);
+    EXPECT_FLOAT_EQ(camera.speed(), 20);
+    camera.update({ .look_delta = { 1, 3 } }, 0);
+    editor::EditorCamera control;
+    control.update({ .look_delta = { 2, -6 } }, 0);
+    EXPECT_EQ(camera.data(1).view_, control.data(1).view_);
+    camera.configure({});
+    EXPECT_FLOAT_EQ(camera.speed(), 5);
+}
+
 TEST(EditorCamera, ExtremePitchRemainsUprightAndFinite) {
     editor::EditorCamera camera;
     camera.update({ .look_delta = { 0.0f, -100000.0f } }, 0.0f);
