@@ -3,7 +3,7 @@
 #include "asset/asset_manager.h"
 #include "engine/layer.h"
 #include "player_runtime.h"
-#include "scene/scene.h"
+#include "scene/scene_schema.h"
 #include "scene/scene_extractor.h"
 #include "script/script_runtime.h"
 
@@ -26,6 +26,8 @@ class PlayerLayer final : public engine::Layer {
 public:
     explicit PlayerLayer(std::filesystem::path pak_file);
     ~PlayerLayer() override;
+    // Register project components before attaching the layer.
+    scene::SceneSchema& schema() { return schema_; }
     void on_attach() override;
     void on_detach() override;
     void on_update(base::Timestep timestep) override;
@@ -35,9 +37,10 @@ private:
     std::filesystem::path pak_file_;
     std::shared_ptr<resource::PakProvider> resources_;
     Manifest manifest_;
+    scene::SceneSchema schema_;
     std::unique_ptr<scene::Scene> scene_;
     asset::AssetManager assets_;
-    script::ScriptRuntime scripts_;
+    script::ScriptRuntime scripts_{ schema_ };
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<scene::SceneExtractor> extractor_;

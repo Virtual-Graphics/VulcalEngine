@@ -1,4 +1,5 @@
 #pragma once
+
 #include "scene/scene.h"
 
 #include <filesystem>
@@ -13,9 +14,10 @@ namespace vulcal::scene {
 
 class SceneSerializer {
 public:
-    static void serialize(const Scene& scene, const std::filesystem::path& path);
-    static std::unique_ptr<Scene> deserialize(const std::filesystem::path& path);
-    static std::unique_ptr<Scene> deserialize(const resource::ResourceProvider& resources, std::string_view logical_path);
+    static void serialize(const Scene& scene, const std::filesystem::path& path, const SceneSchema& schema = scene_schema());
+    static std::unique_ptr<Scene> deserialize(const std::filesystem::path& path, const SceneSchema& schema = scene_schema());
+    static std::unique_ptr<Scene> deserialize(const resource::ResourceProvider& resources, std::string_view logical_path,
+                                              const SceneSchema& schema = scene_schema());
 };
 
 } // namespace vulcal::scene

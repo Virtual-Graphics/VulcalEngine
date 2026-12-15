@@ -1,15 +1,16 @@
 #include "script/lua/lua_entity.h"
 
 #include "scene/components.h"
-#include "scene/scene.h"
+#include "scene/scene_schema.h"
 #include "script/lua/lua_value.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace vulcal::script::lua {
 
-BoundEntity::BoundEntity(scene::Entity entity)
-        : entity_(entity) {}
+BoundEntity::BoundEntity(scene::Entity entity, const scene::SceneSchema& schema)
+        : entity_(entity), schema_(&schema) {}
 
 std::string BoundEntity::name() const { return require_component<scene::TagComponent>(entity_, "tag").name_; }
 std::string BoundEntity::id() const { return require_component<scene::IDComponent>(entity_, "id").id_.to_string(); }
@@ -46,73 +47,58 @@ void BoundEntity::destroy() {
     if (entity_.valid()) entity_.scene().destroy_entity(entity_);
 }
 
-std::optional<BoundSprite> BoundEntity::sprite() const {
-    if (!entity_.valid() || !entity_.has_component<scene::SpriteRendererComponent>()) return std::nullopt;
-    return BoundSprite{ entity_ };
+std::optional<BoundComponent> BoundEntity::get_component(std::string_view key) const {
+    const auto* binding = schema_->find_binding(key);
+    if (!binding || !valid() || !binding->find_(entity_.scene().registry(), entity_.handle())) return std::nullopt;
+    const auto& types = schema_->registry();
+    const auto& type = types.get(binding->type_);
+    if (!type.attributes().has<reflect::ScriptAttachable>() &&
+        std::ranges::none_of(type.properties(), [](const reflect::PropertyInfo& property) {
+            return property.attributes().has<reflect::Script>();
+        })) return std::nullopt;
+    return BoundComponent{ entity_, types, type, binding->get_ };
 }
 
-std::optional<BoundCamera> BoundEntity::camera() const {
-    if (!entity_.valid() || !entity_.has_component<scene::CameraComponent>()) return std::nullopt;
-    return BoundCamera{ entity_ };
+bool BoundEntity::has_component(std::string_view key) const { return get_component(key).has_value(); }
+
+const scene::ComponentBinding& BoundEntity::require_attachable(std::string_view key) const {
+    if (!valid()) throw std::runtime_error("entity is invalid");
+    const auto* binding = schema_->find_binding(key);
+    if (!binding || binding->required_ || !schema_->registry().get(binding->type_).attributes().has<reflect::ScriptAttachable>()) {
+        throw std::invalid_argument("Scripts cannot add or remove component '" + std::string(key) + "'");
+    }
+    return *binding;
 }
 
-std::optional<BoundLight> BoundEntity::light() const {
-    if (!entity_.valid() || !entity_.has_component<scene::LightComponent>()) return std::nullopt;
-    return BoundLight{ entity_ };
+BoundComponent BoundEntity::add_component(std::string_view key) {
+    const auto& binding = require_attachable(key);
+    binding.attach_(entity_);
+    const auto& types = schema_->registry();
+    return BoundComponent{ entity_, types, types.get(binding.type_), binding.get_ };
 }
 
-std::optional<BoundMesh> BoundEntity::mesh() const {
-    if (!entity_.valid() || !entity_.has_component<scene::MeshRendererComponent>()) return std::nullopt;
-    return BoundMesh{ entity_ };
+bool BoundEntity::remove_component(std::string_view key) {
+    const auto& binding = require_attachable(key);
+    if (!binding.find_(entity_.scene().registry(), entity_.handle())) return false;
+    binding.remove_(entity_);
+    return true;
 }
 
-std::optional<BoundEnvironment> BoundEntity::environment() const {
-    if (!entity_.valid() || !entity_.has_component<scene::EnvironmentComponent>()) return std::nullopt;
-    return BoundEnvironment{ entity_ };
-}
-
-BoundSprite BoundEntity::add_sprite() { return add_sprite({}); }
-
-BoundSprite BoundEntity::add_sprite(const std::string& texture_id) {
+BoundComponent BoundEntity::add_sprite(const std::string& texture_id) {
     const asset::TextureAssetID id{ texture_id.empty() ? base::UUID{} : parse_uuid(texture_id) };
-    auto& sprite             = entity_.add_component<scene::SpriteRendererComponent>();
-    sprite.texture_asset_id_ = id;
-    return BoundSprite{ entity_ };
+    auto sprite = add_component("sprite_renderer");
+    entity_.get_component<scene::SpriteRendererComponent>().texture_asset_id_ = id;
+    return sprite;
 }
 
-BoundCamera BoundEntity::add_camera() {
-    entity_.add_component<scene::CameraComponent>();
-    return BoundCamera{ entity_ };
-}
-
-BoundLight BoundEntity::add_light() {
-    entity_.add_component<scene::LightComponent>();
-    return BoundLight{ entity_ };
-}
-
-BoundMesh BoundEntity::add_mesh(const std::string& mesh_id, const std::string& material_id) {
+BoundComponent BoundEntity::add_mesh(const std::string& mesh_id, const std::string& material_id) {
     const asset::MeshAssetID parsed_mesh{ parse_uuid(mesh_id) };
     const asset::MaterialAssetID parsed_material{ parse_uuid(material_id) };
-    auto& mesh                 = entity_.add_component<scene::MeshRendererComponent>();
-    mesh.mesh_asset_id_        = parsed_mesh;
-    mesh.material_asset_id_    = parsed_material;
-    return BoundMesh{ entity_ };
-}
-
-void BoundEntity::remove_sprite() {
-    if (entity_.valid()) entity_.remove_component<scene::SpriteRendererComponent>();
-}
-
-void BoundEntity::remove_camera() {
-    if (entity_.valid()) entity_.remove_component<scene::CameraComponent>();
-}
-
-void BoundEntity::remove_light() {
-    if (entity_.valid()) entity_.remove_component<scene::LightComponent>();
-}
-
-void BoundEntity::remove_mesh() {
-    if (entity_.valid()) entity_.remove_component<scene::MeshRendererComponent>();
+    auto proxy = add_component("mesh_renderer");
+    auto& mesh = entity_.get_component<scene::MeshRendererComponent>();
+    mesh.mesh_asset_id_ = parsed_mesh;
+    mesh.material_asset_id_ = parsed_material;
+    return proxy;
 }
 
 } // namespace vulcal::script::lua

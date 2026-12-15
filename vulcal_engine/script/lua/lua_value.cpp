@@ -19,16 +19,4 @@ base::UUID parse_uuid(const std::string& value) {
     return base::UUID{ parsed };
 }
 
-void require_size(const std::vector<float>& values, std::size_t expected, const char* name) {
-    if (values.size() != expected) {
-        throw std::invalid_argument(std::string(name) + " expects " + std::to_string(expected) + " values");
-    }
-}
-
-void require_size_3_or_4(const std::vector<float>& values, const char* name) {
-    if (values.size() != 3 && values.size() != 4) {
-        throw std::invalid_argument(std::string(name) + " expects 3 or 4 values");
-    }
-}
-
 } // namespace vulcal::script::lua

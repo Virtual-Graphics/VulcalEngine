@@ -86,6 +86,93 @@ TEST(EditorContext, DuplicateCopiesComponentsWithoutTakingOverThePrimaryCamera) 
     EXPECT_EQ(context.scene_revision(), revision + 1);
 }
 
+TEST(EditorContext, InspectorSchemaIsUsedForSaveAsSaveOpenAndProjectRestore) {
+    struct Health {
+        float current_ = 100.0f;
+        bool operator==(const Health&) const = default;
+    };
+    const auto directory = temporary_directory();
+    std::filesystem::create_directories(directory);
+    editor::EditorContext context;
+    context.schema().component<Health>("test.health", "health").property("current", &Health::current_);
+    vulcal::asset::AssetManager assets;
+    editor::ProjectSession projects(context, assets);
+    projects.create(directory, "Demo");
+    const auto entity = context.create_entity();
+    const auto id = entity.get_component<vulcal::scene::IDComponent>().id_;
+    context.add_component<Health>(entity);
+    const auto path = directory / "assets" / "test.vscene";
+    context.save_scene_as(path);
+    const auto& binding = context.schema().binding(typeid(Health));
+    context.edit_component(entity, binding, [](vulcal::reflect::ValueRef draft) {
+        draft.set(Health{ 50.0f });
+        return false;
+    });
+    EXPECT_FALSE(context.scene_dirty());
+    EXPECT_FLOAT_EQ(entity.get_component<Health>().current_, 100.0f);
+    context.open_scene(path);
+    const auto restored = context.scene().find_by_id(id);
+    ASSERT_TRUE(restored.has_component<Health>());
+    context.edit_component(restored, binding, [](vulcal::reflect::ValueRef draft) {
+        draft.set(Health{ 25.0f });
+        return true;
+    });
+    EXPECT_TRUE(context.scene_dirty());
+    EXPECT_EQ(context.save_scene(), editor::EditorContext::SaveResult::Saved);
+    projects.open(directory / "Demo.vproj");
+    const auto copy = context.scene().find_by_id(id);
+    ASSERT_TRUE(copy.has_component<Health>());
+    EXPECT_FLOAT_EQ(copy.get_component<Health>().current_, 25.0f);
+    std::filesystem::remove_all(directory);
+}
+
+TEST(EditorContext, ProjectComponentsFollowDuplicationAndAreIsolatedDuringPlay) {
+    struct Stats { int score_ = 0; };
+    editor::EditorContext context;
+    context.schema().component<Stats>("game.stats", "stats").property("score", &Stats::score_);
+    context.set_scene(std::make_unique<vulcal::scene::Scene>());
+    const auto original = context.create_entity();
+    original.add_component<Stats>().score_ = 12;
+    context.duplicate_selected_entity();
+    const auto copy = context.selected_entity();
+    ASSERT_TRUE(copy.has_component<Stats>());
+    EXPECT_EQ(copy.get_component<Stats>().score_, 12);
+    copy.get_component<Stats>().score_ = 20;
+    const auto revision = context.scene_revision();
+    context.begin_play();
+    const auto runtime = context.selected_entity();
+    ASSERT_TRUE(runtime.has_component<Stats>());
+    EXPECT_EQ(runtime.get_component<Stats>().score_, 20);
+    runtime.get_component<Stats>().score_ = 99;
+    context.end_play();
+    EXPECT_EQ(context.selected_entity(), copy);
+    EXPECT_EQ(copy.get_component<Stats>().score_, 20);
+    EXPECT_EQ(original.get_component<Stats>().score_, 12);
+    EXPECT_EQ(context.scene_revision(), revision);
+}
+
+TEST(EditorContext, MoveOnlyComponentCannotSilentlyDisappearFromCopies) {
+    struct Cache { std::unique_ptr<int> data_; };
+    editor::EditorContext context;
+    context.schema().component<Cache>("game.cache", "cache");
+    context.set_scene(std::make_unique<vulcal::scene::Scene>());
+    const auto original = context.create_entity();
+    original.add_component<Cache>().data_ = std::make_unique<int>(11);
+    const auto revision = context.scene_revision();
+    try {
+        context.duplicate_selected_entity();
+        FAIL() << "Duplicating a non-copyable component should fail";
+    } catch (const std::logic_error& error) {
+        EXPECT_NE(std::string(error.what()).find("'cache'"), std::string::npos);
+    }
+    EXPECT_EQ(context.scene().registry().view<vulcal::scene::IDComponent>().size(), 1u);
+    EXPECT_THROW(context.begin_play(), std::logic_error);
+    EXPECT_FALSE(context.playing());
+    EXPECT_EQ(context.selected_entity(), original);
+    EXPECT_EQ(*original.get_component<Cache>().data_, 11);
+    EXPECT_EQ(context.scene_revision(), revision);
+}
+
 TEST(EditorContext, DuplicateRejectsEnvironmentWithoutChangingTheScene) {
     using namespace vulcal::scene;
     editor::EditorContext context;

@@ -36,7 +36,9 @@ void validate_build_info(const BuildInfo& info, const std::filesystem::path& pro
 
 } // namespace
 
-ProjectManager::ProjectManager()  = default;
+ProjectManager::ProjectManager() : ProjectManager(vulcal::scene::scene_schema()) {}
+
+ProjectManager::ProjectManager(const vulcal::scene::SceneSchema& schema) : schema_(schema) {}
 
 ProjectManager::ProjectManager(ProjectManager&&) noexcept = default;
 ProjectManager& ProjectManager::operator=(ProjectManager&&) noexcept = default;
@@ -154,7 +156,7 @@ void ProjectManager::open_scene(const std::filesystem::path& scene_file) {
     }
     std::unique_ptr<vulcal::scene::Scene> scene;
     try {
-        scene = vulcal::scene::SceneSerializer::deserialize(scene_file);
+        scene = vulcal::scene::SceneSerializer::deserialize(scene_file, schema_.get());
     } catch (const std::exception& error) {
         base::log::error("[editor] Failed to deserialize scene file from {}: {}", scene_file.string(), error.what());
         throw std::runtime_error("Failed to deserialize scene file from " + scene_file.string() + ": " + error.what());
@@ -180,7 +182,7 @@ void ProjectManager::save_scene(const std::filesystem::path& scene_file) {
         throw std::invalid_argument("Scene must be saved inside the project directory");
     }
     try {
-        vulcal::scene::SceneSerializer::serialize(*opened_scene_, scene_file);
+        vulcal::scene::SceneSerializer::serialize(*opened_scene_, scene_file, schema_.get());
     } catch (const std::exception& error) {
         base::log::error("[editor] Failed to serialize scene to {}: {}", scene_file.string(), error.what());
         throw std::runtime_error("Failed to serialize scene to " + scene_file.string() + ": " + error.what());

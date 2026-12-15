@@ -3,6 +3,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "scene/components.h"
 
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -66,6 +67,29 @@ protected:
     void open_add_component() {
         auto* window = ImGui::FindWindowByName("Inspector");
         click({ window->DC.CursorStartPos.x + 40.0f, window->DC.CursorPosPrevLine.y + ImGui::GetFrameHeight() * 0.5f });
+    }
+
+    // Inspector rows, excluding the UUID text line after Name.
+    ImVec2 inspector_row(int row) {
+        const auto start = ImGui::FindWindowByName("Inspector")->DC.CursorStartPos;
+        return { start.x + 10.0f, start.y + ImGui::GetTextLineHeightWithSpacing() +
+                                row * ImGui::GetFrameHeightWithSpacing() + ImGui::GetFrameHeight() * 0.5f };
+    }
+
+    void enter_number(ImVec2 position, const char* text) {
+        auto& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        click(position);
+        io.AddKeyEvent(ImGuiKey_A, true);
+        frame();
+        io.AddKeyEvent(ImGuiKey_A, false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        io.AddInputCharactersUTF8(text);
+        frame();
+        io.AddKeyEvent(ImGuiKey_Enter, true);
+        frame();
+        io.AddKeyEvent(ImGuiKey_Enter, false);
+        frame();
     }
 
     editor::EditorContext context_;
@@ -187,6 +211,151 @@ TEST_F(EditorPanels, InspectorAddsScriptComponentThroughMenu) {
     open_add_component();
     choose_popup_action(4);
     EXPECT_TRUE(entity.has_component<vulcal::scene::ScriptComponent>());
+}
+
+TEST_F(EditorPanels, RegisteredComponentUsesDefaultWidgetsAndMenuWithoutACustomDrawer) {
+    using namespace vulcal::reflect;
+    enum class Mode { Idle = -7, Moving = 33 };
+    struct Movement {
+        bool hidden_ = false;
+        bool enabled_ = false;
+        bool locked_ = true;
+        float speed_ = 1.0f;
+        Mode mode_ = Mode::Idle;
+    };
+    auto& schema = context_.schema();
+    schema.registry().type<Mode>("test.mode").value("idle", Mode::Idle).value("moving", Mode::Moving);
+    schema.component<Movement>("test.movement", "movement")
+            .display_name("Movement")
+            .property("hidden", &Movement::hidden_, Hidden{})
+            .property("enabled", &Movement::enabled_)
+            .property("locked", &Movement::locked_, ReadOnly{}, Transient{})
+            .property("speed", &Movement::speed_, Range{ 0, 12 }, Step{ 0.25 })
+            .property("mode", &Movement::mode_);
+    const auto entity = context_.create_entity();
+    frame();
+    frame();
+    open_add_component();
+    choose_popup_action(6);
+    ASSERT_TRUE(entity.has_component<Movement>());
+    const auto& component = entity.get_component<Movement>();
+    const auto revision = context_.scene_revision();
+    click(inspector_row(6));
+    EXPECT_TRUE(component.enabled_);
+    EXPECT_FALSE(component.hidden_);
+    click(inspector_row(7));
+    EXPECT_TRUE(component.locked_);
+    EXPECT_EQ(context_.scene_revision(), revision + 1);
+    enter_number(inspector_row(8), "150");
+    EXPECT_FLOAT_EQ(component.speed_, 12.0f);
+    click(inspector_row(9));
+    choose_popup_action(1);
+    EXPECT_EQ(component.mode_, Mode::Moving);
+    click(inspector_row(5), ImGuiMouseButton_Right);
+    choose_popup_action();
+    EXPECT_FALSE(entity.has_component<Movement>());
+}
+
+TEST_F(EditorPanels, IntegerWidgetsPreserveValuesBeyondDoublePrecision) {
+    struct Counters {
+        std::int64_t delta_ = 0;
+        std::uint64_t ticks_ = 0;
+    };
+    context_.schema().component<Counters>("test.counters", "counters")
+            .property("delta", &Counters::delta_)
+            .property("ticks", &Counters::ticks_);
+    const auto entity = context_.create_entity();
+    const auto& counters = entity.add_component<Counters>();
+    frame();
+    frame();
+    enter_number(inspector_row(6), "-9007199254740993");
+    enter_number(inspector_row(7), "9223372036854775809");
+    EXPECT_EQ(counters.delta_, -9007199254740993LL);
+    EXPECT_EQ(counters.ticks_, 9223372036854775809ULL);
+}
+
+TEST_F(EditorPanels, DrawerOverridesAreScopedAndCanDelegateToDefaultWidgets) {
+    using namespace vulcal::reflect;
+    struct Custom {
+        float speed_ = 3.0f;
+        bool enabled_ = false;
+    };
+    context_.schema().component<Custom>("test.custom", "custom")
+            .property("speed", &Custom::speed_, DisplayName{ "Rate" }, Step{ 0.25 })
+            .property("enabled", &Custom::enabled_);
+    const auto entity = context_.create_entity();
+    auto& custom = entity.add_component<Custom>();
+    int calls = 0;
+    inspector_.properties().component<Custom>([](const editor::InspectorGroup& group) {
+        return group.draw_all();
+    });
+    inspector_.properties().field<Custom>("speed", [&](const editor::InspectorField& field) {
+        ++calls;
+        EXPECT_EQ(field.label_, "Rate");
+        EXPECT_FLOAT_EQ(field.step(), 0.25f);
+        if (!ImGui::Button("Reset")) return false;
+        field.value_.set(0.0f);
+        return true;
+    });
+    const auto revision = context_.scene_revision();
+    frame();
+    frame();
+    EXPECT_EQ(calls, 2);
+    EXPECT_EQ(context_.scene_revision(), revision);
+    click(inspector_row(6));
+    EXPECT_FLOAT_EQ(custom.speed_, 0.0f);
+    click(inspector_row(7));
+    EXPECT_TRUE(custom.enabled_);
+    EXPECT_EQ(context_.scene_revision(), revision + 2);
+}
+
+TEST_F(EditorPanels, TransformRotationStoresRadiansAndCameraBoundsFollowTheOtherPlane) {
+    using namespace vulcal::scene;
+    const auto entity = context_.create_entity();
+    auto& camera = entity.add_component<CameraComponent>();
+    camera.perspective_far_ = 3.0f;
+    frame();
+    frame();
+    enter_number(inspector_row(3), "90");
+    EXPECT_NEAR(entity.get_component<TransformComponent>().rotation_.x, glm::radians(90.0f), 1e-5f);
+    auto near_row = inspector_row(9);
+    near_row.y += ImGui::GetTextLineHeightWithSpacing(); // Aspect hint.
+    enter_number(near_row, "100");
+    EXPECT_NEAR(camera.perspective_near_, 2.99f, 1e-5f);
+    EXPECT_FLOAT_EQ(camera.perspective_far_, 3.0f);
+}
+
+TEST_F(EditorPanels, ConditionalLightFieldsAndPlayModeUseTheCurrentInstance) {
+    using namespace vulcal::scene;
+    const auto entity = context_.create_entity();
+    auto& light = entity.add_component<LightComponent>();
+    bool range = false;
+    bool shadows = false;
+    bool read_only = false;
+    inspector_.properties().field<LightComponent>("range", [&](const editor::InspectorField& field) {
+        range = true;
+        read_only = field.value_.read_only();
+        return field.draw_default();
+    });
+    inspector_.properties().field<LightComponent>("shadow_enabled", [&](const editor::InspectorField& field) {
+        shadows = true;
+        return field.draw_default();
+    });
+    frame();
+    EXPECT_TRUE(shadows);
+    EXPECT_FALSE(range);
+    shadows = false;
+    light.type_ = LightType::Point;
+    frame();
+    EXPECT_FALSE(shadows);
+    EXPECT_TRUE(range);
+    EXPECT_FALSE(read_only);
+    context_.begin_play();
+    frame();
+    EXPECT_TRUE(read_only);
+    context_.end_play();
+    frame();
+    EXPECT_FALSE(read_only);
 }
 
 TEST_F(EditorPanels, InspectorAllowsMultipleSceneLights) {

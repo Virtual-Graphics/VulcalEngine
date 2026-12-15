@@ -1,17 +1,22 @@
 #pragma once
 
-#include "scene/entity.h"
 #include "script/lua/lua_components.h"
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <tuple>
+
+namespace vulcal::scene {
+class SceneSchema;
+struct ComponentBinding;
+}
 
 namespace vulcal::script::lua {
 
 class BoundEntity {
 public:
-    explicit BoundEntity(scene::Entity entity);
+    BoundEntity(scene::Entity entity, const scene::SceneSchema& schema);
 
     std::string name() const;
     std::string id() const;
@@ -26,25 +31,18 @@ public:
 
     void destroy();
 
-    std::optional<BoundSprite> sprite() const;
-    std::optional<BoundCamera> camera() const;
-    std::optional<BoundLight> light() const;
-    std::optional<BoundMesh> mesh() const;
-    std::optional<BoundEnvironment> environment() const;
+    std::optional<BoundComponent> get_component(std::string_view key) const;
+    bool has_component(std::string_view key) const;
+    BoundComponent add_component(std::string_view key);
+    bool remove_component(std::string_view key);
 
-    BoundSprite add_sprite();
-    BoundSprite add_sprite(const std::string& texture_id);
-    BoundCamera add_camera();
-    BoundLight add_light();
-    BoundMesh add_mesh(const std::string& mesh_id, const std::string& material_id);
-
-    void remove_sprite();
-    void remove_camera();
-    void remove_light();
-    void remove_mesh();
+    BoundComponent add_sprite(const std::string& texture_id);
+    BoundComponent add_mesh(const std::string& mesh_id, const std::string& material_id);
 
 private:
+    const scene::ComponentBinding& require_attachable(std::string_view key) const;
     scene::Entity entity_;
+    const scene::SceneSchema* schema_;
 };
 
 } // namespace vulcal::script::lua
