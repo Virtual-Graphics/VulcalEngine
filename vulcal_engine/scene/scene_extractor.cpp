@@ -171,11 +171,29 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
 
         const auto mesh = gpu_resources_->resolve(renderer.mesh_asset_id_);
         if (mesh.value_ == 0) continue;
-        const auto material = gpu_resources_->resolve(renderer.material_asset_id_);
-        if (material.value_ == 0) continue;
+
+        std::vector<vulchovy::render::MaterialHandle> materials;
+        if (!renderer.material_slots_.empty()) {
+            materials.reserve(renderer.material_slots_.size());
+            bool all_valid = true;
+            for (const auto& mat_id: renderer.material_slots_) {
+                const auto handle = gpu_resources_->resolve(mat_id);
+                if (handle.value_ == 0) {
+                    all_valid = false;
+                    break;
+                }
+                materials.push_back(handle);
+            }
+            if (!all_valid) continue;
+        } else {
+            const auto material = gpu_resources_->resolve(renderer.material_asset_id_);
+            if (material.value_ == 0) continue;
+            materials.push_back(material);
+        }
+
         data.meshes_.push_back(vulchovy::render::MeshItem{
             .mesh_            = mesh,
-            .material_        = material,
+            .materials_       = std::move(materials),
             .world_transform_ = lookup_world_transform(world_transforms, entity, transform).matrix_,
             .entity_id_       = entt::to_integral(entity) + 1u,
         });

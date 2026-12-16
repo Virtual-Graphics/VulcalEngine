@@ -118,7 +118,7 @@ TEST(AssetImporter, DispatchesObjAndVmatSourcesByExtension) {
     const auto material_source = assets / "material.vmat";
     {
         std::ofstream output(material_source);
-        output << "format_version: 1\nalbedo: [0.2, 0.3, 0.4]\nmetallic: 0.0\nroughness: 0.5\n";
+        output << "format_version: 1\nbase_color_factor: [0.2, 0.3, 0.4]\nmetallic_factor: 0.0\nroughness_factor: 0.5\n";
     }
 
     const auto mesh_result     = apps::asset_import::AssetImporter::import(mesh_source, directory.path(), library);
@@ -191,7 +191,7 @@ TEST(TextureAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedTexture) {
     const auto texture = vulcal::asset::AssetLibrary{ library }.load_texture(first_id);
     EXPECT_EQ(texture.width_, 2u);
     EXPECT_EQ(texture.height_, 2u);
-    EXPECT_EQ(texture.format_, vulchovy::render::TextureFormat::RGBA8);
+    EXPECT_EQ(texture.format_, vulchovy::render::TextureFormat::RGBA8_SRGB);
     ASSERT_EQ(texture.pixels_.size(), 16u);
     EXPECT_EQ(texture.pixels_[0], 40u);
     EXPECT_EQ(texture.pixels_[1], 50u);
@@ -244,11 +244,11 @@ TEST(MaterialAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedMaterial) {
     auto write_source = [&](float diffuse, float shininess) {
         std::ofstream output(source);
         output << "format_version: 1\n"
-                  "albedo: ["
+                  "base_color_factor: ["
                << diffuse
                << ", 0.3, 0.4]\n"
-                  "metallic: 0.75\n"
-                  "roughness: "
+                  "metallic_factor: 0.75\n"
+                  "roughness_factor: "
                << shininess << "\n";
     };
 
@@ -264,11 +264,12 @@ TEST(MaterialAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedMaterial) {
     EXPECT_TRUE(std::filesystem::exists(library / (first_id.to_string() + ".vmatc")));
 
     const auto material = vulcal::asset::AssetLibrary{ library }.load_material(first_id);
-    EXPECT_FLOAT_EQ(material.albedo_.x, 0.7f);
-    EXPECT_FLOAT_EQ(material.albedo_.y, 0.3f);
-    EXPECT_FLOAT_EQ(material.albedo_.z, 0.4f);
-    EXPECT_FLOAT_EQ(material.metallic_, 0.75f);
-    EXPECT_FLOAT_EQ(material.roughness_, 0.25f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.x, 0.7f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.y, 0.3f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.z, 0.4f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.w, 1.0f);
+    EXPECT_FLOAT_EQ(material.metallic_factor_, 0.75f);
+    EXPECT_FLOAT_EQ(material.roughness_factor_, 0.25f);
 }
 
 TEST(MaterialAssetImporter, RejectsSourceWhoseMetadataDeclaresAnotherType) {
@@ -279,7 +280,7 @@ TEST(MaterialAssetImporter, RejectsSourceWhoseMetadataDeclaresAnotherType) {
     const auto source = assets / "mismatch.vmat";
     {
         std::ofstream output(source);
-        output << "format_version: 1\nalbedo: [0.9, 0.9, 0.9]\nmetallic: 0.0\nroughness: 0.5\n";
+        output << "format_version: 1\nbase_color_factor: [0.9, 0.9, 0.9]\nmetallic_factor: 0.0\nroughness_factor: 0.5\n";
     }
     apps::asset_import::write_metadata(apps::asset_import::metadata_path(source),
                                        { .id = base::UUID{ 99 }, .type = vulcal::asset::AssetType::Mesh });

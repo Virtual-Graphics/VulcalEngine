@@ -56,6 +56,8 @@ SceneSchema::SceneSchema() {
                       Script{ .read_only_ = true }, DisplayName{ "Mesh Asset" })
             .property("material_asset_id", &MeshRendererComponent::material_asset_id_,
                       Script{ .read_only_ = true }, DisplayName{ "Material Asset" })
+            .property("material_slots", &MeshRendererComponent::material_slots_,
+                      OptionalField{}, reflect::Hidden{})
             .property("visible", &MeshRendererComponent::visible_, Script{});
 
     component<CameraComponent>("vulcal.camera", "camera")

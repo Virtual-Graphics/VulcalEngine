@@ -46,23 +46,23 @@ std::shared_ptr<const T> load_cooked_asset(AssetCache<T, ID>& cache,
 
 AssetManager::AssetManager(std::filesystem::path assets_lib_dir)
         : library_(std::move(assets_lib_dir)),
-          default_material_(std::make_shared<const vulchovy::render::Material>()) {
+          default_material_(std::make_shared<const MaterialData>()) {
     if (library_.has_provider()) base::log::info("[asset][manager] assets cooked library directory is {}", library_.directory().string());
 }
 
 AssetManager::AssetManager(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib)
         : library_(std::move(provider), std::move(logical_dir_for_lib)),
-          default_material_(std::make_shared<const vulchovy::render::Material>()) {}
+          default_material_(std::make_shared<const MaterialData>()) {}
 
 std::shared_ptr<const vulchovy::render::MeshData> AssetManager::load_mesh(MeshAssetID id) {
     return load_cooked_asset<vulchovy::render::MeshData>(meshes_, library_.directory(), id, "mesh", library_.has_provider(),
                                                 [&] { return library_.load_mesh(id); });
 }
 
-std::shared_ptr<const vulchovy::render::Material> AssetManager::load_material(MaterialAssetID id) {
+std::shared_ptr<const MaterialData> AssetManager::load_material(MaterialAssetID id) {
     if (id.is_nil()) return default_material_;
-    return load_cooked_asset<vulchovy::render::Material>(materials_, library_.directory(), id, "material", library_.has_provider(),
-                                                [&] { return library_.load_material(id); });
+    return load_cooked_asset<MaterialData>(materials_, library_.directory(), id, "material", library_.has_provider(),
+                                           [&] { return library_.load_material(id); });
 }
 
 std::shared_ptr<const vulchovy::render::TextureData> AssetManager::load_texture(TextureAssetID id) {
@@ -79,9 +79,9 @@ MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     return id;
 }
 
-MaterialAssetID AssetManager::add_material(vulchovy::render::Material material) {
+MaterialAssetID AssetManager::add_material(MaterialData material) {
     const auto id = MaterialAssetID::generate();
-    materials_.store(id, std::make_shared<const vulchovy::render::Material>(std::move(material)));
+    materials_.store(id, std::make_shared<const MaterialData>(std::move(material)));
     base::log::debug("[asset][manager] registered material {}", id.to_string());
     return id;
 }

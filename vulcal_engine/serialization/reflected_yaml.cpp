@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 namespace vulcal::serialization {
 namespace {
@@ -51,7 +52,8 @@ void visit_fields(const reflect::Registry& types, reflect::ValueRef object, Visi
                 std::string, glm::vec2, glm::vec3, glm::vec4, glm::quat, 
                 asset::TextureAssetID,
                 asset::MeshAssetID, 
-                asset::MaterialAssetID>(field, leaf)) 
+                asset::MaterialAssetID,
+                std::vector<asset::MaterialAssetID>>(field, leaf)) 
             { 
                 continue;
             }
@@ -107,6 +109,26 @@ YAML::Node encode(reflect::ValueRef field, std::type_identity<asset::AssetID<Tag
 template<typename Tag>
 void decode(const YAML::Node& data, const reflect::PropertyInfo&, reflect::ValueRef field, std::type_identity<asset::AssetID<Tag>>) {
     field.set(asset::AssetID<Tag>{ data.as<std::uint64_t>() });
+}
+
+YAML::Node encode(reflect::ValueRef field, std::type_identity<std::vector<asset::MaterialAssetID>>) {
+    YAML::Node seq(YAML::NodeType::Sequence);
+    seq.SetStyle(YAML::EmitterStyle::Flow);
+    for (const auto& id: field.get<std::vector<asset::MaterialAssetID>>()) {
+        seq.push_back(id.value());
+    }
+    return seq;
+}
+
+void decode(const YAML::Node& data, const reflect::PropertyInfo&, reflect::ValueRef field,
+            std::type_identity<std::vector<asset::MaterialAssetID>>) {
+    if (!data.IsSequence()) throw std::runtime_error("Expected a YAML sequence of material asset IDs");
+    std::vector<asset::MaterialAssetID> ids;
+    ids.reserve(data.size());
+    for (const auto& entry: data) {
+        ids.emplace_back(entry.as<std::uint64_t>());
+    }
+    field.set(std::move(ids));
 }
 
 YAML::Node encode(reflect::ValueRef field, const reflect::TypeInfo& type) {

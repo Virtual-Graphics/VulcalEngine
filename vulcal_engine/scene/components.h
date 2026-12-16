@@ -40,6 +40,7 @@ struct TransformComponent {
 struct MeshRendererComponent {
     asset::MeshAssetID mesh_asset_id_;
     asset::MaterialAssetID material_asset_id_;
+    std::vector<asset::MaterialAssetID> material_slots_;
     bool visible_ = true;
     bool operator==(const MeshRendererComponent&) const = default;
 };

@@ -46,7 +46,7 @@ vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     return MeshAsset::read(provider_->read_binary(logical_path));
 }
 
-vulchovy::render::Material AssetLibrary::load_material(MaterialAssetID id) const {
+MaterialData AssetLibrary::load_material(MaterialAssetID id) const {
     if (id.is_nil()) {
         throw std::invalid_argument("Cannot load a material with an empty asset ID");
     }

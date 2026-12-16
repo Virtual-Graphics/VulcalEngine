@@ -64,8 +64,10 @@ protected:
     static render::MeshData quad() {
         render::MeshData mesh;
         mesh.vertices_ = {
-            { { -1, -1, 0 }, { 0, 0, 1 } }, { { 1, -1, 0 }, { 0, 0, 1 } },
-            { { 1, 1, 0 }, { 0, 0, 1 } }, { { -1, 1, 0 }, { 0, 0, 1 } },
+            { { -1, -1, 0 }, { 0, 0, 1 }, { 0, 0 }, { 1, 0, 0, 1 } },
+            { {  1, -1, 0 }, { 0, 0, 1 }, { 1, 0 }, { 1, 0, 0, 1 } },
+            { {  1,  1, 0 }, { 0, 0, 1 }, { 1, 1 }, { 1, 0, 0, 1 } },
+            { { -1,  1, 0 }, { 0, 0, 1 }, { 0, 1 }, { 1, 0, 0, 1 } },
         };
         mesh.indices_ = { 0, 1, 2, 2, 3, 0 };
         return mesh;
@@ -88,8 +90,8 @@ TEST_F(RHIRenderingTest, WindowRenderingUsesExplicitFramebufferSize) {
     data.environment_.ambient_color_ = { 1, 1, 1 };
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
     data.meshes_.push_back({
-        .mesh_ = renderer_->create_mesh(quad()),
-        .material_ = renderer_->create_material({ .albedo_ = { 1, 0, 0 } }),
+        .mesh_            = renderer_->create_mesh(quad()),
+        .materials_       = { renderer_->create_material({ .base_color_factor_ = { 1, 0, 0, 1 } }) },
         .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.5f, 0.5f, 1.0f }),
     });
 
@@ -232,7 +234,7 @@ TEST_F(RHIRenderingTest, SpritesSampleUploadedTexelsAndTheWhiteFallback) {
 
 TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiverAfterMapResize) {
     const auto mesh = renderer_->create_mesh(quad());
-    const auto material = renderer_->create_material({ .albedo_ = { 1, 1, 1 }, .metallic_ = 0.0f, .roughness_ = 1.0f });
+    const auto material = renderer_->create_material({ .base_color_factor_ = { 1, 1, 1, 1 }, .metallic_factor_ = 0.0f, .roughness_factor_ = 1.0f });
     render::RenderData data;
     data.camera_.position_   = { 0, 0, 4 };
     data.camera_.view_       = glm::lookAt(data.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
@@ -248,9 +250,9 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
     light.shadow_.near_        = 0.1f;
     light.shadow_.far_         = 10;
     light.shadow_.normal_bias_ = 0;
-    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material });
+    data.meshes_.push_back({ .mesh_ = mesh, .materials_ = { material } });
     data.meshes_.push_back({ .mesh_            = mesh,
-                           .material_        = material,
+                           .materials_       = { material },
                            .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, 0.5f })
                                                * glm::scale(glm::mat4{ 1 }, { 0.2f, 0.2f, 1 }) });
     // The camera sees the occluder at x=0. Light rays cast its shadow at x=0.5.
@@ -276,11 +278,11 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
 
 TEST_F(RHIRenderingTest, SpriteLoadsSceneColorAndDepthAcrossScopesAndFrames) {
     const auto mesh = renderer_->create_mesh(quad());
-    const auto material = renderer_->create_material({ .albedo_ = { 1, 0, 0 } });
+    const auto material = renderer_->create_material({ .base_color_factor_ = { 1, 0, 0, 1 } });
     render::RenderData data;
     data.environment_.ambient_color_ = { 1, 1, 1 };
     data.environment_.clear_color_ = { 0, 0, 1, 1 };
-    data.meshes_.push_back({ .mesh_ = mesh, .material_ = material,
+    data.meshes_.push_back({ .mesh_ = mesh, .materials_ = { material },
         .world_transform_ = glm::translate(glm::mat4{ 1 }, { -0.5f, 0, -0.5f }) *
                             glm::scale(glm::mat4{ 1 }, { 0.5f, 1, 1 }) });
     render::SpriteItem sprite;
@@ -529,8 +531,8 @@ TEST_F(RHIRenderingTest, RendererPickPassResolvesFrontMostMeshAndBackground) {
     scene.camera_.projection_ = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 10.0f);
     scene.camera_.position_   = { 0.0f, 0.0f, 0.0f };
     // Farther mesh (z = -5) with entity_id 10, closer mesh (z = -2) with entity_id 20.
-    scene.meshes_.push_back({ mesh, mat, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -5.0f }), 10u });
-    scene.meshes_.push_back({ mesh, mat, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -2.0f }), 20u });
+    scene.meshes_.push_back({ mesh, { mat }, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -5.0f }), 10u });
+    scene.meshes_.push_back({ mesh, { mat }, glm::translate(glm::mat4(1.0f), { 0.0f, 0.0f, -2.0f }), 20u });
 
     const auto& attachments = target_->attachments();
     const auto run_pick = [&](std::uint32_t px, std::uint32_t py) {
@@ -657,7 +659,7 @@ TEST_F(RHIRenderingTest, HDRBloomAndToneMappingSpreadsBrightGlowAndCompressesRan
 
 TEST_F(RHIRenderingTest, DeferredPBRPointLightIlluminatesLocallyByRange) {
     const auto mesh     = renderer_->create_mesh(quad());
-    const auto material = renderer_->create_material({ .albedo_ = { 1.0f, 1.0f, 1.0f }, .metallic_ = 0.0f, .roughness_ = 0.8f });
+    const auto material = renderer_->create_material({ .base_color_factor_ = { 1.0f, 1.0f, 1.0f, 1.0f }, .metallic_factor_ = 0.0f, .roughness_factor_ = 0.8f });
     render::RenderData scene;
     scene.camera_.position_   = { 0.0f, 0.0f, 2.0f };
     scene.camera_.view_       = glm::lookAt(scene.camera_.position_, glm::vec3{ 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f });
@@ -668,7 +670,7 @@ TEST_F(RHIRenderingTest, DeferredPBRPointLightIlluminatesLocallyByRange) {
     scene.environment_.bloom_enabled_ = false;
     scene.meshes_.push_back({
         .mesh_            = mesh,
-        .material_        = material,
+        .materials_       = { material },
         .world_transform_ = glm::scale(glm::mat4{ 1.0f }, { 2.0f, 2.0f, 1.0f }),
     });
     scene.point_lights_.push_back({
@@ -747,9 +749,9 @@ void main() {
 TEST_F(RHIRenderingTest, DeferredPBRIBLIlluminatesMetallicSurfaceFromEnvironmentWithoutDirectLights) {
     const auto mesh     = renderer_->create_mesh(quad());
     const auto material = renderer_->create_material({
-        .albedo_    = { 1.0f, 0.85f, 0.6f },
-        .metallic_  = 1.0f,
-        .roughness_ = 0.15f,
+        .base_color_factor_ = { 1.0f, 0.85f, 0.6f, 1.0f },
+        .metallic_factor_   = 1.0f,
+        .roughness_factor_  = 0.15f,
     });
     render::RenderData scene;
     scene.camera_.position_   = { 0.0f, 0.0f, 2.0f };
@@ -761,7 +763,7 @@ TEST_F(RHIRenderingTest, DeferredPBRIBLIlluminatesMetallicSurfaceFromEnvironment
     scene.environment_.hdr_enabled_    = true;
     scene.environment_.bloom_enabled_  = false;
     scene.environment_.ibl_intensity_  = 1.0f;
-    scene.meshes_.push_back({ .mesh_ = mesh, .material_ = material });
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { material } });
 
     render_frame(scene, target_->attachments());
     const auto lit = pixel(64, 64);
@@ -775,5 +777,125 @@ TEST_F(RHIRenderingTest, DeferredPBRIBLIlluminatesMetallicSurfaceFromEnvironment
     EXPECT_LT(unlit[0], 5u);
     EXPECT_LT(unlit[1], 5u);
     EXPECT_LT(unlit[2], 5u);
+}
+
+TEST_F(RHIRenderingTest, PBRTexturedBaseColorAndAlphaMaskDiscard) {
+    render::TextureData tex_data;
+    tex_data.width_      = 2;
+    tex_data.height_     = 1;
+    tex_data.format_     = render::TextureFormat::RGBA8_SRGB;
+    tex_data.min_filter_ = render::TextureFilter::Nearest;
+    tex_data.mag_filter_ = render::TextureFilter::Nearest;
+    tex_data.wrap_u_     = render::TextureWrap::ClampToEdge;
+    tex_data.wrap_v_     = render::TextureWrap::ClampToEdge;
+    // Left texel: opaque green; right texel: transparent red (discarded by AlphaMask).
+    tex_data.pixels_ = { 0, 255, 0, 255, 255, 0, 0, 0 };
+
+    const auto tex  = renderer_->create_texture(tex_data);
+    const auto mesh = renderer_->create_mesh(quad());
+    const auto mat  = renderer_->create_material({
+        .base_color_factor_  = { 1.0f, 1.0f, 1.0f, 1.0f },
+        .base_color_texture_ = tex,
+        .alpha_mode_         = render::AlphaMode::Mask,
+        .alpha_cutoff_       = 0.5f,
+    });
+
+    render::RenderData scene;
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 1, 1 };
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { mat } });
+
+    render_frame(scene, target_->attachments());
+    EXPECT_EQ(pixel(32, 64), (Pixel{ 0, 255, 0, 255 }));
+    EXPECT_EQ(pixel(96, 64), (Pixel{ 0, 0, 255, 255 }));
+}
+
+TEST_F(RHIRenderingTest, PBRDoubleSidedRendersBackface) {
+    render::MeshData back_quad = quad();
+    back_quad.indices_         = { 0, 3, 2, 2, 1, 0 }; // CW winding (backface)
+    const auto mesh            = renderer_->create_mesh(back_quad);
+    const auto single_sided    = renderer_->create_material({
+        .base_color_factor_ = { 1, 0, 0, 1 },
+        .double_sided_      = false,
+    });
+    const auto double_sided = renderer_->create_material({
+        .base_color_factor_ = { 1, 0, 0, 1 },
+        .double_sided_      = true,
+    });
+
+    render::RenderData scene;
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 1, 1 };
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { single_sided } });
+
+    render_frame(scene, target_->attachments());
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 0, 255, 255 })); // culled
+
+    scene.meshes_[0].materials_ = { double_sided };
+    render_frame(scene, target_->attachments());
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 })); // rendered
+}
+
+TEST_F(RHIRenderingTest, SubMeshMultiMaterialRendersDistinctSlots) {
+    render::MeshData split;
+    split.vertices_ = {
+        { { -1, -1, 0 }, { 0, 0, 1 }, { 0, 0 }, { 1, 0, 0, 1 } },
+        { {  0, -1, 0 }, { 0, 0, 1 }, { 0.5f, 0 }, { 1, 0, 0, 1 } },
+        { {  0,  1, 0 }, { 0, 0, 1 }, { 0.5f, 1 }, { 1, 0, 0, 1 } },
+        { { -1,  1, 0 }, { 0, 0, 1 }, { 0, 1 }, { 1, 0, 0, 1 } },
+        { {  1, -1, 0 }, { 0, 0, 1 }, { 1, 0 }, { 1, 0, 0, 1 } },
+        { {  1,  1, 0 }, { 0, 0, 1 }, { 1, 1 }, { 1, 0, 0, 1 } },
+    };
+    split.indices_   = { 0, 1, 2, 2, 3, 0, 1, 4, 5, 5, 2, 1 };
+    split.submeshes_ = {
+        { .index_offset_ = 0, .index_count_ = 6, .material_slot_ = 0 },
+        { .index_offset_ = 6, .index_count_ = 6, .material_slot_ = 1 },
+    };
+
+    const auto mesh  = renderer_->create_mesh(split);
+    const auto red   = renderer_->create_material({ .base_color_factor_ = { 1, 0, 0, 1 } });
+    const auto green = renderer_->create_material({ .base_color_factor_ = { 0, 1, 0, 1 } });
+
+    render::RenderData scene;
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { red, green } });
+
+    render_frame(scene, target_->attachments());
+    EXPECT_EQ(pixel(32, 64), (Pixel{ 255, 0, 0, 255 }));
+    EXPECT_EQ(pixel(96, 64), (Pixel{ 0, 255, 0, 255 }));
+}
+
+TEST_F(RHIRenderingTest, ForwardTransparentPassBlendsOverOpaqueBackToFront) {
+    const auto mesh        = renderer_->create_mesh(quad());
+    const auto opaque_blue = renderer_->create_material({ .base_color_factor_ = { 0, 0, 1, 1 } });
+    const auto glass_red   = renderer_->create_material({
+        .base_color_factor_ = { 1, 0, 0, 0.5f },
+        .alpha_mode_        = render::AlphaMode::Blend,
+    });
+
+    render::RenderData scene;
+    scene.camera_.position_           = { 0, 0, 4 };
+    scene.camera_.view_               = glm::lookAt(scene.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
+    scene.camera_.projection_         = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.1f, 10.0f);
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    // Opaque blue at z = -1, transparent red at z = 0 (closer to camera).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { opaque_blue },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, -1 }),
+    });
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { glass_red },
+        .world_transform_ = glm::mat4{ 1 },
+    });
+
+    render_frame(scene, target_->attachments());
+    const auto blended = pixel(64, 64);
+    EXPECT_NEAR(blended[0], 186, 4); // sRGB(~0.5 linear)
+    EXPECT_EQ(blended[1], 0u);
+    EXPECT_NEAR(blended[2], 186, 4);
 }
 } // namespace

@@ -39,7 +39,7 @@ vulcal::asset::TextureAssetID TextureAssetImporter::import(
     vulchovy::render::TextureData texture;
     texture.width_          = image.width;
     texture.height_         = image.height;
-    texture.format_         = is_hdr ? vulchovy::render::TextureFormat::RGBA32Float : vulchovy::render::TextureFormat::RGBA8;
+    texture.format_         = is_hdr ? vulchovy::render::TextureFormat::RGBA32Float : vulchovy::render::TextureFormat::RGBA8_SRGB;
     texture.pixels_         = image.pixels;
 
     const auto meta         = metadata_path(source_file);

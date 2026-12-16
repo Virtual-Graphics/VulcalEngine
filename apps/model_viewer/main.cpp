@@ -45,28 +45,28 @@ public:
         extractor_                     = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
         const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));
 
-        vulchovy::render::Material material;
-        material.albedo_                   = glm::vec3{ 0.9f };
-        material.metallic_                 = 0.0f;
-        material.roughness_                = 0.5f;
+        vulcal::asset::MaterialData material;
+        material.base_color_factor_        = glm::vec4{ 0.9f, 0.9f, 0.9f, 1.0f };
+        material.metallic_factor_          = 0.0f;
+        material.roughness_factor_         = 0.5f;
         const auto model_material_asset_id = assets_.add_material(material);
 
         vulchovy::render::MeshData ground_data;
         const float half      = 20.0f;
         const float y         = -1.05f;
         ground_data.vertices_ = {
-            { { -half, y, -half }, { 0.0f, 1.0f, 0.0f } },
-            {  { half, y, -half }, { 0.0f, 1.0f, 0.0f } },
-            {   { half, y, half }, { 0.0f, 1.0f, 0.0f } },
-            {  { -half, y, half }, { 0.0f, 1.0f, 0.0f } },
+            { { -half, y, -half }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
+            {  { half, y, -half }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
+            {   { half, y, half }, { 0.0f, 1.0f, 0.0f }, { 1.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
+            {  { -half, y, half }, { 0.0f, 1.0f, 0.0f }, { 0.0f, 1.0f }, { 1.0f, 0.0f, 0.0f, 1.0f } },
         };
-        ground_data.indices_            = { 0, 1, 2, 2, 3, 0 };
+        ground_data.indices_            = { 0, 3, 2, 2, 1, 0 };
         const auto ground_mesh_asset_id = assets_.add_mesh(std::move(ground_data));
 
-        vulchovy::render::Material ground_material;
-        ground_material.albedo_             = glm::vec3{ 0.55f, 0.57f, 0.6f };
-        ground_material.metallic_           = 0.0f;
-        ground_material.roughness_          = 0.85f;
+        vulcal::asset::MaterialData ground_material;
+        ground_material.base_color_factor_  = glm::vec4{ 0.55f, 0.57f, 0.6f, 1.0f };
+        ground_material.metallic_factor_    = 0.0f;
+        ground_material.roughness_factor_   = 0.85f;
         const auto ground_material_asset_id = assets_.add_material(ground_material);
 
         scene_                              = std::make_unique<vulcal::scene::Scene>();
