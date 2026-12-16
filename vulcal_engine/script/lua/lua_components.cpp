@@ -137,6 +137,7 @@ sol::object BoundComponent::read(std::string_view name, sol::this_state state) c
             return write_vector(state, glm::vec4{ q.x, q.y, q.z, q.w });
         }
         if (type == typeid(asset::TextureAssetID)) return push(field.get<asset::TextureAssetID>().to_string());
+        if (type == typeid(asset::AudioAssetID)) return push(field.get<asset::AudioAssetID>().to_string());
         if (type == typeid(asset::MeshAssetID)) return push(field.get<asset::MeshAssetID>().to_string());
         if (type == typeid(asset::MaterialAssetID)) return push(field.get<asset::MaterialAssetID>().to_string());
         if (const auto* info = types_.find(type); info && info->is_enum()) return push(info->enum_name(field));
@@ -173,6 +174,7 @@ void BoundComponent::write(std::string_view name, sol::stack_object value) const
         const auto text = value.as<std::string>();
         if (type == typeid(std::string)) return field.set(text);
         if (type == typeid(asset::TextureAssetID)) return field.set(asset::TextureAssetID{ parse_uuid(text) });
+        if (type == typeid(asset::AudioAssetID)) return field.set(asset::AudioAssetID{ parse_uuid(text) });
         if (type == typeid(asset::MeshAssetID)) return field.set(asset::MeshAssetID{ parse_uuid(text) });
         if (type == typeid(asset::MaterialAssetID)) return field.set(asset::MaterialAssetID{ parse_uuid(text) });
         if (const auto* info = types_.find(type); info && info->is_enum()) return info->get_value(text).apply(field);

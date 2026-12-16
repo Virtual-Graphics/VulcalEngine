@@ -1,6 +1,7 @@
 #pragma once
 
 #include "asset/asset_id.h"
+#include "asset/res/audio_asset.h"
 #include "asset/res/material_asset.h"
 #include "asset/res/prefab_asset.h"
 #include "render/resources/mesh_data.h"
@@ -27,10 +28,12 @@ public:
     MaterialData load_material(MaterialAssetID id) const;
     vulchovy::render::TextureData load_texture(TextureAssetID id) const;
     PrefabData load_prefab(PrefabAssetID id) const;
+    AudioData load_audio(AudioAssetID id) const;
     std::filesystem::path mesh_path(MeshAssetID id) const;
     std::filesystem::path material_path(MaterialAssetID id) const;
     std::filesystem::path texture_path(TextureAssetID id) const;
     std::filesystem::path prefab_path(PrefabAssetID id) const;
+    std::filesystem::path audio_path(AudioAssetID id) const;
 
     const std::filesystem::path& directory() const { return directory_; }
     bool has_provider() const { return static_cast<bool>(provider_); }

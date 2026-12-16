@@ -124,4 +124,11 @@ BoundComponent BoundEntity::add_mesh(const std::string& mesh_id, const std::stri
     return proxy;
 }
 
+BoundComponent BoundEntity::add_audio_source(const std::string& audio_id) {
+    const asset::AudioAssetID id{ audio_id.empty() ? base::UUID{} : parse_uuid(audio_id) };
+    auto proxy = add_component("audio_source");
+    entity_.get_component<scene::AudioSourceComponent>().audio_asset_id_ = id;
+    return proxy;
+}
+
 } // namespace vulcal::script::lua

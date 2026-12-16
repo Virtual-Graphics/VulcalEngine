@@ -43,6 +43,9 @@ public:
 
     BoundComponent add_sprite(const std::string& texture_id);
     BoundComponent add_mesh(const std::string& mesh_id, const std::string& material_id);
+    BoundComponent add_audio_source(const std::string& audio_id);
+
+    scene::Entity native_entity() const { return entity_; }
 
 private:
     const scene::ComponentBinding& require_attachable(std::string_view key) const;

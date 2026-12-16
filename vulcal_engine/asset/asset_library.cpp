@@ -1,5 +1,6 @@
 #include "asset/asset_library.h"
 
+#include "asset/res/audio_asset.h"
 #include "asset/res/material_asset.h"
 #include "asset/res/mesh_asset.h"
 #include "asset/res/prefab_asset.h"
@@ -34,6 +35,7 @@ std::filesystem::path AssetLibrary::mesh_path(MeshAssetID id) const { return dir
 std::filesystem::path AssetLibrary::material_path(MaterialAssetID id) const { return directory_ / (id.to_string() + ".vmatc"); }
 std::filesystem::path AssetLibrary::texture_path(TextureAssetID id) const { return directory_ / (id.to_string() + ".vtex"); }
 std::filesystem::path AssetLibrary::prefab_path(PrefabAssetID id) const { return directory_ / (id.to_string() + ".vprefab"); }
+std::filesystem::path AssetLibrary::audio_path(AudioAssetID id) const { return directory_ / (id.to_string() + ".vaudio"); }
 
 vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     if (id.is_nil()) {
@@ -86,6 +88,20 @@ PrefabData AssetLibrary::load_prefab(PrefabAssetID id) const {
             logical_directory_.empty() ? id.to_string() + ".vprefab" : logical_directory_ + "/" + id.to_string() + ".vprefab";
     base::log::debug("[asset][library] loading prefab {} from {}", id.to_string(), logical_path);
     return PrefabAsset::read(provider_->read_binary(logical_path));
+}
+
+AudioData AssetLibrary::load_audio(AudioAssetID id) const {
+    if (id.is_nil()) {
+        throw std::invalid_argument("Cannot load audio with an empty asset ID");
+    }
+    if (!provider_) {
+        throw std::runtime_error("No resource provider is configured for runtime assets");
+    }
+
+    const auto logical_path =
+            logical_directory_.empty() ? id.to_string() + ".vaudio" : logical_directory_ + "/" + id.to_string() + ".vaudio";
+    base::log::debug("[asset][library] loading audio {} from {}", id.to_string(), logical_path);
+    return AudioAsset::read(provider_->read_binary(logical_path));
 }
 
 } // namespace vulcal::asset

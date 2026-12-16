@@ -2,8 +2,10 @@
 
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
+#include "asset_import/importers/audio_asset_importer.h"
 #include "asset_import/importers/fbx_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
+#include "audio/audio_engine.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/importers/obj_asset_importer.h"
 #include "asset_import/importers/texture_asset_importer.h"
@@ -32,6 +34,7 @@ const apps::nfd::FileFilter model_filter{ "3D Model", "gltf,glb,fbx" };
 const apps::nfd::FileFilter material_filter{ "Vulcal Material", "vmat" };
 const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga,dds" };
 const apps::nfd::FileFilter skybox_filter{ "Skybox Image", "hdr,exr,png,jpg,jpeg,bmp,tga" };
+const apps::nfd::FileFilter audio_filter{ "Audio", "wav,mp3,ogg,flac" };
 const apps::nfd::FileFilter script_filter{ "Lua Script", "lua" };
 
 std::filesystem::path absolute_path(const std::filesystem::path& path) {
@@ -232,6 +235,9 @@ void EditorActions::import_model_asset() {
                 case vulcal::asset::AssetType::Prefab:
                     assets_.invalidate(vulcal::asset::PrefabAssetID{ sub.id });
                     break;
+                case vulcal::asset::AssetType::Audio:
+                    assets_.invalidate(vulcal::asset::AudioAssetID{ sub.id });
+                    break;
             }
         }
         const auto prefab = assets_.load_prefab(id);
@@ -293,6 +299,57 @@ void EditorActions::import_skybox_texture_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+    }
+}
+
+vulcal::scene::Entity EditorActions::require_selected_audio_source(const char* asset_name) const {
+    const auto entity = context_.selected_entity();
+    if (!entity || !entity.has_component<vulcal::scene::AudioSourceComponent>()) {
+        throw std::logic_error(std::string("Select an entity with an Audio Source before importing an ") + asset_name);
+    }
+    return entity;
+}
+
+void EditorActions::import_audio_asset() {
+    context_.require_edit_mode();
+    if (!context_.has_project()) throw std::logic_error("Open or create a project before importing assets");
+    const auto target = require_selected_audio_source("audio asset");
+    if (auto path = dialogs_.open_file(audio_filter, context_.assets_directory())) {
+        if (context_.selected_entity() != target) {
+            throw std::runtime_error("The selected entity changed during audio import");
+        }
+        const auto id = apps::asset_import::AudioAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
+        assets_.invalidate(id);
+        auto audio = target.get_component<vulcal::scene::AudioSourceComponent>();
+        audio.audio_asset_id_ = id;
+        context_.set_component(target, audio);
+        base::log::info("[editor] Assigned audio {} to entity {}", id.to_string(),
+                        target.get_component<vulcal::scene::IDComponent>().id_.to_string());
+    }
+}
+
+void EditorActions::preview_audio_asset() {
+    if (!audio_) return;
+    stop_audio_preview();
+    const auto target = require_selected_audio_source("audio asset");
+    const auto& src   = target.get_component<vulcal::scene::AudioSourceComponent>();
+    if (src.audio_asset_id_.is_nil()) return;
+    auto data = assets_.load_audio(src.audio_asset_id_);
+    if (!data) return;
+    preview_voice_ = audio_->play(std::move(data), vulcal::audio::AudioPlayParams{
+        .bus_      = src.bus_,
+        .volume_   = src.volume_,
+        .pitch_    = src.pitch_,
+        .loop_     = false,
+        .spatial_  = false,
+        .one_shot_ = true,
+    });
+}
+
+void EditorActions::stop_audio_preview() {
+    if (audio_ && preview_voice_ != vulcal::audio::kInvalidVoiceID) {
+        audio_->stop(preview_voice_);
+        preview_voice_ = vulcal::audio::kInvalidVoiceID;
     }
 }
 

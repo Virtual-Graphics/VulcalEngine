@@ -1,5 +1,7 @@
 #include "script/lua/lua_bindings.h"
 
+#include "audio/audio_system.h"
+#include "script/lua/lua_audio.h"
 #include "script/lua/lua_components.h"
 #include "script/lua/lua_debug.h"
 #include "script/lua/lua_entity.h"
@@ -51,15 +53,34 @@ void bind_all(LuaBindingContext& context) {
     shortcut("light", "light");
     shortcut("camera", "camera");
     shortcut("environment", "environment");
+    shortcut("audio_source", "audio_source");
+    shortcut("audio_listener", "audio_listener");
     entity.set_function("add_sprite", sol::overload(
         [](BoundEntity& self) { return self.add_sprite({}); }, &BoundEntity::add_sprite));
     entity.set_function("add_mesh", &BoundEntity::add_mesh);
+    entity.set_function("add_audio_source", sol::overload(
+        [](BoundEntity& self) { return self.add_audio_source({}); }, &BoundEntity::add_audio_source));
+    entity.set_function("add_audio_listener", [](BoundEntity& self) { return self.add_component("audio_listener"); });
     entity.set_function("add_camera", [](BoundEntity& self) { return self.add_component("camera"); });
     entity.set_function("add_light", [](BoundEntity& self) { return self.add_component("light"); });
     entity.set_function("remove_camera", [](BoundEntity& self) { return self.remove_component("camera"); });
     entity.set_function("remove_light", [](BoundEntity& self) { return self.remove_component("light"); });
     entity.set_function("remove_sprite", [](BoundEntity& self) { return self.remove_component("sprite_renderer"); });
     entity.set_function("remove_mesh", [](BoundEntity& self) { return self.remove_component("mesh_renderer"); });
+    entity.set_function("remove_audio_source", [](BoundEntity& self) { return self.remove_component("audio_source"); });
+    entity.set_function("remove_audio_listener", [](BoundEntity& self) { return self.remove_component("audio_listener"); });
+    entity.set_function("play_audio", [&scene = context.scene, audio = context.audio](const BoundEntity& self) -> bool {
+        if (!audio || !self.valid()) return false;
+        return audio->play_entity(scene, self.native_entity()) != audio::kInvalidVoiceID;
+    });
+    entity.set_function("stop_audio", [audio = context.audio](const BoundEntity& self) {
+        if (!audio || !self.valid()) return;
+        audio->stop_entity(self.native_entity());
+    });
+    entity.set_function("is_audio_playing", [audio = context.audio](const BoundEntity& self) -> bool {
+        if (!audio || !self.valid()) return false;
+        return audio->is_entity_playing(self.native_entity());
+    });
 
     lua.new_usertype<BoundScene>("Scene", sol::no_constructor,
         "find", &BoundScene::find,
@@ -89,6 +110,7 @@ void bind_all(LuaBindingContext& context) {
     bind_input(lua);
     bind_log(lua);
     bind_debug(lua);
+    bind_audio(lua, context.scene, context.audio);
 }
 
 } // namespace vulcal::script::lua

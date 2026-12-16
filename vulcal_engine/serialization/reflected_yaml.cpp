@@ -51,6 +51,7 @@ void visit_fields(const reflect::Registry& types, reflect::ValueRef object, Visi
                 std::int32_t, std::uint32_t, std::int64_t, std::uint64_t,
                 std::string, glm::vec2, glm::vec3, glm::vec4, glm::quat, 
                 asset::TextureAssetID,
+                asset::AudioAssetID,
                 asset::MeshAssetID, 
                 asset::MaterialAssetID,
                 std::vector<asset::MaterialAssetID>>(field, leaf)) 

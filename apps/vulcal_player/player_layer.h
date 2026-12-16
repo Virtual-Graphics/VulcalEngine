@@ -1,6 +1,8 @@
 #pragma once
 
 #include "asset/asset_manager.h"
+#include "audio/audio_engine.h"
+#include "audio/audio_system.h"
 #include "engine/layer.h"
 #include "player_runtime.h"
 #include "scene/scene_schema.h"
@@ -44,6 +46,8 @@ private:
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<scene::SceneExtractor> extractor_;
+    std::unique_ptr<audio::AudioEngine> audio_engine_;
+    std::unique_ptr<audio::AudioSystem> audio_system_;
 };
 
 } // namespace vulcal::player
