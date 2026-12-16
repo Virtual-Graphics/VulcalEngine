@@ -86,12 +86,11 @@ struct LightComponent {
 
     bool shadow_enabled_ = true;
     std::uint32_t shadow_map_size_ = 2048;
-    glm::vec3 shadow_center_{ 0.0f };
-    float shadow_extent_ = 10.0f;
-    float shadow_near_ = 0.1f;
-    float shadow_far_ = 50.0f;
-    float shadow_depth_bias_ = 0.0015f;
-    float shadow_normal_bias_ = 0.02f;
+    float shadow_max_distance_ = 60.0f;
+    float shadow_cascade_lambda_ = 0.65f;
+    float shadow_caster_extrusion_ = 25.0f;
+    float shadow_depth_bias_ = 0.001f;
+    float shadow_normal_bias_ = 1.5f;
     bool operator==(const LightComponent&) const = default;
 };
 

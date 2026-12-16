@@ -46,14 +46,13 @@ private:
             .color_     = light.color_,
             .intensity_ = light.intensity_,
             .shadow_    = vulchovy::render::DirectionalLightShadow{
-                                                                                    .enabled_     = light.shadow_enabled_,
-                                                                                    .map_size_    = light.shadow_map_size_,
-                                                                                    .center_      = light.shadow_center_,
-                                                                                    .extent_      = light.shadow_extent_,
-                                                                                    .near_        = light.shadow_near_,
-                                                                                    .far_         = light.shadow_far_,
-                                                                                    .depth_bias_  = light.shadow_depth_bias_,
-                                                                                    .normal_bias_ = light.shadow_normal_bias_,
+                                                                                    .enabled_          = light.shadow_enabled_,
+                                                                                    .map_size_         = light.shadow_map_size_,
+                                                                                    .max_distance_     = light.shadow_max_distance_,
+                                                                                    .cascade_lambda_   = light.shadow_cascade_lambda_,
+                                                                                    .caster_extrusion_ = light.shadow_caster_extrusion_,
+                                                                                    .depth_bias_       = light.shadow_depth_bias_,
+                                                                                    .normal_bias_      = light.shadow_normal_bias_,
                                                                                     },
         };
     }

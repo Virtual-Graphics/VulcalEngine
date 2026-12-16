@@ -99,12 +99,11 @@ entities:
       intensity: 150
       shadow_enabled: false
       shadow_map_size: 512
-      shadow_center: [3, 2, 1]
-      shadow_extent: 6
-      shadow_near: 0.5
-      shadow_far: 64
+      shadow_max_distance: 64
+      shadow_cascade_lambda: 0.75
+      shadow_caster_extrusion: 32
       shadow_depth_bias: 0.125
-      shadow_normal_bias: 0.25
+      shadow_normal_bias: 2.5
 )";
     auto scene = SceneSerializer::deserialize(path);
     auto entity = scene->find_by_id(base::UUID{ 42 });
@@ -121,12 +120,11 @@ entities:
     EXPECT_FLOAT_EQ(light.intensity_, 150.0f);
     EXPECT_FALSE(light.shadow_enabled_);
     EXPECT_EQ(light.shadow_map_size_, 512u);
-    EXPECT_EQ(light.shadow_center_, glm::vec3(3, 2, 1));
-    EXPECT_FLOAT_EQ(light.shadow_extent_, 6.0f);
-    EXPECT_FLOAT_EQ(light.shadow_near_, 0.5f);
-    EXPECT_FLOAT_EQ(light.shadow_far_, 64.0f);
+    EXPECT_FLOAT_EQ(light.shadow_max_distance_, 64.0f);
+    EXPECT_FLOAT_EQ(light.shadow_cascade_lambda_, 0.75f);
+    EXPECT_FLOAT_EQ(light.shadow_caster_extrusion_, 32.0f);
     EXPECT_FLOAT_EQ(light.shadow_depth_bias_, 0.125f);
-    EXPECT_FLOAT_EQ(light.shadow_normal_bias_, 0.25f);
+    EXPECT_FLOAT_EQ(light.shadow_normal_bias_, 2.5f);
 
     light.range_ = 23.5f;
     SceneSerializer::serialize(*scene, path);

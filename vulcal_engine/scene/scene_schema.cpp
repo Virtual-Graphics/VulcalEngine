@@ -84,14 +84,16 @@ SceneSchema::SceneSchema() {
             .property("range", &LightComponent::range_, Script{}, OptionalField{}, Range{ 0.05, 1000 }, Step{ 0.1 })
             .property("shadow_enabled", &LightComponent::shadow_enabled_, Script{}, DisplayName{ "Shadows" })
             .property("shadow_map_size", &LightComponent::shadow_map_size_, DisplayName{ "Shadow resolution" })
-            .property("shadow_center", &LightComponent::shadow_center_, Step{ 0.05 })
-            .property("shadow_extent", &LightComponent::shadow_extent_, Range{ 0.01, 100000 })
-            .property("shadow_near", &LightComponent::shadow_near_)
-            .property("shadow_far", &LightComponent::shadow_far_)
+            .property("shadow_max_distance", &LightComponent::shadow_max_distance_, Script{}, OptionalField{},
+                      DisplayName{ "Max distance" }, Range{ 1, 10000 }, Step{ 0.5 })
+            .property("shadow_cascade_lambda", &LightComponent::shadow_cascade_lambda_, Script{}, OptionalField{},
+                      DisplayName{ "Cascade split" }, Range{ 0, 1 }, Step{ 0.01 })
+            .property("shadow_caster_extrusion", &LightComponent::shadow_caster_extrusion_, Script{}, OptionalField{},
+                      DisplayName{ "Caster extrusion" }, Range{ 0, 1000 }, Step{ 0.5 })
             .property("shadow_depth_bias", &LightComponent::shadow_depth_bias_, DisplayName{ "Depth bias" },
                       Range{ 0, 0.05 }, Step{ 0.00001 })
-            .property("shadow_normal_bias", &LightComponent::shadow_normal_bias_, DisplayName{ "Normal bias" },
-                      Range{ 0, 0.2 }, Step{ 0.001 });
+            .property("shadow_normal_bias", &LightComponent::shadow_normal_bias_, DisplayName{ "Normal bias (texels)" },
+                      Range{ 0, 10 }, Step{ 0.05 });
 
     component<EnvironmentComponent>("vulcal.environment", "environment")
             .display_name("Environment")
