@@ -1,10 +1,8 @@
 #include "scene/scene.h"
 
 #include "base/logger.h"
+#include "base/math.h"
 #include "scene/scene_schema.h"
-
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/matrix_decompose.hpp>
 
 #include <algorithm>
 
@@ -162,16 +160,11 @@ void Scene::set_parent(Entity child, Entity new_parent, bool keep_world_transfor
         const glm::mat4 parent_world = parent_handle != entt::null ? world_transform(parent_handle) : glm::mat4(1.0f);
         const glm::mat4 local_matrix = glm::inverse(parent_world) * old_world;
 
-        glm::vec3 scale_out{ 1.0f };
-        glm::quat orientation{ 1.0f, 0.0f, 0.0f, 0.0f };
-        glm::vec3 translation_out{ 0.0f };
-        glm::vec3 skew{ 0.0f };
-        glm::vec4 perspective{ 0.0f };
-        if (glm::decompose(local_matrix, scale_out, orientation, translation_out, skew, perspective)) {
+        if (const auto decomposed = base::math::decompose_trs(local_matrix)) {
             auto& transform        = registry_.get<TransformComponent>(child_handle);
-            transform.translation_ = translation_out;
-            transform.rotation_    = glm::normalize(orientation);
-            transform.scale_       = scale_out;
+            transform.translation_ = decomposed->translation_;
+            transform.rotation_    = decomposed->rotation_;
+            transform.scale_       = decomposed->scale_;
         }
     }
 }

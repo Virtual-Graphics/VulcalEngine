@@ -4,6 +4,7 @@
 
 #include "asset/gpu_resource_registry.h"
 #include "base/logger.h"
+#include "base/math.h"
 #include "scene/components.h"
 #include "scene/scene.h"
 
@@ -21,11 +22,6 @@ struct WorldTransform {
 
 using WorldTransformMap = std::unordered_map<entt::entity, WorldTransform>;
 
-glm::quat safe_normalize(const glm::quat& q) {
-    const float len2 = glm::dot(q, q);
-    return len2 > 0.0f ? glm::normalize(q) : glm::quat{ 1.0f, 0.0f, 0.0f, 0.0f };
-}
-
 void compute_subtree_transforms(const entt::registry& registry, entt::entity handle, const WorldTransform& parent_world,
                                 WorldTransformMap& out) {
     if (!registry.valid(handle)) return;
@@ -33,7 +29,7 @@ void compute_subtree_transforms(const entt::registry& registry, entt::entity han
     const WorldTransform world = transform
         ? WorldTransform{
               .matrix_   = parent_world.matrix_ * transform->matrix(),
-              .rotation_ = glm::normalize(parent_world.rotation_ * safe_normalize(transform->rotation_)),
+              .rotation_ = glm::normalize(parent_world.rotation_ * base::math::safe_normalize(transform->rotation_)),
           }
         : parent_world;
     out.emplace(handle, world);
@@ -63,7 +59,7 @@ WorldTransform lookup_world_transform(const WorldTransformMap& world_transforms,
     if (const auto it = world_transforms.find(entity); it != world_transforms.end()) {
         return it->second;
     }
-    return WorldTransform{ .matrix_ = fallback.matrix(), .rotation_ = safe_normalize(fallback.rotation_) };
+    return WorldTransform{ .matrix_ = fallback.matrix(), .rotation_ = base::math::safe_normalize(fallback.rotation_) };
 }
 
 struct CameraSelection {

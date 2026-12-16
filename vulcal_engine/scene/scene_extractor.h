@@ -1,5 +1,6 @@
 #pragma once
 
+#include "base/math.h"
 #include "render/render_data.h"
 #include "scene/components.h"
 
@@ -38,8 +39,7 @@ private:
     asset::GPUResourceRegistry* gpu_resources_ = nullptr;
 
     static vulchovy::render::DirectionalLight make_directional_light(const LightComponent& light, const glm::quat& world_rotation) {
-        const float len2 = glm::dot(world_rotation, world_rotation);
-        const glm::quat q = len2 > 0.0f ? glm::normalize(world_rotation) : glm::quat{ 1.0f, 0.0f, 0.0f, 0.0f };
+        const glm::quat q = base::math::safe_normalize(world_rotation);
         return vulchovy::render::DirectionalLight{
             // Local -Z is the light's propagation direction. Position and scale do not affect it.
             .direction_ = glm::normalize(q * glm::vec3{ 0.0f, 0.0f, -1.0f }),
