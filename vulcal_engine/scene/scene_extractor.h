@@ -37,10 +37,12 @@ public:
 private:
     asset::GPUResourceRegistry* gpu_resources_ = nullptr;
 
-    static vulchovy::render::DirectionalLight make_directional_light(const LightComponent& light, const TransformComponent& transform) {
+    static vulchovy::render::DirectionalLight make_directional_light(const LightComponent& light, const glm::quat& world_rotation) {
+        const float len2 = glm::dot(world_rotation, world_rotation);
+        const glm::quat q = len2 > 0.0f ? glm::normalize(world_rotation) : glm::quat{ 1.0f, 0.0f, 0.0f, 0.0f };
         return vulchovy::render::DirectionalLight{
             // Local -Z is the light's propagation direction. Position and scale do not affect it.
-            .direction_ = glm::normalize(glm::quat(transform.rotation_) * glm::vec3{ 0.0f, 0.0f, -1.0f }),
+            .direction_ = glm::normalize(q * glm::vec3{ 0.0f, 0.0f, -1.0f }),
             .color_     = light.color_,
             .intensity_ = light.intensity_,
             .shadow_    = vulchovy::render::DirectionalLightShadow{
@@ -56,9 +58,9 @@ private:
         };
     }
 
-    static vulchovy::render::PointLight make_point_light(const LightComponent& light, const TransformComponent& transform) {
+    static vulchovy::render::PointLight make_point_light(const LightComponent& light, const glm::mat4& world_transform) {
         return vulchovy::render::PointLight{
-            .position_  = transform.translation_,
+            .position_  = glm::vec3(world_transform[3]),
             .color_     = light.color_,
             .intensity_ = light.intensity_,
             .range_     = light.range_,

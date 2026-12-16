@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,6 +31,20 @@ YAML::Node write_vec(const glm::vec<N, float>& value) {
     data.SetStyle(YAML::EmitterStyle::Flow);
     for (glm::length_t i = 0; i < N; ++i) data.push_back(value[i]);
     return data;
+}
+
+inline glm::quat read_quat_values(const YAML::Node& values, std::string_view key) {
+    const auto v    = read_vec_values<4>(values, key);
+    const glm::quat q{ v.w, v.x, v.y, v.z };
+    const float len2 = glm::dot(q, q);
+    if (len2 <= 0.0f) {
+        throw std::runtime_error("YAML quaternion must be non-zero: " + std::string(key));
+    }
+    return glm::normalize(q);
+}
+
+inline YAML::Node write_quat(const glm::quat& value) {
+    return write_vec(glm::vec4{ value.x, value.y, value.z, value.w });
 }
 
 } // namespace base::yaml

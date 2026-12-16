@@ -92,7 +92,7 @@ public:
         light_entity_                       = scene_->create_entity("Directional Light");
         auto& light                         = light_entity_.add_component<vulcal::scene::LightComponent>();
         light_entity_.get_component<vulcal::scene::TransformComponent>().rotation_ =
-                glm::eulerAngles(glm::quatLookAt(glm::normalize(glm::vec3{ -1.0f }), glm::vec3{ 0.0f, 1.0f, 0.0f }));
+                glm::quatLookAt(glm::normalize(glm::vec3{ -1.0f }), glm::vec3{ 0.0f, 1.0f, 0.0f });
         light.color_           = glm::vec3{ 1.0f };
         light.intensity_       = 1.0f;
         light.shadow_map_size_ = 2048;
@@ -107,7 +107,7 @@ public:
         const glm::mat4 camera_world =
                 glm::inverse(glm::lookAt(camera_position, glm::vec3{ 0.0f, -0.5f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f }));
         camera_transform.translation_ = glm::vec3{ camera_world[3] };
-        camera_transform.rotation_    = glm::eulerAngles(glm::quat_cast(camera_world));
+        camera_transform.rotation_    = glm::normalize(glm::quat_cast(camera_world));
 
         auto& camera                  = camera_entity_.add_component<vulcal::scene::CameraComponent>();
         camera.primary_               = true;
@@ -130,8 +130,8 @@ public:
             angle_ = std::fmod(angle_ + dt.get_seconds() * rotate_speed_, 360.0f);
         }
 
-        auto& model_transform       = model_entity_.get_component<vulcal::scene::TransformComponent>();
-        model_transform.rotation_.y = glm::radians(angle_);
+        auto& model_transform     = model_entity_.get_component<vulcal::scene::TransformComponent>();
+        model_transform.rotation_ = glm::angleAxis(glm::radians(angle_), glm::vec3{ 0.0f, 1.0f, 0.0f });
     }
 
     void on_detach() override {
@@ -188,10 +188,10 @@ private:
             auto& light = light_entity_.get_component<vulcal::scene::LightComponent>();
             if (ImGui::CollapsingHeader("Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
                 auto& transform = light_entity_.get_component<vulcal::scene::TransformComponent>();
-                auto rotation   = glm::degrees(transform.rotation_);
+                auto rotation   = glm::degrees(glm::eulerAngles(transform.rotation_));
                 if (ImGui::DragFloat3("Rotation (deg)", &rotation.x, 0.5f) && std::isfinite(rotation.x) && std::isfinite(rotation.y) &&
                     std::isfinite(rotation.z)) {
-                    transform.rotation_ = glm::radians(rotation);
+                    transform.rotation_ = glm::normalize(glm::quat(glm::radians(rotation)));
                 }
                 ImGui::ColorEdit3("Light color", &light.color_.x);
                 ImGui::SliderFloat("Intensity", &light.intensity_, 0.0f, 5.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);

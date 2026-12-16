@@ -4,8 +4,11 @@
 #include "base/uuid.h"
 
 #include <cstdint>
+#include <entt/entity/entity.hpp>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <string>
+#include <vector>
 
 namespace vulcal::scene {
 
@@ -18,9 +21,16 @@ struct TagComponent {
     bool operator==(const TagComponent&) const = default;
 };
 
+struct HierarchyComponent {
+    entt::entity parent_ = entt::null;
+    std::vector<entt::entity> children_;
+
+    bool operator==(const HierarchyComponent&) const = default;
+};
+
 struct TransformComponent {
     glm::vec3 translation_{ 0.0f };
-    glm::vec3 rotation_{ 0.0f };
+    glm::quat rotation_{ 1.0f, 0.0f, 0.0f, 0.0f };
     glm::vec3 scale_{ 1.0f };
 
     glm::mat4 matrix() const;

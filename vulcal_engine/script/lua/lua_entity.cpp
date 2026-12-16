@@ -26,12 +26,13 @@ void BoundEntity::set_translation(float x, float y, float z) {
 }
 
 std::tuple<float, float, float> BoundEntity::get_rotation() const {
-    const auto& value = require_component<scene::TransformComponent>(entity_, "transform").rotation_;
-    return { value.x, value.y, value.z };
+    const auto& q    = require_component<scene::TransformComponent>(entity_, "transform").rotation_;
+    const auto euler = glm::eulerAngles(q);
+    return { euler.x, euler.y, euler.z };
 }
 
 void BoundEntity::set_rotation(float x, float y, float z) {
-    require_component<scene::TransformComponent>(entity_, "transform").rotation_ = { x, y, z };
+    require_component<scene::TransformComponent>(entity_, "transform").rotation_ = glm::quat(glm::vec3{ x, y, z });
 }
 
 std::tuple<float, float, float> BoundEntity::get_scale() const {
@@ -41,6 +42,28 @@ std::tuple<float, float, float> BoundEntity::get_scale() const {
 
 void BoundEntity::set_scale(float x, float y, float z) {
     require_component<scene::TransformComponent>(entity_, "transform").scale_ = { x, y, z };
+}
+
+std::optional<BoundEntity> BoundEntity::get_parent() const {
+    if (!valid()) throw std::runtime_error("entity is invalid");
+    const auto parent = entity_.parent();
+    if (!parent) return std::nullopt;
+    return BoundEntity{ parent, *schema_ };
+}
+
+void BoundEntity::set_parent(std::optional<BoundEntity> new_parent, std::optional<bool> keep_world_transform) {
+    if (!valid()) throw std::runtime_error("entity is invalid");
+    const auto parent_entity = new_parent ? new_parent->entity_ : scene::Entity{};
+    entity_.set_parent(parent_entity, keep_world_transform.value_or(true));
+}
+
+std::vector<BoundEntity> BoundEntity::children() const {
+    if (!valid()) throw std::runtime_error("entity is invalid");
+    const auto list = entity_.children();
+    std::vector<BoundEntity> result;
+    result.reserve(list.size());
+    for (const auto child: list) result.emplace_back(child, *schema_);
+    return result;
 }
 
 void BoundEntity::destroy() {

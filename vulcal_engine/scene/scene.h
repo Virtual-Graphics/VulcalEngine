@@ -28,6 +28,15 @@ public:
     void destroy_entity(Entity entity);
     bool contains(Entity entity) const;
 
+    // Hierarchy management. Pass an invalid entity as new_parent to detach to root.
+    void set_parent(Entity child, Entity new_parent, bool keep_world_transform = true);
+    Entity parent_of(Entity entity);
+    std::vector<Entity> children_of(Entity entity);
+    std::vector<Entity> root_entities();
+    bool is_ancestor_of(Entity ancestor, Entity descendant) const;
+    glm::mat4 world_transform(Entity entity) const;
+    glm::mat4 world_transform(entt::entity handle) const;
+
     // Returns an invalid entity when no IDComponent matches.
     Entity find_by_id(const base::UUID& id);
 
@@ -71,7 +80,7 @@ public:
         require_entity(entity);
         using Component = std::remove_cv_t<T>;
         if constexpr (std::is_same_v<Component, IDComponent> || std::is_same_v<Component, TagComponent> ||
-                      std::is_same_v<Component, TransformComponent>) {
+                      std::is_same_v<Component, HierarchyComponent> || std::is_same_v<Component, TransformComponent>) {
             throw std::logic_error("Required entity components cannot be removed");
         } else {
             registry_.remove<Component>(entity.handle());

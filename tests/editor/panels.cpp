@@ -317,7 +317,8 @@ TEST_F(EditorPanels, TransformRotationStoresRadiansAndCameraBoundsFollowTheOther
     frame();
     frame();
     enter_number(inspector_row(3), "90");
-    EXPECT_NEAR(entity.get_component<TransformComponent>().rotation_.x, glm::radians(90.0f), 1e-5f);
+    const auto expected_q = glm::quat(glm::vec3{ glm::radians(90.0f), 0.0f, 0.0f });
+    EXPECT_NEAR(std::abs(glm::dot(entity.get_component<TransformComponent>().rotation_, expected_q)), 1.0f, 1e-5f);
     auto near_row = inspector_row(9);
     near_row.y += ImGui::GetTextLineHeightWithSpacing(); // Aspect hint.
     enter_number(near_row, "100");

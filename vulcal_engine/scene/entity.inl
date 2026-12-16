@@ -33,4 +33,24 @@ void Entity::remove_component() const {
     scene_->remove_component<T>(*this);
 }
 
+inline Entity Entity::parent() const {
+    if (!scene_) throw std::invalid_argument("Entity has no scene");
+    return scene_->parent_of(*this);
+}
+
+inline std::vector<Entity> Entity::children() const {
+    if (!scene_) throw std::invalid_argument("Entity has no scene");
+    return scene_->children_of(*this);
+}
+
+inline void Entity::set_parent(Entity new_parent, bool keep_world_transform) const {
+    if (!scene_) throw std::invalid_argument("Entity has no scene");
+    scene_->set_parent(*this, new_parent, keep_world_transform);
+}
+
+inline glm::mat4 Entity::world_transform() const {
+    if (!scene_) throw std::invalid_argument("Entity has no scene");
+    return scene_->world_transform(*this);
+}
+
 } // namespace vulcal::scene

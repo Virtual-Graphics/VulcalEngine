@@ -9,30 +9,85 @@
 
 #include <cmath>
 #include <stdexcept>
+#include <unordered_map>
 
 namespace vulcal::scene {
 namespace {
+
+struct WorldTransform {
+    glm::mat4 matrix_{ 1.0f };
+    glm::quat rotation_{ 1.0f, 0.0f, 0.0f, 0.0f };
+};
+
+using WorldTransformMap = std::unordered_map<entt::entity, WorldTransform>;
+
+glm::quat safe_normalize(const glm::quat& q) {
+    const float len2 = glm::dot(q, q);
+    return len2 > 0.0f ? glm::normalize(q) : glm::quat{ 1.0f, 0.0f, 0.0f, 0.0f };
+}
+
+void compute_subtree_transforms(const entt::registry& registry, entt::entity handle, const WorldTransform& parent_world,
+                                WorldTransformMap& out) {
+    if (!registry.valid(handle)) return;
+    const auto* transform = registry.try_get<TransformComponent>(handle);
+    const WorldTransform world = transform
+        ? WorldTransform{
+              .matrix_   = parent_world.matrix_ * transform->matrix(),
+              .rotation_ = glm::normalize(parent_world.rotation_ * safe_normalize(transform->rotation_)),
+          }
+        : parent_world;
+    out.emplace(handle, world);
+
+    if (const auto* hierarchy = registry.try_get<HierarchyComponent>(handle)) {
+        for (const auto child: hierarchy->children_) {
+            compute_subtree_transforms(registry, child, world, out);
+        }
+    }
+}
+
+WorldTransformMap compute_world_transforms(const Scene& scene) {
+    WorldTransformMap out;
+    const auto& registry = scene.registry();
+    const auto view      = registry.view<const HierarchyComponent>();
+    out.reserve(view.size());
+    for (const auto entity: view) {
+        if (view.get<const HierarchyComponent>(entity).parent_ == entt::null) {
+            compute_subtree_transforms(registry, entity, WorldTransform{}, out);
+        }
+    }
+    return out;
+}
+
+WorldTransform lookup_world_transform(const WorldTransformMap& world_transforms, entt::entity entity,
+                                      const TransformComponent& fallback) {
+    if (const auto it = world_transforms.find(entity); it != world_transforms.end()) {
+        return it->second;
+    }
+    return WorldTransform{ .matrix_ = fallback.matrix(), .rotation_ = safe_normalize(fallback.rotation_) };
+}
 
 struct CameraSelection {
     const CameraComponent* camera_ = nullptr;
     glm::mat4 world_transform_{ 1.0f };
 };
 
-CameraSelection find_camera(const Scene& scene, SceneExtractor::CameraPolicy policy) {
+CameraSelection find_camera(const Scene& scene, const WorldTransformMap& world_transforms,
+                            SceneExtractor::CameraPolicy policy) {
     const auto view = scene.registry().view<const TransformComponent, const CameraComponent>();
     CameraSelection result;
 
     for (const auto entity: view) {
         const auto& camera    = view.get<const CameraComponent>(entity);
         const auto& transform = view.get<const TransformComponent>(entity);
+        const auto world      = lookup_world_transform(world_transforms, entity, transform).matrix_;
 
         if (result.camera_ == nullptr) {
             result.camera_          = &camera;
-            result.world_transform_ = transform.matrix();
+            result.world_transform_ = world;
         }
 
         if (policy == SceneExtractor::CameraPolicy::Primary && camera.primary_) {
-            return CameraSelection{ &camera, transform.matrix() };
+            return CameraSelection{ &camera, world };
         }
     }
 
@@ -72,6 +127,7 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
     VULCAL_PROFILE_SCOPE();
     VULCAL_PROFILE_PLOT("Scene/Entities", scene.registry().view<const IDComponent>().size());
     vulchovy::render::RenderData data;
+    const auto world_transforms = compute_world_transforms(scene);
 
     if (options.camera_override_) {
         data.camera_ = *options.camera_override_;
@@ -79,7 +135,7 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
         if (!std::isfinite(options.aspect_) || options.aspect_ <= 0.0f) {
             throw std::invalid_argument("SceneExtractor: camera aspect must be positive and finite");
         }
-        const auto camera = find_camera(scene, options.camera_policy_);
+        const auto camera = find_camera(scene, world_transforms, options.camera_policy_);
         if (camera.camera_ == nullptr) {
             base::log::error("[scene] scene has no camera");
             throw std::runtime_error("SceneExtractor: scene has no camera");
@@ -96,14 +152,15 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
     for (const auto entity: light_view) {
         const auto& light     = light_view.get<const LightComponent>(entity);
         const auto& transform = light_view.get<const TransformComponent>(entity);
+        const auto world      = lookup_world_transform(world_transforms, entity, transform);
         switch (light.type_) {
             case LightType::Directional:
                 if (!data.directional_light_) {
-                    data.directional_light_ = make_directional_light(light, transform);
+                    data.directional_light_ = make_directional_light(light, world.rotation_);
                 }
                 break;
             case LightType::Point:
-                data.point_lights_.push_back(make_point_light(light, transform));
+                data.point_lights_.push_back(make_point_light(light, world.matrix_));
                 break;
         }
     }
@@ -123,7 +180,7 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
         data.meshes_.push_back(vulchovy::render::MeshItem{
             .mesh_            = mesh,
             .material_        = material,
-            .world_transform_ = transform.matrix(),
+            .world_transform_ = lookup_world_transform(world_transforms, entity, transform).matrix_,
             .entity_id_       = entt::to_integral(entity) + 1u,
         });
     }
@@ -150,7 +207,7 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
             .flip_x_          = sprite.flip_x_,
             .flip_y_          = sprite.flip_y_,
             .sorting_order_   = sprite.sorting_order_,
-            .world_transform_ = transform.matrix(),
+            .world_transform_ = lookup_world_transform(world_transforms, entity, transform).matrix_,
             .entity_id_       = entt::to_integral(entity) + 1u,
         });
     }

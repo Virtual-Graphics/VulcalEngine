@@ -1,6 +1,8 @@
 #pragma once
 
 #include <entt/entity/entity.hpp>
+#include <glm/glm.hpp>
+#include <vector>
 
 namespace vulcal::scene {
 
@@ -27,6 +29,11 @@ public:
 
     template<typename T>
     void remove_component() const;
+
+    Entity parent() const;
+    std::vector<Entity> children() const;
+    void set_parent(Entity new_parent, bool keep_world_transform = true) const;
+    glm::mat4 world_transform() const;
 
     bool operator==(const Entity& other) const { return handle_ == other.handle_ && scene_ == other.scene_; }
 

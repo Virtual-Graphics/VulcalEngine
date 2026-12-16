@@ -2,6 +2,7 @@
 #include "scene/components.h"
 #include "scene/scene.h"
 #include "scene/scene_extractor.h"
+#include "scene/scene_serializer.h"
 #include "script/script_runtime.h"
 
 #include <cmath>
@@ -188,7 +189,7 @@ TEST(TransformAndCamera, TransformRoundTripsCameraOrientation) {
             glm::inverse(glm::lookAt(glm::vec3{ 0.0f, 4.0f, 8.0f }, glm::vec3{ 0.0f, -0.5f, 0.0f }, glm::vec3{ 0.0f, 1.0f, 0.0f }));
     vulcal::scene::TransformComponent camera_transform;
     camera_transform.translation_  = glm::vec3{ camera_world[3] };
-    camera_transform.rotation_     = glm::eulerAngles(glm::quat_cast(camera_world));
+    camera_transform.rotation_     = glm::normalize(glm::quat_cast(camera_world));
 
     const glm::mat3 expected_basis = glm::mat3{ camera_world };
     const glm::mat3 actual_basis   = glm::mat3{ camera_transform.matrix() };
@@ -217,7 +218,8 @@ TEST(SceneCopy, CopyPreservesEntitiesAndComponents) {
 
     auto light_entity          = scene.create_entity("Light");
     auto& light                = light_entity.add_component<vulcal::scene::LightComponent>();
-    light_entity.get_component<vulcal::scene::TransformComponent>().rotation_ = { 0.0f, glm::radians(90.0f), 0.0f };
+    light_entity.get_component<vulcal::scene::TransformComponent>().rotation_ =
+            glm::quat(glm::vec3{ 0.0f, glm::radians(90.0f), 0.0f });
     light.color_                                                              = glm::vec3{ 1.0f };
     light.intensity_                                                          = 2.0f;
     light.shadow_enabled_                                                     = false;
@@ -247,7 +249,9 @@ TEST(SceneCopy, CopyPreservesEntitiesAndComponents) {
     ASSERT_FALSE(light_view.empty());
     const auto& copied_light = light_view.get<const vulcal::scene::LightComponent>(light_view.front());
     EXPECT_EQ(copied_light.type_, vulcal::scene::LightType::Directional);
-    expect_near(copy.registry().get<vulcal::scene::TransformComponent>(light_view.front()).rotation_, { 0.0f, glm::radians(90.0f), 0.0f });
+    const auto expected_light_q = glm::quat(glm::vec3{ 0.0f, glm::radians(90.0f), 0.0f });
+    const auto actual_light_q   = copy.registry().get<vulcal::scene::TransformComponent>(light_view.front()).rotation_;
+    EXPECT_NEAR(std::abs(glm::dot(actual_light_q, expected_light_q)), 1.0f, 1e-4f);
     EXPECT_FLOAT_EQ(copied_light.intensity_, 2.0f);
     EXPECT_FALSE(copied_light.shadow_enabled_);
     EXPECT_EQ(copied_light.shadow_map_size_, 1024u);
@@ -423,10 +427,13 @@ TEST(ScriptRuntime, LuaExposesRotationAndScaleGettersAndSetters) {
     vulcal::script::ScriptRuntime runtime;
 
     runtime.start(scene, root);
-    expect_near(entity.get_component<vulcal::scene::TransformComponent>().rotation_, { 1.0f, 2.0f, 3.0f });
+    const auto initial_euler = glm::eulerAngles(entity.get_component<vulcal::scene::TransformComponent>().rotation_);
+    expect_near(glm::mat3_cast(entity.get_component<vulcal::scene::TransformComponent>().rotation_) * glm::vec3{ 1.0f, 0.0f, 0.0f },
+                glm::mat3_cast(glm::quat(glm::vec3{ 1.0f, 2.0f, 3.0f })) * glm::vec3{ 1.0f, 0.0f, 0.0f });
     expect_near(entity.get_component<vulcal::scene::TransformComponent>().scale_, { 4.0f, 5.0f, 6.0f });
     runtime.update(0.25f);
-    expect_near(entity.get_component<vulcal::scene::TransformComponent>().rotation_, { 1.25f, 2.0f, 3.0f });
+    expect_near(glm::mat3_cast(entity.get_component<vulcal::scene::TransformComponent>().rotation_) * glm::vec3{ 1.0f, 0.0f, 0.0f },
+                glm::mat3_cast(glm::quat(glm::vec3{ initial_euler.x + 0.25f, initial_euler.y, initial_euler.z })) * glm::vec3{ 1.0f, 0.0f, 0.0f });
     expect_near(entity.get_component<vulcal::scene::TransformComponent>().scale_, { 4.25f, 5.0f, 6.0f });
     runtime.stop();
     std::filesystem::remove_all(root);
@@ -747,7 +754,8 @@ protected:
 
         auto light_entity            = scene_.create_entity("Light");
         auto& light                  = light_entity.add_component<vulcal::scene::LightComponent>();
-        light_entity.get_component<vulcal::scene::TransformComponent>().rotation_   = { 0.0f, glm::radians(90.0f), 0.0f };
+        light_entity.get_component<vulcal::scene::TransformComponent>().rotation_   =
+                glm::quat(glm::vec3{ 0.0f, glm::radians(90.0f), 0.0f });
         light.color_                                                                = glm::vec3{ 1.0f };
         light.intensity_                                                            = 3.0f;
         light.shadow_enabled_                                                       = true;
@@ -898,7 +906,7 @@ TEST(SceneLight, DirectionUsesRotationWithoutTranslationOrScale) {
     auto entity = scene.create_entity("Light");
     entity.add_component<vulcal::scene::LightComponent>();
     auto& transform        = entity.get_component<vulcal::scene::TransformComponent>();
-    transform.rotation_    = { 0.0f, glm::radians(90.0f), 0.0f };
+    transform.rotation_    = glm::quat(glm::vec3{ 0.0f, glm::radians(90.0f), 0.0f });
     transform.translation_ = { 100.0f, -20.0f, 30.0f };
     transform.scale_       = { -2.0f, 4.0f, 0.25f };
     vulcal::scene::SceneExtractor::Options options;
@@ -920,6 +928,157 @@ TEST(SceneExtractor, SkipsMeshDataWithoutBoundRegistry) {
     EXPECT_TRUE(extractor.extract(scene, options).meshes_.empty());
     mesh.material_asset_id_ = vulcal::asset::MaterialAssetID{ 2 };
     EXPECT_TRUE(extractor.extract(scene, options).meshes_.empty());
+}
+
+TEST(SceneHierarchy, ParentChildTransformsAndReparent) {
+    vulcal::scene::Scene scene;
+    auto parent = scene.create_entity("Parent");
+    auto child  = scene.create_entity("Child");
+    auto other  = scene.create_entity("Other");
+
+    parent.get_component<vulcal::scene::TransformComponent>().translation_ = { 10.0f, 0.0f, 0.0f };
+    parent.get_component<vulcal::scene::TransformComponent>().rotation_ =
+            glm::angleAxis(glm::radians(90.0f), glm::vec3{ 0.0f, 1.0f, 0.0f });
+    child.get_component<vulcal::scene::TransformComponent>().translation_ = { 0.0f, 0.0f, 2.0f };
+
+    scene.set_parent(child, parent, false);
+    EXPECT_EQ(child.parent(), parent);
+    ASSERT_EQ(parent.children().size(), 1u);
+    EXPECT_EQ(parent.children()[0], child);
+    EXPECT_TRUE(scene.is_ancestor_of(parent, child));
+    EXPECT_FALSE(scene.is_ancestor_of(child, parent));
+
+    // Parent rotates +Z to +X by 90 deg around Y, then translates by (10, 0, 0).
+    expect_near(glm::vec3{ child.world_transform()[3] }, glm::vec3{ 12.0f, 0.0f, 0.0f });
+
+    // Cycle prevention.
+    EXPECT_THROW(scene.set_parent(parent, parent), std::invalid_argument);
+    EXPECT_THROW(scene.set_parent(parent, child), std::invalid_argument);
+
+    // Reparent while preserving world transform.
+    other.get_component<vulcal::scene::TransformComponent>().translation_ = { 5.0f, 1.0f, 0.0f };
+    const glm::vec3 world_before = glm::vec3{ child.world_transform()[3] };
+    scene.set_parent(child, other, true);
+    EXPECT_EQ(child.parent(), other);
+    EXPECT_TRUE(parent.children().empty());
+    expect_near(glm::vec3{ child.world_transform()[3] }, world_before);
+    expect_near(child.get_component<vulcal::scene::TransformComponent>().translation_, glm::vec3{ 7.0f, -1.0f, 0.0f });
+
+    // Detach back to root keeping world transform.
+    scene.set_parent(child, {}, true);
+    EXPECT_FALSE(child.parent().valid());
+    expect_near(child.get_component<vulcal::scene::TransformComponent>().translation_, world_before);
+}
+
+TEST(SceneHierarchy, DestroyAndDuplicateOperateOnSubtrees) {
+    vulcal::scene::Scene scene;
+    auto root       = scene.create_entity("Root");
+    auto child      = scene.create_entity("Child");
+    auto grandchild = scene.create_entity("Grandchild");
+    scene.set_parent(child, root, false);
+    scene.set_parent(grandchild, child, false);
+
+    auto duplicate = scene.duplicate_entity(root);
+    ASSERT_TRUE(duplicate.valid());
+    EXPECT_EQ(duplicate.get_component<vulcal::scene::TagComponent>().name_, "Root Copy");
+    ASSERT_EQ(duplicate.children().size(), 1u);
+    const auto dup_child = duplicate.children()[0];
+    EXPECT_EQ(dup_child.get_component<vulcal::scene::TagComponent>().name_, "Child");
+    ASSERT_EQ(dup_child.children().size(), 1u);
+    EXPECT_EQ(dup_child.children()[0].get_component<vulcal::scene::TagComponent>().name_, "Grandchild");
+
+    // Environment inside subtree blocks duplication.
+    grandchild.add_component<vulcal::scene::EnvironmentComponent>();
+    EXPECT_THROW(scene.duplicate_entity(root), std::logic_error);
+
+    // Destroying root cascades to entire subtree.
+    scene.destroy_entity(root);
+    EXPECT_FALSE(root.valid());
+    EXPECT_FALSE(child.valid());
+    EXPECT_FALSE(grandchild.valid());
+    EXPECT_TRUE(duplicate.valid());
+    EXPECT_TRUE(dup_child.valid());
+}
+
+TEST(SceneHierarchy, SceneExtractorUsesWorldTransforms) {
+    vulcal::scene::Scene scene;
+    auto rig    = scene.create_entity("Rig");
+    auto camera = scene.create_entity("Camera");
+    auto point  = scene.create_entity("Point");
+    auto sun    = scene.create_entity("Sun");
+
+    rig.get_component<vulcal::scene::TransformComponent>().translation_ = { 3.0f, 4.0f, 5.0f };
+    rig.get_component<vulcal::scene::TransformComponent>().rotation_ =
+            glm::angleAxis(glm::radians(90.0f), glm::vec3{ 0.0f, 1.0f, 0.0f });
+
+    camera.get_component<vulcal::scene::TransformComponent>().translation_ = { 0.0f, 0.0f, 2.0f };
+    camera.add_component<vulcal::scene::CameraComponent>().primary_      = true;
+
+    point.get_component<vulcal::scene::TransformComponent>().translation_ = { 0.0f, 0.0f, -2.0f };
+    point.add_component<vulcal::scene::LightComponent>().type_            = vulcal::scene::LightType::Point;
+
+    sun.add_component<vulcal::scene::LightComponent>().type_ = vulcal::scene::LightType::Directional;
+
+    scene.set_parent(camera, rig, false);
+    scene.set_parent(point, rig, false);
+    scene.set_parent(sun, rig, false);
+
+    const auto data = vulcal::scene::SceneExtractor{}.extract(scene, 1.5f);
+    expect_near(data.camera_.position_, glm::vec3{ 5.0f, 4.0f, 5.0f });
+    ASSERT_EQ(data.point_lights_.size(), 1u);
+    expect_near(data.point_lights_[0].position_, glm::vec3{ 1.0f, 4.0f, 5.0f });
+    ASSERT_TRUE(data.directional_light_.has_value());
+    expect_near(data.directional_light_->direction_, glm::vec3{ -1.0f, 0.0f, 0.0f });
+}
+
+TEST(SceneHierarchy, SerializerRoundTripsHierarchyAndRejectsEulerVec3) {
+    const auto temp_dir =
+            std::filesystem::temp_directory_path() / ("vulcal_hierarchy_yaml_test_" + base::UUID::generate().to_string());
+    std::filesystem::create_directories(temp_dir);
+    const auto path = temp_dir / "hierarchy.vscene";
+
+    vulcal::scene::Scene scene;
+    auto parent = scene.create_entity("Parent");
+    auto child1 = scene.create_entity("Child1");
+    auto child2 = scene.create_entity("Child2");
+    parent.get_component<vulcal::scene::TransformComponent>().rotation_ =
+            glm::angleAxis(glm::radians(45.0f), glm::vec3{ 0.0f, 1.0f, 0.0f });
+    scene.set_parent(child1, parent, false);
+    scene.set_parent(child2, parent, false);
+
+    const auto parent_id = parent.get_component<vulcal::scene::IDComponent>().id_;
+    const auto child1_id = child1.get_component<vulcal::scene::IDComponent>().id_;
+    const auto child2_id = child2.get_component<vulcal::scene::IDComponent>().id_;
+
+    vulcal::scene::SceneSerializer::serialize(scene, path);
+    auto loaded = vulcal::scene::SceneSerializer::deserialize(path);
+    auto lp     = loaded->find_by_id(parent_id);
+    auto lc1    = loaded->find_by_id(child1_id);
+    auto lc2    = loaded->find_by_id(child2_id);
+    ASSERT_TRUE(lp.valid() && lc1.valid() && lc2.valid());
+    EXPECT_EQ(lc1.parent(), lp);
+    EXPECT_EQ(lc2.parent(), lp);
+    ASSERT_EQ(lp.children().size(), 2u);
+    EXPECT_EQ(lp.children()[0], lc1);
+    EXPECT_EQ(lp.children()[1], lc2);
+    EXPECT_NEAR(std::abs(glm::dot(lp.get_component<vulcal::scene::TransformComponent>().rotation_,
+                                  glm::angleAxis(glm::radians(45.0f), glm::vec3{ 0.0f, 1.0f, 0.0f }))),
+                1.0f, 1e-5f);
+
+    // Old 3-element Euler rotation must be rejected.
+    const auto legacy_path = temp_dir / "legacy.vscene";
+    std::ofstream(legacy_path) << R"(format_version: 1
+entities:
+  - id: 1
+    name: Legacy
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0]
+      scale: [1, 1, 1]
+)";
+    EXPECT_THROW(vulcal::scene::SceneSerializer::deserialize(legacy_path), std::runtime_error);
+
+    std::filesystem::remove_all(temp_dir);
 }
 
 } // namespace
