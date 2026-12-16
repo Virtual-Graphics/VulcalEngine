@@ -4,20 +4,41 @@
 #include "vulcal_editor/editor_actions.h"
 
 #include <cmath>
+#include <glm/gtc/quaternion.hpp>
 #include <imgui.h>
+#include <unordered_map>
 
 namespace editor {
 namespace {
 using namespace vulcal::scene;
 using vulcal::reflect::Range;
 
+struct CachedEuler {
+    glm::quat quat_{ 1.0f, 0.0f, 0.0f, 0.0f };
+    glm::vec3 degrees_{ 0.0f };
+};
+
 bool rotation(const InspectorField& field) {
-    auto degrees = glm::degrees(field.value_.get<glm::vec3>());
+    static std::unordered_map<ImGuiID, CachedEuler> cache;
+    const auto id = ImGui::GetID(field.label_.c_str());
+    const auto q  = glm::normalize(field.value_.get<glm::quat>());
+
+    auto& entry = cache[id];
+    if (std::abs(glm::dot(q, entry.quat_)) < 0.99999f) {
+        entry.quat_    = q;
+        entry.degrees_ = glm::degrees(glm::eulerAngles(q));
+    }
+
+    auto degrees = entry.degrees_;
     if (!ImGui::DragFloat3(field.label_.c_str(), &degrees.x, field.step())) return false;
     for (int i = 0; i < 3; ++i) {
         if (!std::isfinite(degrees[i])) return false;
     }
-    field.value_.set(glm::radians(degrees));
+
+    const auto next_quat = glm::normalize(glm::quat(glm::radians(degrees)));
+    entry.quat_          = next_quat;
+    entry.degrees_       = degrees;
+    field.value_.set(next_quat);
     return true;
 }
 

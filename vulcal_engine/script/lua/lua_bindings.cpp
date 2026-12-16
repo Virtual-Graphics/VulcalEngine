@@ -29,7 +29,18 @@ void bind_all(LuaBindingContext& context) {
         "get_rotation", &BoundEntity::get_rotation,
         "set_rotation", &BoundEntity::set_rotation,
         "get_scale", &BoundEntity::get_scale,
-        "set_scale", &BoundEntity::set_scale);
+        "set_scale", &BoundEntity::set_scale,
+        "get_parent", &BoundEntity::get_parent,
+        "set_parent", sol::overload(
+            [](BoundEntity& self, std::optional<BoundEntity> parent) { self.set_parent(std::move(parent), true); },
+            &BoundEntity::set_parent),
+        "children", [](const BoundEntity& self, sol::this_state state) {
+            const auto list = self.children();
+            auto result = sol::state_view(state).create_table(static_cast<int>(list.size()), 0);
+            int i = 1;
+            for (const auto& child: list) result.raw_set(i++, BoundEntity{ child });
+            return result;
+        });
 
     // Shortcuts use the same proxies and permissions as explicit key lookup.
     const auto shortcut = [&](const char* name, const char* key) {

@@ -1,18 +1,17 @@
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "base/input.h"
 #include "base/logger.h"
+#include "base/math.h"
 #include "common/imgui/imgui_renderer.h"
 #include "rhi/device.h"
 #include "scene/components.h"
 #include "vulcal_editor/editor_context.h"
 
-#define GLM_ENABLE_EXPERIMENTAL
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <glm/gtc/type_ptr.hpp>
-#include <glm/gtx/matrix_decompose.hpp>
 #include <IconsLucide.h>
 #include <imgui.h>
 #include <ImGuizmo.h>
@@ -173,9 +172,11 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
 
                     const bool snap = base::Input::is_key_down(base::Key::LeftCtrl) ||
                                       base::Input::is_key_down(base::Key::RightCtrl);
-                    const auto cam = camera_.data(static_cast<float>(width) / static_cast<float>(height));
-                    auto transform = selected.get_component<vulcal::scene::TransformComponent>();
-                    glm::mat4 model = transform.matrix();
+                    const auto cam   = camera_.data(static_cast<float>(width) / static_cast<float>(height));
+                    auto transform   = selected.get_component<vulcal::scene::TransformComponent>();
+                    const auto parent = selected.parent();
+                    const glm::mat4 parent_world = parent ? parent.world_transform() : glm::mat4(1.0f);
+                    glm::mat4 model  = parent_world * transform.matrix();
 
                     ImGuizmo::SetOrthographic(false);
                     ImGuizmo::SetDrawlist();
@@ -188,18 +189,14 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
                     gizmo_blocking_pick = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
 
                     if (manipulated && ImGuizmo::IsUsing()) {
-                        glm::vec3 scale_out{ 1.0f };
-                        glm::quat orientation{ 1.0f, 0.0f, 0.0f, 0.0f };
-                        glm::vec3 translation_out{ 0.0f };
-                        glm::vec3 skew{ 0.0f };
-                        glm::vec4 perspective{ 0.0f };
-                        if (glm::decompose(model, scale_out, orientation, translation_out, skew, perspective)) {
+                        const glm::mat4 local_model = parent ? glm::inverse(parent_world) * model : model;
+                        if (const auto decomposed = base::math::decompose_trs(local_model)) {
                             if (gizmo_op_ == GizmoOperation::Translate) {
-                                transform.translation_ = translation_out;
+                                transform.translation_ = decomposed->translation_;
                             } else if (gizmo_op_ == GizmoOperation::Rotate) {
-                                transform.rotation_ = glm::eulerAngles(orientation);
+                                transform.rotation_ = decomposed->rotation_;
                             } else if (gizmo_op_ == GizmoOperation::Scale) {
-                                transform.scale_ = scale_out;
+                                transform.scale_ = decomposed->scale_;
                             }
                             context->set_component(selected, transform);
                         }

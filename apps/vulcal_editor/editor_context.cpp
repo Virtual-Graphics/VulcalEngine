@@ -151,12 +151,22 @@ void EditorContext::select(vulcal::scene::Entity entity) {
     selected_ = selection;
 }
 
-vulcal::scene::Entity EditorContext::create_entity() {
+vulcal::scene::Entity EditorContext::create_entity(vulcal::scene::Entity parent) {
     require_edit_mode();
+    if (parent) require_edit_entity(parent);
     auto entity = scene().create_entity();
+    if (parent) scene().set_parent(entity, parent, false);
     mark_scene_changed();
     select(entity);
     return entity;
+}
+
+void EditorContext::set_parent(vulcal::scene::Entity child, vulcal::scene::Entity new_parent, bool keep_world_transform) {
+    require_edit_entity(child);
+    if (new_parent) require_edit_entity(new_parent);
+    if (scene().parent_of(child) == new_parent) return;
+    scene().set_parent(child, new_parent, keep_world_transform);
+    mark_scene_changed();
 }
 
 void EditorContext::duplicate_selected_entity() {
@@ -173,8 +183,9 @@ void EditorContext::destroy_entity(vulcal::scene::Entity entity) {
     require_edit_mode();
     if (!entity) return;
     require_edit_entity(entity);
+    const bool clear_selection = selected_ == entity || (selected_ && scene().is_ancestor_of(entity, selected_));
     scene().destroy_entity(entity);
-    if (selected_ == entity) selected_ = {};
+    if (clear_selection) selected_ = {};
     mark_scene_changed();
 }
 

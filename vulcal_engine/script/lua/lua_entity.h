@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <vector>
 
 namespace vulcal::scene {
 class SceneSchema;
@@ -28,6 +29,10 @@ public:
     void set_rotation(float x, float y, float z);
     std::tuple<float, float, float> get_scale() const;
     void set_scale(float x, float y, float z);
+
+    std::optional<BoundEntity> get_parent() const;
+    void set_parent(std::optional<BoundEntity> new_parent, std::optional<bool> keep_world_transform);
+    std::vector<BoundEntity> children() const;
 
     void destroy();
 

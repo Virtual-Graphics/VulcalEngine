@@ -91,7 +91,7 @@ entities:
     name: Lamp
     transform:
       translation: [1, -2, 3]
-      rotation: [0.25, 0.5, 0.75]
+      rotation: [0, 0.70710678, 0, 0.70710678]
       scale: [2, 3, 4]
     light:
       type: point
@@ -111,7 +111,8 @@ entities:
     ASSERT_TRUE(entity.valid());
     const auto& transform = entity.get_component<TransformComponent>();
     EXPECT_EQ(transform.translation_, glm::vec3(1, -2, 3));
-    EXPECT_EQ(transform.rotation_, glm::vec3(0.25f, 0.5f, 0.75f));
+    const auto expected_quat = glm::normalize(glm::quat{ 0.70710678f, 0.0f, 0.70710678f, 0.0f });
+    EXPECT_NEAR(std::abs(glm::dot(transform.rotation_, expected_quat)), 1.0f, 1e-5f);
     EXPECT_EQ(transform.scale_, glm::vec3(2, 3, 4));
     auto& light = entity.get_component<LightComponent>();
     EXPECT_EQ(light.type_, LightType::Point);
@@ -308,7 +309,7 @@ TEST(SceneSerializer, RejectsLegacySceneSchema) {
                   "    name: Mesh\n"
                   "    transform:\n"
                   "      translation: [0, 0, 0]\n"
-                  "      rotation: [0, 0, 0]\n"
+                  "      rotation: [0, 0, 0, 1]\n"
                   "      scale: [1, 1, 1]\n"
                   "    mesh_renderer:\n"
                   "      mesh: 17\n"

@@ -19,7 +19,7 @@ const ComponentBinding* SceneSchema::find_binding(std::string_view key) const {
 }
 
 void SceneSchema::check_key(const std::string& key) const {
-    if (key.empty() || key == "id" || key == "name" || find_binding(key)) {
+    if (key.empty() || key == "id" || key == "name" || key == "parent" || find_binding(key)) {
         throw std::invalid_argument("Invalid or duplicate scene component key '" + key + "'");
     }
 }

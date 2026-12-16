@@ -65,7 +65,8 @@ public:
 
     vulcal::scene::Entity selected_entity() const;
     void select(vulcal::scene::Entity entity);
-    vulcal::scene::Entity create_entity();
+    vulcal::scene::Entity create_entity(vulcal::scene::Entity parent = {});
+    void set_parent(vulcal::scene::Entity child, vulcal::scene::Entity new_parent, bool keep_world_transform = true);
     void duplicate_selected_entity();
     void destroy_entity(vulcal::scene::Entity entity);
 

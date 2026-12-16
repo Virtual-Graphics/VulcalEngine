@@ -11,11 +11,40 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include <yaml-cpp/yaml.h>
 
 namespace vulcal::scene {
 namespace {
 constexpr std::uint32_t scene_format_version = 1;
+
+void serialize_subtree(const entt::registry& registry, entt::entity entity, const SceneSchema& schema, YAML::Node& entities) {
+    if (!registry.valid(entity)) return;
+    YAML::Node node;
+    node["id"]   = registry.get<IDComponent>(entity).id_.value();
+    node["name"] = registry.get<TagComponent>(entity).name_;
+    const auto* hierarchy = registry.try_get<HierarchyComponent>(entity);
+    if (hierarchy && hierarchy->parent_ != entt::null && registry.valid(hierarchy->parent_)) {
+        node["parent"] = registry.get<IDComponent>(hierarchy->parent_).id_.value();
+    }
+    for (const auto& binding: schema.components()) {
+        if (const auto component = binding.find_(registry, entity)) {
+            node[binding.key_] = serialization::write_yaml(schema.registry(), *component);
+        } else if (binding.required_) {
+            throw std::runtime_error("Missing required scene component '" + binding.key_ + "'");
+        }
+    }
+    entities.push_back(node);
+
+    if (hierarchy) {
+        for (const auto child: hierarchy->children_) {
+            serialize_subtree(registry, child, schema, entities);
+        }
+    }
+}
+
 } // namespace
 
 void SceneSerializer::serialize(const Scene& scene, const std::filesystem::path& path, const SceneSchema& schema) {
@@ -24,18 +53,10 @@ void SceneSerializer::serialize(const Scene& scene, const std::filesystem::path&
     root["format_version"] = scene_format_version;
     auto entities = root["entities"] = YAML::Node(YAML::NodeType::Sequence);
     const auto& registry             = scene.registry();
-    for (const auto entity: registry.view<const IDComponent, const TagComponent>()) {
-        YAML::Node node;
-        node["id"]   = registry.get<IDComponent>(entity).id_.value();
-        node["name"] = registry.get<TagComponent>(entity).name_;
-        for (const auto& binding: schema.components()) {
-            if (const auto component = binding.find_(registry, entity)) {
-                node[binding.key_] = serialization::write_yaml(schema.registry(), *component);
-            } else if (binding.required_) {
-                throw std::runtime_error("Missing required scene component '" + binding.key_ + "'");
-            }
+    for (const auto entity: registry.view<const IDComponent, const TagComponent, const HierarchyComponent>()) {
+        if (registry.get<HierarchyComponent>(entity).parent_ == entt::null) {
+            serialize_subtree(registry, entity, schema, entities);
         }
-        entities.push_back(node);
     }
     base::log::debug("[scene] writing {} (version {}, {} entities)", base::path_to_utf8(path), scene_format_version, entities.size());
     std::ofstream output(path, std::ios::binary);
@@ -61,6 +82,10 @@ std::unique_ptr<Scene> SceneSerializer::deserialize(const resource::ResourceProv
     if (version != scene_format_version) throw std::runtime_error("Unsupported scene format version");
     const auto entities = root["entities"];
     auto scene          = std::make_unique<Scene>();
+
+    std::unordered_map<std::uint64_t, Entity> by_id;
+    std::vector<std::pair<Entity, std::uint64_t>> pending_parents;
+
     for (const auto& node: entities) {
         const auto id                           = node["id"].as<std::uint64_t>();
         auto entity                             = scene->create_entity(node["name"].as<std::string>());
@@ -72,7 +97,20 @@ std::unique_ptr<Scene> SceneSerializer::deserialize(const resource::ResourceProv
                 throw std::runtime_error("Missing required scene component '" + binding.key_ + "'");
             }
         }
+        by_id.emplace(id, entity);
+        if (const auto parent = node["parent"]) {
+            pending_parents.emplace_back(entity, parent.as<std::uint64_t>());
+        }
     }
+
+    for (const auto& [child, parent_id]: pending_parents) {
+        const auto it = by_id.find(parent_id);
+        if (it == by_id.end()) {
+            throw std::runtime_error("Scene references unknown parent entity ID: " + std::to_string(parent_id));
+        }
+        scene->set_parent(child, it->second, false);
+    }
+
     base::log::debug("[scene] read {} (version {}, {} entities)", logical_path, version, entities.size());
     return scene;
 }

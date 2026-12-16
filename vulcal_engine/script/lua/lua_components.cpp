@@ -132,6 +132,10 @@ sol::object BoundComponent::read(std::string_view name, sol::this_state state) c
         if (type == typeid(glm::vec2)) return write_vector(state, field.get<glm::vec2>());
         if (type == typeid(glm::vec3)) return write_vector(state, field.get<glm::vec3>());
         if (type == typeid(glm::vec4)) return write_vector(state, field.get<glm::vec4>());
+        if (type == typeid(glm::quat)) {
+            const auto q = field.get<glm::quat>();
+            return write_vector(state, glm::vec4{ q.x, q.y, q.z, q.w });
+        }
         if (type == typeid(asset::TextureAssetID)) return push(field.get<asset::TextureAssetID>().to_string());
         if (type == typeid(asset::MeshAssetID)) return push(field.get<asset::MeshAssetID>().to_string());
         if (type == typeid(asset::MaterialAssetID)) return push(field.get<asset::MaterialAssetID>().to_string());
@@ -159,6 +163,12 @@ void BoundComponent::write(std::string_view name, sol::stack_object value) const
         if (type == typeid(glm::vec2)) return field.set(read_vector<2>(value, false));
         if (type == typeid(glm::vec3)) return field.set(read_vector<3>(value, false));
         if (type == typeid(glm::vec4)) return field.set(read_vector<4>(value, property.attributes().has<reflect::Color>()));
+        if (type == typeid(glm::quat)) {
+            const auto v = read_vector<4>(value, false);
+            const glm::quat q{ v.w, v.x, v.y, v.z };
+            if (glm::dot(q, q) <= 0.0f) throw std::invalid_argument("Expected a non-zero quaternion");
+            return field.set(glm::normalize(q));
+        }
         if (value.get_type() != sol::type::string) throw std::invalid_argument("Expected a string");
         const auto text = value.as<std::string>();
         if (type == typeid(std::string)) return field.set(text);
