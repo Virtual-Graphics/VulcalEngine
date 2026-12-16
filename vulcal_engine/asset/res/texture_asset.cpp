@@ -6,6 +6,7 @@
 #include "resource/directory_provider.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -18,8 +19,9 @@ namespace {
 
 constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'T', 'E', 'X', '\0', '\0' };
 constexpr std::uint32_t version     = 1;
-// magic(8) + version(4) + width(4) + height(4) + format(4) + wrap_u(4) + wrap_v(4) + min_filter(4) + mag_filter(4) + data_size(8) = 48
-constexpr std::uint64_t header_size = magic.size() + sizeof(std::uint32_t) + 7 * sizeof(std::uint32_t) + sizeof(std::uint64_t);
+// magic(8) + version(4) + width(4) + height(4) + format(4) + wrap_u(4) + wrap_v(4) + min_filter(4) + mag_filter(4) + generate_mipmaps(4) + max_anisotropy(4) + data_size(8) = 56
+constexpr std::uint64_t header_size =
+        magic.size() + sizeof(std::uint32_t) + 8 * sizeof(std::uint32_t) + sizeof(float) + sizeof(std::uint64_t);
 
 std::uint64_t bytes_per_pixel(vulchovy::render::TextureFormat format) {
     switch (format) {
@@ -49,6 +51,9 @@ void validate(const vulchovy::render::TextureData& texture) {
     if (texture.pixels_.size() != expected) {
         throw std::invalid_argument("Texture pixel data has an invalid size");
     }
+    if (!std::isfinite(texture.max_anisotropy_) || texture.max_anisotropy_ < 1.0f) {
+        throw std::invalid_argument("Texture max_anisotropy must be finite and >= 1.0");
+    }
 }
 
 } // namespace
@@ -76,14 +81,16 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
         throw std::runtime_error("Unsupported runtime texture version");
     }
 
-    const auto width      = base::binary::read_u32_le(input);
-    const auto height     = base::binary::read_u32_le(input);
-    const auto format     = base::binary::read_u32_le(input);
-    const auto wrap_u     = base::binary::read_u32_le(input);
-    const auto wrap_v     = base::binary::read_u32_le(input);
-    const auto min_filter = base::binary::read_u32_le(input);
-    const auto mag_filter = base::binary::read_u32_le(input);
-    const auto data_size  = base::binary::read_u64_le(input);
+    const auto width            = base::binary::read_u32_le(input);
+    const auto height           = base::binary::read_u32_le(input);
+    const auto format           = base::binary::read_u32_le(input);
+    const auto wrap_u           = base::binary::read_u32_le(input);
+    const auto wrap_v           = base::binary::read_u32_le(input);
+    const auto min_filter       = base::binary::read_u32_le(input);
+    const auto mag_filter       = base::binary::read_u32_le(input);
+    const auto generate_mipmaps = base::binary::read_u32_le(input);
+    const auto max_anisotropy   = base::binary::read_float_le(input);
+    const auto data_size        = base::binary::read_u64_le(input);
 
     vulchovy::render::TextureFormat parsed_format{};
     if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8_UNORM)) {
@@ -98,7 +105,8 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     if (wrap_u > static_cast<std::uint32_t>(vulchovy::render::TextureWrap::ClampToEdge) ||
         wrap_v > static_cast<std::uint32_t>(vulchovy::render::TextureWrap::ClampToEdge) ||
         min_filter > static_cast<std::uint32_t>(vulchovy::render::TextureFilter::Linear) ||
-        mag_filter > static_cast<std::uint32_t>(vulchovy::render::TextureFilter::Linear)) {
+        mag_filter > static_cast<std::uint32_t>(vulchovy::render::TextureFilter::Linear) ||
+        generate_mipmaps > 1u || !std::isfinite(max_anisotropy) || max_anisotropy < 1.0f) {
         throw std::runtime_error("Unsupported runtime texture sampler parameters");
     }
 
@@ -117,13 +125,15 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     }
 
     vulchovy::render::TextureData texture;
-    texture.width_      = width;
-    texture.height_     = height;
-    texture.format_     = parsed_format;
-    texture.wrap_u_     = static_cast<vulchovy::render::TextureWrap>(wrap_u);
-    texture.wrap_v_     = static_cast<vulchovy::render::TextureWrap>(wrap_v);
-    texture.min_filter_ = static_cast<vulchovy::render::TextureFilter>(min_filter);
-    texture.mag_filter_ = static_cast<vulchovy::render::TextureFilter>(mag_filter);
+    texture.width_            = width;
+    texture.height_           = height;
+    texture.format_           = parsed_format;
+    texture.wrap_u_           = static_cast<vulchovy::render::TextureWrap>(wrap_u);
+    texture.wrap_v_           = static_cast<vulchovy::render::TextureWrap>(wrap_v);
+    texture.min_filter_       = static_cast<vulchovy::render::TextureFilter>(min_filter);
+    texture.mag_filter_       = static_cast<vulchovy::render::TextureFilter>(mag_filter);
+    texture.generate_mipmaps_ = generate_mipmaps != 0u;
+    texture.max_anisotropy_   = max_anisotropy;
     texture.pixels_.resize(static_cast<std::size_t>(data_size));
     input.read(reinterpret_cast<char*>(texture.pixels_.data()), static_cast<std::streamsize>(data_size));
     if (!input) {
@@ -157,6 +167,8 @@ void TextureAsset::write(const std::filesystem::path& path, const vulchovy::rend
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.wrap_v_));
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.min_filter_));
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.mag_filter_));
+    base::binary::write_u32_le(output, texture.generate_mipmaps_ ? 1u : 0u);
+    base::binary::write_float_le(output, texture.max_anisotropy_);
     base::binary::write_u64_le(output, texture.pixels_.size());
     output.write(reinterpret_cast<const char*>(texture.pixels_.data()), static_cast<std::streamsize>(texture.pixels_.size()));
     if (!output) {
