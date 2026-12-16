@@ -2,6 +2,7 @@
 
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
+#include "asset_import/importers/fbx_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/importers/obj_asset_importer.h"
@@ -27,7 +28,7 @@ namespace {
 const apps::nfd::FileFilter project_filter{ "Vulcal Project", "vproj" };
 const apps::nfd::FileFilter scene_filter{ "Vulcal Scene", "vscene" };
 const apps::nfd::FileFilter obj_filter{ "Wavefront OBJ", "obj" };
-const apps::nfd::FileFilter gltf_filter{ "glTF Model", "gltf,glb" };
+const apps::nfd::FileFilter model_filter{ "3D Model", "gltf,glb,fbx" };
 const apps::nfd::FileFilter material_filter{ "Vulcal Material", "vmat" };
 const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga" };
 const apps::nfd::FileFilter skybox_filter{ "Skybox Image", "hdr,exr,png,jpg,jpeg,bmp,tga" };
@@ -201,8 +202,11 @@ void EditorActions::import_mesh_asset() {
 void EditorActions::import_model_asset() {
     context_.require_edit_mode();
     if (!context_.has_project()) throw std::logic_error("Open or create a project before importing assets");
-    if (auto path = dialogs_.open_file(gltf_filter, context_.assets_directory())) {
-        const auto id = apps::asset_import::GltfAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
+    if (auto path = dialogs_.open_file(model_filter, context_.assets_directory())) {
+        const auto ext = base::lowercase_extension(*path);
+        const auto id  = (ext == ".fbx")
+                             ? apps::asset_import::FbxAssetImporter::import(*path, context_.project_directory(), context_.library_directory())
+                             : apps::asset_import::GltfAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
         assets_.invalidate(id);
         const auto meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(*path));
         for (const auto& [key, sub]: meta.sub_assets) {

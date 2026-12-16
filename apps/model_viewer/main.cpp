@@ -1,5 +1,6 @@
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
+#include "asset_import/importers/fbx_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/loaders/obj_loader.h"
 #include "base/logger.h"
@@ -46,12 +47,14 @@ public:
         auto& model_transform       = model_entity_.get_component<vulcal::scene::TransformComponent>();
         const auto ext              = base::lowercase_extension(model_path_);
 
-        if (ext == ".gltf" || ext == ".glb") {
+        if (ext == ".gltf" || ext == ".glb" || ext == ".fbx") {
             temp_lib_ = std::filesystem::temp_directory_path() / ("vulcal_viewer_" + base::UUID::generate().to_string());
-            const auto prefab_id = apps::asset_import::GltfAssetImporter::import(model_path_, model_path_.parent_path(), temp_lib_);
+            const auto prefab_id = (ext == ".fbx")
+                                       ? apps::asset_import::FbxAssetImporter::import(model_path_, model_path_.parent_path(), temp_lib_)
+                                       : apps::asset_import::GltfAssetImporter::import(model_path_, model_path_.parent_path(), temp_lib_);
             assets_.set_library(temp_lib_);
             const auto prefab = assets_.load_prefab(prefab_id);
-            if (!prefab) throw std::runtime_error("Failed to load imported glTF prefab");
+            if (!prefab) throw std::runtime_error("Failed to load imported model prefab");
             scene_->instantiate_prefab(*prefab, model_entity_);
             scene_->each<vulcal::scene::MeshRendererComponent>([&](vulcal::scene::Entity, const auto& mr) {
                 if (const auto m = assets_.load_mesh(mr.mesh_asset_id_)) {
@@ -274,7 +277,7 @@ private:
 
 int main(int argc, char** argv) {
     if (argc != 2) {
-        std::cerr << "Usage: model_viewer <path-to-obj-or-gltf-or-glb>\n";
+        std::cerr << "Usage: model_viewer <path-to-obj-gltf-glb-or-fbx>\n";
         return 1;
     }
 
