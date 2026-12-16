@@ -1098,4 +1098,40 @@ TEST_F(RHIRenderingTest, CascadedShadowMapsShadowNearAndFarReceivers) {
     EXPECT_LT(near_shadowed[0], 60u);
     EXPECT_LT(far_shadowed[0], 60u);
 }
+
+TEST_F(RHIRenderingTest, PerSubMeshFrustumCullingCullsOffscreenSubMeshesIndependently) {
+    render::MeshData multi = quad();
+    const auto base_vertex = static_cast<std::uint32_t>(multi.vertices_.size());
+    const auto offset_quad = quad();
+    for (auto v : offset_quad.vertices_) {
+        v.position.x += 50.0f;
+        multi.vertices_.push_back(v);
+    }
+    for (const auto idx : offset_quad.indices_) {
+        multi.indices_.push_back(base_vertex + idx);
+    }
+    multi.submeshes_ = {
+        { .index_offset_ = 0, .index_count_ = 6, .material_slot_ = 0 },
+        { .index_offset_ = 6, .index_count_ = 6, .material_slot_ = 0 },
+    };
+
+    const auto mesh = renderer_->create_mesh(multi);
+    const auto mat  = renderer_->create_material({ .base_color_factor_ = { 0, 1, 0, 1 } });
+
+    render::RenderData scene;
+    scene.camera_.position_           = { 0, 0, 4 };
+    scene.camera_.view_               = glm::lookAt(scene.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
+    scene.camera_.projection_         = glm::ortho(-2.0f, 2.0f, -2.0f, 2.0f, 0.1f, 10.0f);
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { mat } });
+
+    render_frame(scene, target_->attachments());
+
+    const auto stats = renderer_->last_stats();
+    EXPECT_EQ(stats.meshes_submitted, 2u);
+    EXPECT_EQ(stats.gbuffer_draws, 1u);
+    EXPECT_EQ(stats.gbuffer_culled, 1u);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+}
 } // namespace
