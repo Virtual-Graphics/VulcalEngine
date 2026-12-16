@@ -6,6 +6,7 @@ include("${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/third_party_ufbx.cmake")
 add_library(vulcal_asset_pipeline STATIC
     meta_data.cpp
     asset_importer.cpp
+    loaders/dds_loader.cpp
     importers/model_import_utils.cpp
     importers/obj_asset_importer.cpp
     importers/material_asset_importer.cpp

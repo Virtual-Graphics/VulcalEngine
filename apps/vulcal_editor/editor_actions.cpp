@@ -30,7 +30,7 @@ const apps::nfd::FileFilter scene_filter{ "Vulcal Scene", "vscene" };
 const apps::nfd::FileFilter obj_filter{ "Wavefront OBJ", "obj" };
 const apps::nfd::FileFilter model_filter{ "3D Model", "gltf,glb,fbx" };
 const apps::nfd::FileFilter material_filter{ "Vulcal Material", "vmat" };
-const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga" };
+const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga,dds" };
 const apps::nfd::FileFilter skybox_filter{ "Skybox Image", "hdr,exr,png,jpg,jpeg,bmp,tga" };
 const apps::nfd::FileFilter script_filter{ "Lua Script", "lua" };
 

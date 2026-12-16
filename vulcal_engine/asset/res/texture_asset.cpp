@@ -5,7 +5,9 @@
 #include "base/path_utils.h"
 #include "resource/directory_provider.h"
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -19,35 +21,77 @@ namespace {
 
 constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'T', 'E', 'X', '\0', '\0' };
 constexpr std::uint32_t version     = 1;
-// magic(8) + version(4) + width(4) + height(4) + format(4) + wrap_u(4) + wrap_v(4) + min_filter(4) + mag_filter(4) + generate_mipmaps(4) + max_anisotropy(4) + data_size(8) = 56
+// magic(8) + version(4) + width(4) + height(4) + mip_levels(4) + format(4) + wrap_u(4) + wrap_v(4)
+// + min_filter(4) + mag_filter(4) + generate_mipmaps(4) + max_anisotropy(4) + data_size(8) = 60
 constexpr std::uint64_t header_size =
-        magic.size() + sizeof(std::uint32_t) + 8 * sizeof(std::uint32_t) + sizeof(float) + sizeof(std::uint64_t);
+        magic.size() + sizeof(std::uint32_t) + 9 * sizeof(std::uint32_t) + sizeof(float) + sizeof(std::uint64_t);
 
-std::uint64_t bytes_per_pixel(vulchovy::render::TextureFormat format) {
-    switch (format) {
+bool parse_format(std::uint32_t raw, vulchovy::render::TextureFormat& out) noexcept {
+    switch (static_cast<vulchovy::render::TextureFormat>(raw)) {
         case vulchovy::render::TextureFormat::RGBA8_UNORM:
-        case vulchovy::render::TextureFormat::RGBA8_SRGB:  return 4;
-        case vulchovy::render::TextureFormat::RGBA32Float: return 16;
+        case vulchovy::render::TextureFormat::RGBA8_SRGB:
+        case vulchovy::render::TextureFormat::RGBA32Float:
+        case vulchovy::render::TextureFormat::BC1_RGBA_UNORM:
+        case vulchovy::render::TextureFormat::BC1_RGBA_SRGB:
+        case vulchovy::render::TextureFormat::BC3_RGBA_UNORM:
+        case vulchovy::render::TextureFormat::BC3_RGBA_SRGB:
+        case vulchovy::render::TextureFormat::BC4_R_UNORM:
+        case vulchovy::render::TextureFormat::BC5_RG_UNORM:
+        case vulchovy::render::TextureFormat::BC7_RGBA_UNORM:
+        case vulchovy::render::TextureFormat::BC7_RGBA_SRGB:
+            out = static_cast<vulchovy::render::TextureFormat>(raw);
+            return true;
+        default:
+            return false;
     }
-    throw std::invalid_argument("Unsupported texture format");
 }
 
-std::uint64_t expected_data_size(std::uint32_t width, std::uint32_t height, vulchovy::render::TextureFormat format) {
+std::uint64_t expected_data_size(std::uint32_t width, std::uint32_t height, std::uint32_t mip_levels,
+                                 vulchovy::render::TextureFormat format) {
     if (width == 0 || height == 0) {
         throw std::invalid_argument("Texture dimensions must be non-zero");
     }
-
-    const auto bpp     = bytes_per_pixel(format);
-    constexpr auto max = std::numeric_limits<std::uint64_t>::max();
-    const auto pixels  = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height);
-    if (pixels > max / bpp) {
-        throw std::runtime_error("Texture is too large");
+    const std::uint32_t max_mips = std::bit_width(std::max(width, height));
+    if (mip_levels == 0 || mip_levels > max_mips) {
+        throw std::invalid_argument("Texture mip_levels is out of range");
     }
-    return pixels * bpp;
+
+    vulchovy::render::TextureFormat checked{};
+    if (!parse_format(static_cast<std::uint32_t>(format), checked)) {
+        throw std::invalid_argument("Unsupported texture format");
+    }
+
+    constexpr auto max_u64 = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t total    = 0;
+    for (std::uint32_t mip = 0; mip < mip_levels; ++mip) {
+        const std::uint64_t mw = std::max(1u, width >> mip);
+        const std::uint64_t mh = std::max(1u, height >> mip);
+        std::uint64_t mip_bytes = 0;
+        if (vulchovy::render::is_compressed_texture_format(format)) {
+            const std::uint64_t bx    = (mw + 3u) / 4u;
+            const std::uint64_t by    = (mh + 3u) / 4u;
+            const std::uint64_t block = vulchovy::render::texture_format_block_bytes(format);
+            if (bx > max_u64 / by || bx * by > max_u64 / block) {
+                throw std::runtime_error("Texture is too large");
+            }
+            mip_bytes = bx * by * block;
+        } else {
+            const std::uint64_t bpp = vulchovy::render::texture_format_bytes_per_pixel(format);
+            if (mw > max_u64 / mh || mw * mh > max_u64 / bpp) {
+                throw std::runtime_error("Texture is too large");
+            }
+            mip_bytes = mw * mh * bpp;
+        }
+        if (total > max_u64 - mip_bytes) {
+            throw std::runtime_error("Texture is too large");
+        }
+        total += mip_bytes;
+    }
+    return total;
 }
 
 void validate(const vulchovy::render::TextureData& texture) {
-    const auto expected = expected_data_size(texture.width_, texture.height_, texture.format_);
+    const auto expected = expected_data_size(texture.width_, texture.height_, texture.mip_levels_, texture.format_);
     if (texture.pixels_.size() != expected) {
         throw std::invalid_argument("Texture pixel data has an invalid size");
     }
@@ -83,6 +127,7 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
 
     const auto width            = base::binary::read_u32_le(input);
     const auto height           = base::binary::read_u32_le(input);
+    const auto mip_levels       = base::binary::read_u32_le(input);
     const auto format           = base::binary::read_u32_le(input);
     const auto wrap_u           = base::binary::read_u32_le(input);
     const auto wrap_v           = base::binary::read_u32_le(input);
@@ -93,13 +138,7 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     const auto data_size        = base::binary::read_u64_le(input);
 
     vulchovy::render::TextureFormat parsed_format{};
-    if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8_UNORM)) {
-        parsed_format = vulchovy::render::TextureFormat::RGBA8_UNORM;
-    } else if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8_SRGB)) {
-        parsed_format = vulchovy::render::TextureFormat::RGBA8_SRGB;
-    } else if (format == static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA32Float)) {
-        parsed_format = vulchovy::render::TextureFormat::RGBA32Float;
-    } else {
+    if (!parse_format(format, parsed_format)) {
         throw std::runtime_error("Unsupported runtime texture format");
     }
     if (wrap_u > static_cast<std::uint32_t>(vulchovy::render::TextureWrap::ClampToEdge) ||
@@ -112,7 +151,7 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
 
     std::uint64_t expected_size = 0;
     try {
-        expected_size = expected_data_size(width, height, parsed_format);
+        expected_size = expected_data_size(width, height, mip_levels, parsed_format);
     } catch (const std::exception& error) {
         throw std::runtime_error("Invalid runtime texture dimensions: " + std::string(error.what()));
     }
@@ -127,6 +166,7 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
     vulchovy::render::TextureData texture;
     texture.width_            = width;
     texture.height_           = height;
+    texture.mip_levels_       = mip_levels;
     texture.format_           = parsed_format;
     texture.wrap_u_           = static_cast<vulchovy::render::TextureWrap>(wrap_u);
     texture.wrap_v_           = static_cast<vulchovy::render::TextureWrap>(wrap_v);
@@ -140,14 +180,15 @@ vulchovy::render::TextureData TextureAsset::read(std::span<const std::byte> data
         throw std::runtime_error("Could not read runtime texture pixels");
     }
 
-    base::log::debug("[asset][texture] read runtime data (version {}, {}x{}, {} bytes)", version, texture.width_, texture.height_,
-                     data_size);
+    base::log::debug("[asset][texture] read runtime data (version {}, {}x{}, {} mips, {} bytes)",
+                     version, texture.width_, texture.height_, texture.mip_levels_, data_size);
     return texture;
 }
 
 void TextureAsset::write(const std::filesystem::path& path, const vulchovy::render::TextureData& texture) {
     validate(texture);
-    base::log::debug("[asset][texture] writing {} (version {}, {}x{})", path.string(), version, texture.width_, texture.height_);
+    base::log::debug("[asset][texture] writing {} (version {}, {}x{}, {} mips)",
+                     path.string(), version, texture.width_, texture.height_, texture.mip_levels_);
 
     if (!path.parent_path().empty()) {
         std::filesystem::create_directories(path.parent_path());
@@ -162,6 +203,7 @@ void TextureAsset::write(const std::filesystem::path& path, const vulchovy::rend
     base::binary::write_u32_le(output, version);
     base::binary::write_u32_le(output, texture.width_);
     base::binary::write_u32_le(output, texture.height_);
+    base::binary::write_u32_le(output, texture.mip_levels_);
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.format_));
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.wrap_u_));
     base::binary::write_u32_le(output, static_cast<std::uint32_t>(texture.wrap_v_));

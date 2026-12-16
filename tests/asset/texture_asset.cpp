@@ -119,3 +119,30 @@ TEST(TextureAsset, RejectsTruncatedPixels) {
 
     EXPECT_THROW(vulcal::asset::TextureAsset::read(path), std::runtime_error);
 }
+
+TEST(TextureAsset, RoundTripsCompressedMultiMipTexture) {
+    TemporaryDirectory directory;
+    const auto path = directory.path() / "compressed.vtex";
+
+    // 8x8 BC7_RGBA_SRGB with 3 mips: 8x8 (4 blocks = 64B) + 4x4 (1 block = 16B) + 2x2 (1 block = 16B) = 96B.
+    vulchovy::render::TextureData tex;
+    tex.width_            = 8;
+    tex.height_           = 8;
+    tex.mip_levels_       = 3;
+    tex.format_           = vulchovy::render::TextureFormat::BC7_RGBA_SRGB;
+    tex.generate_mipmaps_ = false;
+    tex.pixels_.assign(96u, 0xABu);
+
+    vulcal::asset::TextureAsset::write(path, tex);
+    const auto loaded = vulcal::asset::TextureAsset::read(path);
+    EXPECT_EQ(loaded.width_, 8u);
+    EXPECT_EQ(loaded.height_, 8u);
+    EXPECT_EQ(loaded.mip_levels_, 3u);
+    EXPECT_EQ(loaded.format_, vulchovy::render::TextureFormat::BC7_RGBA_SRGB);
+    EXPECT_FALSE(loaded.generate_mipmaps_);
+    EXPECT_EQ(loaded.pixels_, tex.pixels_);
+
+    // Truncated mip chain must be rejected.
+    tex.pixels_.pop_back();
+    EXPECT_THROW(vulcal::asset::TextureAsset::write(path, tex), std::invalid_argument);
+}

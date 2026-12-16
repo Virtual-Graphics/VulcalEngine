@@ -212,10 +212,19 @@ vulcal::asset::PrefabAssetID FbxAssetImporter::import(
         }
 
         float opacity = 1.0f;
-        if (src->pbr.opacity.has_value) {
-            opacity = std::clamp(static_cast<float>(src->pbr.opacity.value_real), 0.0f, 1.0f);
-        } else if (src->fbx.transparency_factor.has_value) {
-            opacity = std::clamp(1.0f - static_cast<float>(src->fbx.transparency_factor.value_real), 0.0f, 1.0f);
+        if (src->features.opacity.enabled) {
+            if (src->pbr.opacity.has_value) {
+                opacity = std::clamp(static_cast<float>(src->pbr.opacity.value_real), 0.0f, 1.0f);
+            } else if (src->fbx.transparency_factor.has_value) {
+                float t = static_cast<float>(src->fbx.transparency_factor.value_real);
+                if (src->fbx.transparency_color.has_value) {
+                    const glm::vec3 tc = to_vec3(src->fbx.transparency_color.value_vec3);
+                    t *= std::max({ tc.r, tc.g, tc.b });
+                } else {
+                    t = 0.0f;
+                }
+                opacity = std::clamp(1.0f - t, 0.0f, 1.0f);
+            }
         }
         mat.base_color_factor_ = glm::vec4{ base_rgb, opacity };
 
@@ -275,8 +284,10 @@ vulcal::asset::PrefabAssetID FbxAssetImporter::import(
         } else if (metal_tex || rough_tex) {
             vulchovy::render::TextureData metal_data;
             vulchovy::render::TextureData rough_data;
-            const bool has_metal = load_fbx_texture(metal_tex, false, base_dir, metal_data);
-            const bool has_rough = load_fbx_texture(rough_tex, false, base_dir, rough_data);
+            const bool has_metal = load_fbx_texture(metal_tex, false, base_dir, metal_data) &&
+                                   !vulchovy::render::is_compressed_texture_format(metal_data.format_);
+            const bool has_rough = load_fbx_texture(rough_tex, false, base_dir, rough_data) &&
+                                   !vulchovy::render::is_compressed_texture_format(rough_data.format_);
             if (has_metal || has_rough) {
                 const auto& ref = has_rough ? rough_data : metal_data;
                 vulchovy::render::TextureData packed;
