@@ -70,6 +70,11 @@ std::shared_ptr<const vulchovy::render::TextureData> AssetManager::load_texture(
                                                    [&] { return library_.load_texture(id); });
 }
 
+std::shared_ptr<const PrefabData> AssetManager::load_prefab(PrefabAssetID id) {
+    return load_cooked_asset<PrefabData>(prefabs_, library_.directory(), id, "prefab", library_.has_provider(),
+                                         [&] { return library_.load_prefab(id); });
+}
+
 MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     const auto id = MeshAssetID::generate();
     auto data = std::make_shared<const vulchovy::render::MeshData>(std::move(mesh));
@@ -94,6 +99,13 @@ TextureAssetID AssetManager::add_texture(vulchovy::render::TextureData texture) 
     return id;
 }
 
+PrefabAssetID AssetManager::add_prefab(PrefabData prefab) {
+    const auto id = PrefabAssetID::generate();
+    prefabs_.store(id, std::make_shared<const PrefabData>(std::move(prefab)));
+    base::log::debug("[asset][manager] registered procedural prefab {}", id.to_string());
+    return id;
+}
+
 void AssetManager::invalidate(MeshAssetID id) {
     if (meshes_.erase(id)) {
         base::log::debug("[asset][manager] invalidated mesh {}", id.to_string());
@@ -112,15 +124,22 @@ void AssetManager::invalidate(TextureAssetID id) {
     }
 }
 
+void AssetManager::invalidate(PrefabAssetID id) {
+    if (prefabs_.erase(id)) {
+        base::log::debug("[asset][manager] invalidated prefab {}", id.to_string());
+    }
+}
+
 void AssetManager::clear() {
-    if (!meshes_.empty() || !materials_.empty() || !textures_.empty()) {
-        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} cached failures)", meshes_.size(),
-                         materials_.size(), textures_.size(),
-                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count());
+    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty()) {
+        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} cached failures)",
+                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(),
+                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count());
     }
     meshes_.clear();
     materials_.clear();
     textures_.clear();
+    prefabs_.clear();
 }
 
 void AssetManager::set_library(std::filesystem::path assets_lib_dir) {

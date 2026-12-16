@@ -2,6 +2,7 @@
 
 #include "asset/res/material_asset.h"
 #include "asset/res/mesh_asset.h"
+#include "asset/res/prefab_asset.h"
 #include "asset/res/texture_asset.h"
 #include "base/logger.h"
 #include "resource/directory_provider.h"
@@ -32,6 +33,7 @@ AssetLibrary::AssetLibrary(std::shared_ptr<const resource::ResourceProvider> pro
 std::filesystem::path AssetLibrary::mesh_path(MeshAssetID id) const { return directory_ / (id.to_string() + ".vmesh"); }
 std::filesystem::path AssetLibrary::material_path(MaterialAssetID id) const { return directory_ / (id.to_string() + ".vmatc"); }
 std::filesystem::path AssetLibrary::texture_path(TextureAssetID id) const { return directory_ / (id.to_string() + ".vtex"); }
+std::filesystem::path AssetLibrary::prefab_path(PrefabAssetID id) const { return directory_ / (id.to_string() + ".vprefab"); }
 
 vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     if (id.is_nil()) {
@@ -70,6 +72,20 @@ vulchovy::render::TextureData AssetLibrary::load_texture(TextureAssetID id) cons
     const auto logical_path = logical_directory_.empty() ? id.to_string() + ".vtex" : logical_directory_ + "/" + id.to_string() + ".vtex";
     base::log::debug("[asset][library] loading texture {} from {}", id.to_string(), logical_path);
     return TextureAsset::read(provider_->read_binary(logical_path));
+}
+
+PrefabData AssetLibrary::load_prefab(PrefabAssetID id) const {
+    if (id.is_nil()) {
+        throw std::invalid_argument("Cannot load a prefab with an empty asset ID");
+    }
+    if (!provider_) {
+        throw std::runtime_error("No resource provider is configured for runtime assets");
+    }
+
+    const auto logical_path =
+            logical_directory_.empty() ? id.to_string() + ".vprefab" : logical_directory_ + "/" + id.to_string() + ".vprefab";
+    base::log::debug("[asset][library] loading prefab {} from {}", id.to_string(), logical_path);
+    return PrefabAsset::read(provider_->read_binary(logical_path));
 }
 
 } // namespace vulcal::asset

@@ -1,10 +1,14 @@
 #include "scene/scene.h"
 
+#include "asset/res/prefab_asset.h"
 #include "base/logger.h"
 #include "base/math.h"
 #include "scene/scene_schema.h"
+#include "serialization/reflected_yaml.h"
 
 #include <algorithm>
+#include <unordered_map>
+#include <yaml-cpp/yaml.h>
 
 namespace vulcal::scene {
 namespace {
@@ -123,6 +127,69 @@ Entity Scene::duplicate_entity(Entity source, const SceneSchema& schema) {
     const auto parent = registry_.get<HierarchyComponent>(source.handle()).parent_;
     const auto copy   = clone_subtree(registry_, source.handle(), parent, true, schema);
     return Entity{ copy, *this };
+}
+
+std::vector<Entity> Scene::instantiate_prefab(const asset::PrefabData& prefab, Entity parent, const SceneSchema& schema) {
+    if (parent) require_entity(parent);
+
+    const auto root = YAML::Load(prefab.yaml_);
+    if (!root.IsMap() || !root["format_version"] || root["format_version"].as<std::uint32_t>() != 1u) {
+        throw std::runtime_error("Unsupported prefab format version");
+    }
+    const auto entities = root["entities"];
+    if (!entities || !entities.IsSequence()) {
+        throw std::runtime_error("Prefab is missing entities sequence");
+    }
+
+    std::unordered_map<std::uint64_t, Entity> by_template_id;
+    std::vector<std::pair<Entity, std::uint64_t>> pending_parents;
+    std::vector<Entity> created;
+    std::vector<Entity> roots;
+
+    try {
+        for (const auto& node: entities) {
+            const auto template_id = node["id"].as<std::uint64_t>();
+            auto entity            = create_entity(node["name"].as<std::string>());
+            created.push_back(entity);
+            for (const auto& binding: schema.components()) {
+                if (const auto data = node[binding.key_]) {
+                    serialization::read_yaml(schema.registry(), data, binding.attach_(entity));
+                } else if (binding.required_) {
+                    throw std::runtime_error("Missing required prefab component '" + binding.key_ + "'");
+                }
+            }
+            if (auto* camera = registry_.try_get<CameraComponent>(entity.handle())) {
+                camera->primary_ = false;
+            }
+            by_template_id.emplace(template_id, entity);
+            if (const auto parent_node = node["parent"]) {
+                pending_parents.emplace_back(entity, parent_node.as<std::uint64_t>());
+            } else {
+                roots.push_back(entity);
+            }
+        }
+
+        for (const auto& [child, template_parent_id]: pending_parents) {
+            const auto it = by_template_id.find(template_parent_id);
+            if (it == by_template_id.end()) {
+                throw std::runtime_error("Prefab references unknown parent entity ID: " + std::to_string(template_parent_id));
+            }
+            set_parent(child, it->second, false);
+        }
+
+        if (parent) {
+            for (const auto root_entity: roots) {
+                set_parent(root_entity, parent, false);
+            }
+        }
+    } catch (...) {
+        for (const auto entity: created) {
+            if (contains(entity)) destroy_entity(entity);
+        }
+        throw;
+    }
+
+    return roots;
 }
 
 bool Scene::contains(Entity entity) const { return entity.scene_ == this && registry_.valid(entity.handle_); }

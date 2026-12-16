@@ -51,6 +51,7 @@ public:
     void save_scene();
     void save_scene_as();
     void import_mesh_asset();
+    void import_model_asset();
     void import_material_asset();
     void import_texture_asset();
     void import_skybox_texture_asset();

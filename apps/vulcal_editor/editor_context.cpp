@@ -161,6 +161,16 @@ vulcal::scene::Entity EditorContext::create_entity(vulcal::scene::Entity parent)
     return entity;
 }
 
+std::vector<vulcal::scene::Entity> EditorContext::instantiate_prefab(const vulcal::asset::PrefabData& prefab,
+                                                                     vulcal::scene::Entity parent) {
+    require_edit_mode();
+    if (parent) require_edit_entity(parent);
+    auto roots = scene().instantiate_prefab(prefab, parent, schema_);
+    mark_scene_changed();
+    if (!roots.empty()) select(roots.front());
+    return roots;
+}
+
 void EditorContext::set_parent(vulcal::scene::Entity child, vulcal::scene::Entity new_parent, bool keep_world_transform) {
     require_edit_entity(child);
     if (new_parent) require_edit_entity(new_parent);

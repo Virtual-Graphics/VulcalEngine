@@ -199,6 +199,10 @@ void EditorLayer::draw_workspace() {
                 actions_->run_guarded([this] { play(); });
             if (ImGui::MenuItem("Stop", nullptr, false, context_.playing()))
                 actions_->run_guarded([this] { stop(); });
+            ImGui::Separator();
+            if (ImGui::MenuItem("Import Model (.gltf / .glb)...", nullptr, false,
+                                context_.has_project() && context_.has_scene() && !context_.playing()))
+                actions_->run_guarded([this] { actions_->import_model_asset(); });
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("View")) {

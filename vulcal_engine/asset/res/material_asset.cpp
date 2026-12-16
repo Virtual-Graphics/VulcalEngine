@@ -18,7 +18,7 @@ namespace vulcal::asset {
 namespace {
 
 constexpr std::array<char, 8> magic{ 'V', 'U', 'L', 'M', 'A', 'T', 'C', '\0' };
-constexpr std::uint32_t version = 3;
+constexpr std::uint32_t version = 1;
 // magic(8) + version(4) + 11 floats(44) + 5 texture IDs(40) + alpha_mode(4) + alpha_cutoff(4) + double_sided(4) = 108 bytes
 constexpr std::uint64_t file_size =
         magic.size() + sizeof(std::uint32_t) + 11 * sizeof(float) + 5 * sizeof(std::uint64_t) +

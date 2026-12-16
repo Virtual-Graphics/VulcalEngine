@@ -1,7 +1,10 @@
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
+#include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/loaders/obj_loader.h"
 #include "base/logger.h"
+#include "base/string_utils.h"
+#include "base/uuid.h"
 #include "common/imgui/imgui_integration.h"
 #include "engine/application.h"
 #include "engine/layer.h"
@@ -32,24 +35,52 @@ public:
 
     void on_attach() override {
         base::log::debug("[model_viewer] loading {}", model_path_.string());
-        auto mesh_data = apps::asset_import::OBJImporter::load_obj(model_path_);
-        if (mesh_data.vertices_.empty() || mesh_data.indices_.empty()) {
-            throw std::runtime_error("Failed to load model: " + model_path_.string());
+        model_name_ = model_path_.filename().string();
+
+        renderer_      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
+        gpu_resources_ = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
+        extractor_     = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
+        scene_         = std::make_unique<vulcal::scene::Scene>();
+
+        model_entity_               = scene_->create_entity("Model");
+        auto& model_transform       = model_entity_.get_component<vulcal::scene::TransformComponent>();
+        const auto ext              = base::lowercase_extension(model_path_);
+
+        if (ext == ".gltf" || ext == ".glb") {
+            temp_lib_ = std::filesystem::temp_directory_path() / ("vulcal_viewer_" + base::UUID::generate().to_string());
+            const auto prefab_id = apps::asset_import::GltfAssetImporter::import(model_path_, model_path_.parent_path(), temp_lib_);
+            assets_.set_library(temp_lib_);
+            const auto prefab = assets_.load_prefab(prefab_id);
+            if (!prefab) throw std::runtime_error("Failed to load imported glTF prefab");
+            scene_->instantiate_prefab(*prefab, model_entity_);
+            scene_->each<vulcal::scene::MeshRendererComponent>([&](vulcal::scene::Entity, const auto& mr) {
+                if (const auto m = assets_.load_mesh(mr.mesh_asset_id_)) {
+                    vertex_count_ += m->vertices_.size();
+                    triangle_count_ += m->indices_.size() / 3;
+                }
+            });
+            model_transform.translation_ = glm::vec3{ 0.0f, 0.0f, 0.0f };
+        } else {
+            auto mesh_data = apps::asset_import::OBJImporter::load_obj(model_path_);
+            if (mesh_data.vertices_.empty() || mesh_data.indices_.empty()) {
+                throw std::runtime_error("Failed to load model: " + model_path_.string());
+            }
+            vertex_count_   = mesh_data.vertices_.size();
+            triangle_count_ = mesh_data.indices_.size() / 3;
+
+            const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));
+            vulcal::asset::MaterialData material;
+            material.base_color_factor_        = glm::vec4{ 0.9f, 0.9f, 0.9f, 1.0f };
+            material.metallic_factor_          = 0.0f;
+            material.roughness_factor_         = 0.5f;
+            const auto model_material_asset_id = assets_.add_material(material);
+
+            model_transform.translation_      = glm::vec3{ 0.0f, -1.0f, 0.0f };
+            model_transform.scale_            = glm::vec3{ 15.0f };
+            auto& model_renderer              = model_entity_.add_component<vulcal::scene::MeshRendererComponent>();
+            model_renderer.mesh_asset_id_     = model_mesh_asset_id;
+            model_renderer.material_asset_id_ = model_material_asset_id;
         }
-        model_name_                    = model_path_.filename().string();
-        vertex_count_                  = mesh_data.vertices_.size();
-        triangle_count_                = mesh_data.indices_.size() / 3;
-
-        renderer_                      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
-        gpu_resources_                 = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
-        extractor_                     = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
-        const auto model_mesh_asset_id = assets_.add_mesh(std::move(mesh_data));
-
-        vulcal::asset::MaterialData material;
-        material.base_color_factor_        = glm::vec4{ 0.9f, 0.9f, 0.9f, 1.0f };
-        material.metallic_factor_          = 0.0f;
-        material.roughness_factor_         = 0.5f;
-        const auto model_material_asset_id = assets_.add_material(material);
 
         vulchovy::render::MeshData ground_data;
         const float half      = 20.0f;
@@ -68,16 +99,6 @@ public:
         ground_material.metallic_factor_    = 0.0f;
         ground_material.roughness_factor_   = 0.85f;
         const auto ground_material_asset_id = assets_.add_material(ground_material);
-
-        scene_                              = std::make_unique<vulcal::scene::Scene>();
-
-        model_entity_                       = scene_->create_entity("Model");
-        auto& model_transform               = model_entity_.get_component<vulcal::scene::TransformComponent>();
-        model_transform.translation_        = glm::vec3{ 0.0f, -1.0f, 0.0f };
-        model_transform.scale_              = glm::vec3{ 15.0f };
-        auto& model_renderer                = model_entity_.add_component<vulcal::scene::MeshRendererComponent>();
-        model_renderer.mesh_asset_id_       = model_mesh_asset_id;
-        model_renderer.material_asset_id_   = model_material_asset_id;
 
         auto ground_entity                  = scene_->create_entity("Ground");
         auto& ground_renderer               = ground_entity.add_component<vulcal::scene::MeshRendererComponent>();
@@ -142,6 +163,11 @@ public:
         gpu_resources_.reset();
         assets_.clear();
         renderer_.reset();
+        if (!temp_lib_.empty()) {
+            std::error_code ec;
+            std::filesystem::remove_all(temp_lib_, ec);
+            temp_lib_.clear();
+        }
     }
 
     void on_render() override {
@@ -228,6 +254,7 @@ private:
     }
 
     std::filesystem::path model_path_;
+    std::filesystem::path temp_lib_;
     vulcal::asset::AssetManager assets_;
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
@@ -248,7 +275,7 @@ private:
 
 int main(int argc, char** argv) {
     if (argc != 2) {
-        std::cerr << "Usage: model_viewer <path-to-obj>\n";
+        std::cerr << "Usage: model_viewer <path-to-obj-or-gltf-or-glb>\n";
         return 1;
     }
 
