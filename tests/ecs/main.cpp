@@ -224,7 +224,7 @@ TEST(SceneCopy, CopyPreservesEntitiesAndComponents) {
     light.intensity_                                                          = 2.0f;
     light.shadow_enabled_                                                     = false;
     light.shadow_map_size_                                                    = 1024;
-    light.shadow_extent_                                                      = 6.0f;
+    light.shadow_max_distance_                                                = 45.0f;
 
     const auto source_id                                                      = source.get_component<vulcal::scene::IDComponent>().id_;
     const auto source_translation = source.get_component<vulcal::scene::TransformComponent>().translation_;
@@ -760,12 +760,11 @@ protected:
         light.intensity_                                                            = 3.0f;
         light.shadow_enabled_                                                       = true;
         light.shadow_map_size_                                                      = 1024;
-        light.shadow_center_                                                        = glm::vec3{ 0.0f, -0.5f, 0.0f };
-        light.shadow_extent_                                                        = 6.0f;
-        light.shadow_near_                                                          = 0.2f;
-        light.shadow_far_                                                           = 30.0f;
+        light.shadow_max_distance_                                                  = 45.0f;
+        light.shadow_cascade_lambda_                                                = 0.7f;
+        light.shadow_caster_extrusion_                                              = 30.0f;
         light.shadow_depth_bias_                                                    = 0.002f;
-        light.shadow_normal_bias_                                                   = 0.03f;
+        light.shadow_normal_bias_                                                   = 2.0f;
 
         auto mesh_entity                                                            = scene_.create_entity("Mesh");
         mesh_entity.get_component<vulcal::scene::TransformComponent>().translation_ = glm::vec3{ 1.0f, 2.0f, 3.0f };
@@ -834,12 +833,11 @@ TEST_F(SceneExtractorTest, ExtractsDirectionalLightAndShadow) {
     EXPECT_FLOAT_EQ(data.directional_light_->intensity_, 3.0f);
     EXPECT_TRUE(data.directional_light_->shadow_.enabled_);
     EXPECT_EQ(data.directional_light_->shadow_.map_size_, 1024u);
-    expect_near(glm::vec3{ data.directional_light_->shadow_.center_ }, glm::vec3{ 0.0f, -0.5f, 0.0f });
-    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.extent_, 6.0f);
-    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.near_, 0.2f);
-    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.far_, 30.0f);
+    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.max_distance_, 45.0f);
+    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.cascade_lambda_, 0.7f);
+    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.caster_extrusion_, 30.0f);
     EXPECT_FLOAT_EQ(data.directional_light_->shadow_.depth_bias_, 0.002f);
-    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.normal_bias_, 0.03f);
+    EXPECT_FLOAT_EQ(data.directional_light_->shadow_.normal_bias_, 2.0f);
 }
 
 TEST_F(SceneExtractorTest, BuildsOrthographicProjection) {

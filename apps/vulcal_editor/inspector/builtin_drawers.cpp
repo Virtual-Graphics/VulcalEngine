@@ -87,10 +87,9 @@ bool light(const InspectorGroup& group) {
     changed |= group.draw("shadow_enabled");
     ImGui::BeginDisabled(!light.shadow_enabled_);
     changed |= group.draw("shadow_map_size");
-    changed |= group.draw("shadow_center");
-    changed |= group.draw("shadow_extent");
-    changed |= group.draw("shadow_near", Range{ 0.001, light.shadow_far_ - 0.01f });
-    changed |= group.draw("shadow_far", Range{ light.shadow_near_ + 0.01f, 100000 });
+    changed |= group.draw("shadow_max_distance");
+    changed |= group.draw("shadow_cascade_lambda");
+    changed |= group.draw("shadow_caster_extrusion");
     changed |= group.draw("shadow_depth_bias");
     changed |= group.draw("shadow_normal_bias");
     ImGui::EndDisabled();

@@ -246,10 +246,8 @@ TEST_F(RHIRenderingTest, DirectionalShadowComparisonDarkensOnlyTheOccludedReceiv
     light.direction_           = { 1, 0, -1 };
     light.intensity_           = 0.5f;
     light.shadow_.enabled_     = false;
-    light.shadow_.extent_      = 2;
-    light.shadow_.near_        = 0.1f;
-    light.shadow_.far_         = 10;
-    light.shadow_.normal_bias_ = 0;
+    light.shadow_.max_distance_ = 10.0f;
+    light.shadow_.normal_bias_ = 0.0f;
     data.meshes_.push_back({ .mesh_ = mesh, .materials_ = { material } });
     data.meshes_.push_back({ .mesh_            = mesh,
                            .materials_       = { material },
@@ -968,14 +966,12 @@ TEST_F(RHIRenderingTest, FrustumCullingSkipsOffscreenDrawsButPreservesShadowCast
         .color_     = { 1, 1, 1 },
         .intensity_ = 1.0f,
         .shadow_    = {
-            .enabled_     = true,
-            .map_size_    = 256,
-            .center_      = { 0, 0, 0 },
-            .extent_      = 2.0f,
-            .near_        = 0.1f,
-            .far_         = 20.0f,
-            .depth_bias_  = 0.001f,
-            .normal_bias_ = 0.01f,
+            .enabled_          = true,
+            .map_size_         = 256,
+            .max_distance_     = 10.0f,
+            .caster_extrusion_ = 10.0f,
+            .depth_bias_       = 0.001f,
+            .normal_bias_      = 0.5f,
         },
     };
 
@@ -1021,8 +1017,8 @@ TEST_F(RHIRenderingTest, FrustumCullingSkipsOffscreenDrawsButPreservesShadowCast
     EXPECT_EQ(stats.gbuffer_culled, 2u);
     EXPECT_EQ(stats.transparent_draws, 0u);
     EXPECT_EQ(stats.transparent_culled, 1u);
-    EXPECT_EQ(stats.shadow_draws, 2u);
-    EXPECT_EQ(stats.shadow_culled, 1u);
+    EXPECT_GE(stats.shadow_draws, 2u);
+    EXPECT_EQ(stats.shadow_culled, render::kShadowCascadeCount);
     EXPECT_EQ(stats.sprites_submitted, 2u);
     EXPECT_EQ(stats.sprites_drawn, 1u);
     EXPECT_EQ(stats.sprites_culled, 1u);
@@ -1031,5 +1027,75 @@ TEST_F(RHIRenderingTest, FrustumCullingSkipsOffscreenDrawsButPreservesShadowCast
     // keeping it near ambient rather than full direct-lit brightness (~255).
     const auto shadowed = pixel(64, 64);
     EXPECT_LT(shadowed[0], 140u);
+}
+
+TEST_F(RHIRenderingTest, CascadedShadowMapsShadowNearAndFarReceivers) {
+    const auto mesh     = renderer_->create_mesh(quad());
+    const auto white    = renderer_->create_material({ .base_color_factor_ = { 1, 1, 1, 1 } });
+
+    render::RenderData scene;
+    scene.camera_.position_           = { 0, 0, 0 };
+    scene.camera_.view_               = glm::lookAt(glm::vec3{ 0, 0, 0 }, glm::vec3{ 0, 0, -1 }, glm::vec3{ 0, 1, 0 });
+    scene.camera_.projection_         = glm::perspective(glm::radians(60.0f), 1.0f, 0.5f, 80.0f);
+    scene.environment_.ambient_color_ = { 0.1f, 0.1f, 0.1f };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.directional_light_          = render::DirectionalLight{
+        .direction_ = { 0, 0, -1 },
+        .color_     = { 1, 1, 1 },
+        .intensity_ = 1.0f,
+        .shadow_    = {
+            .enabled_          = true,
+            .map_size_         = 512,
+            .max_distance_     = 60.0f,
+            .cascade_lambda_   = 0.65f,
+            .caster_extrusion_ = 20.0f,
+            .depth_bias_       = 0.001f,
+            .normal_bias_      = 1.0f,
+        },
+    };
+
+    // Near receiver at z = -4 (left half, Cascade 0) with occluder in front of light at z = -2 (off-axis? No, straight +Z behind camera at z = +2).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { white },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { -1.2f, 0.0f, -4.0f }) *
+                            glm::scale(glm::mat4{ 1 }, { 1.0f, 2.0f, 1.0f }),
+    });
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { white },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { -1.2f, 0.0f, 2.0f }) *
+                            glm::scale(glm::mat4{ 1 }, { 1.2f, 2.2f, 1.0f }),
+    });
+
+    // Far receiver at z = -35 (right half, Cascade 2/3) with occluder behind camera at z = +2.
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { white },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 10.0f, 0.0f, -35.0f }) *
+                            glm::scale(glm::mat4{ 1 }, { 10.0f, 15.0f, 1.0f }),
+    });
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { white },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 10.0f, 0.0f, 2.0f }) *
+                            glm::scale(glm::mat4{ 1 }, { 12.0f, 16.0f, 1.0f }),
+    });
+
+    // Render with shadows disabled to capture lit reference brightness.
+    scene.directional_light_->shadow_.enabled_ = false;
+    render_frame(scene, target_->attachments());
+    const auto near_lit = pixel(32, 64);
+    const auto far_lit  = pixel(96, 64);
+    ASSERT_GT(near_lit[0], 140u);
+    ASSERT_GT(far_lit[0], 140u);
+
+    // Render with 4-cascade CSM enabled: both near (Cascade 0) and far (Cascade 2/3) must be shadowed.
+    scene.directional_light_->shadow_.enabled_ = true;
+    render_frame(scene, target_->attachments());
+    const auto near_shadowed = pixel(32, 64);
+    const auto far_shadowed  = pixel(96, 64);
+    EXPECT_LT(near_shadowed[0], 60u);
+    EXPECT_LT(far_shadowed[0], 60u);
 }
 } // namespace

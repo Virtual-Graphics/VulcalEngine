@@ -10,12 +10,9 @@ namespace {
 
 void add_sun(vulcal::scene::Scene& scene) {
     auto entity = scene.create_entity("Sun");
-    auto& light = entity.add_component<vulcal::scene::LightComponent>();
+    entity.add_component<vulcal::scene::LightComponent>();
     entity.get_component<vulcal::scene::TransformComponent>().rotation_ =
             glm::quatLookAt(glm::normalize(glm::vec3{ -1.0f }), glm::vec3{ 0.0f, 1.0f, 0.0f });
-    light.shadow_center_ = { 0.0f, -0.5f, 0.0f };
-    light.shadow_extent_ = 8.0f;
-    light.shadow_far_ = 40.0f;
 }
 
 void add_camera(vulcal::scene::Scene& scene) {

@@ -114,13 +114,10 @@ public:
         auto& light                         = light_entity_.add_component<vulcal::scene::LightComponent>();
         light_entity_.get_component<vulcal::scene::TransformComponent>().rotation_ =
                 glm::quatLookAt(glm::normalize(glm::vec3{ -1.0f }), glm::vec3{ 0.0f, 1.0f, 0.0f });
-        light.color_           = glm::vec3{ 1.0f };
-        light.intensity_       = 1.0f;
-        light.shadow_map_size_ = 2048;
-        light.shadow_center_   = glm::vec3{ 0.0f, -0.5f, 0.0f };
-        light.shadow_extent_   = 8.0f;
-        light.shadow_near_     = 0.1f;
-        light.shadow_far_      = 40.0f;
+        light.color_               = glm::vec3{ 1.0f };
+        light.intensity_           = 1.0f;
+        light.shadow_map_size_     = 2048;
+        light.shadow_max_distance_ = 60.0f;
 
         camera_entity_         = scene_->create_entity("Main Camera");
         auto& camera_transform = camera_entity_.get_component<vulcal::scene::TransformComponent>();
@@ -245,8 +242,10 @@ private:
                     light.shadow_map_size_ = sizes[selected];
                 }
 
+                ImGui::DragFloat("Max distance", &light.shadow_max_distance_, 0.5f, 1.0f, 10000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::DragFloat("Cascade split", &light.shadow_cascade_lambda_, 0.01f, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 ImGui::DragFloat("Depth bias", &light.shadow_depth_bias_, 0.00001f, 0.0f, 0.05f, "%.5f", ImGuiSliderFlags_AlwaysClamp);
-                ImGui::DragFloat("Normal bias", &light.shadow_normal_bias_, 0.001f, 0.0f, 0.2f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+                ImGui::DragFloat("Normal bias (texels)", &light.shadow_normal_bias_, 0.05f, 0.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 ImGui::EndDisabled();
             }
         }
