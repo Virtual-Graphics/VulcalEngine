@@ -947,4 +947,89 @@ TEST_F(RHIRenderingTest, MipmapsAndAnisotropyGenerateFullMipChain) {
     const auto tex_handle      = renderer_->create_texture(tex_data);
     EXPECT_NE(tex_handle.value_, 0u);
 }
+
+TEST_F(RHIRenderingTest, FrustumCullingSkipsOffscreenDrawsButPreservesShadowCasters) {
+    const auto mesh         = renderer_->create_mesh(quad());
+    const auto receiver_mat = renderer_->create_material({ .base_color_factor_ = { 1, 1, 1, 1 } });
+    const auto glass_mat    = renderer_->create_material({
+        .base_color_factor_ = { 0, 1, 0, 0.5f },
+        .alpha_mode_        = render::AlphaMode::Blend,
+    });
+
+    // Camera at (0, 0, 2) looking at origin; ortho [-1, 1] x [-1, 1], near 0.5, far 4.0 (visible z in [-2, +1.5]).
+    render::RenderData scene;
+    scene.camera_.position_           = { 0, 0, 2 };
+    scene.camera_.view_               = glm::lookAt(scene.camera_.position_, glm::vec3{ 0 }, glm::vec3{ 0, 1, 0 });
+    scene.camera_.projection_         = glm::ortho(-1.0f, 1.0f, -1.0f, 1.0f, 0.5f, 4.0f);
+    scene.environment_.ambient_color_ = { 0.1f, 0.1f, 0.1f };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.directional_light_          = render::DirectionalLight{
+        .direction_ = { 0, 0, -1 },
+        .color_     = { 1, 1, 1 },
+        .intensity_ = 1.0f,
+        .shadow_    = {
+            .enabled_     = true,
+            .map_size_    = 256,
+            .center_      = { 0, 0, 0 },
+            .extent_      = 2.0f,
+            .near_        = 0.1f,
+            .far_         = 20.0f,
+            .depth_bias_  = 0.001f,
+            .normal_bias_ = 0.01f,
+        },
+    };
+
+    // 1. Visible receiver at z = 0 (inside both camera and light frustum).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { receiver_mat },
+        .world_transform_ = glm::mat4{ 1 },
+    });
+    // 2. Shadow caster at z = +4 (BEHIND camera -> culled from GBuffer, but INSIDE light frustum -> casts shadow).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { receiver_mat },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 0, 0, 4 }),
+    });
+    // 3. Far-away opaque mesh at x = 50 (outside both camera and light frustum).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { receiver_mat },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 50, 0, 0 }),
+    });
+    // 4. Off-screen transparent mesh at x = -50 (culled from TransparentPass).
+    scene.meshes_.push_back({
+        .mesh_            = mesh,
+        .materials_       = { glass_mat },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { -50, 0, 0 }),
+    });
+    // 5. One visible sprite + one off-screen sprite.
+    scene.sprites_.push_back({
+        .color_           = { 1, 1, 1, 0.0f }, // transparent alpha so receiver pixel stays readable
+        .world_transform_ = glm::mat4{ 1 },
+    });
+    scene.sprites_.push_back({
+        .color_           = { 1, 0, 0, 1 },
+        .world_transform_ = glm::translate(glm::mat4{ 1 }, { 30, 0, 0 }),
+    });
+
+    render_frame(scene, target_->attachments());
+
+    const auto stats = renderer_->last_stats();
+    EXPECT_EQ(stats.meshes_submitted, 4u);
+    EXPECT_EQ(stats.gbuffer_draws, 1u);
+    EXPECT_EQ(stats.gbuffer_culled, 2u);
+    EXPECT_EQ(stats.transparent_draws, 0u);
+    EXPECT_EQ(stats.transparent_culled, 1u);
+    EXPECT_EQ(stats.shadow_draws, 2u);
+    EXPECT_EQ(stats.shadow_culled, 1u);
+    EXPECT_EQ(stats.sprites_submitted, 2u);
+    EXPECT_EQ(stats.sprites_drawn, 1u);
+    EXPECT_EQ(stats.sprites_culled, 1u);
+
+    // Off-camera caster at z = +4 must have cast shadow onto the receiver at z = 0,
+    // keeping it near ambient rather than full direct-lit brightness (~255).
+    const auto shadowed = pixel(64, 64);
+    EXPECT_LT(shadowed[0], 140u);
+}
 } // namespace

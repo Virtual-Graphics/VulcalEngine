@@ -209,12 +209,13 @@ void EditorLayer::draw_workspace() {
             ImGui::MenuItem("Hierarchy", nullptr, &hierarchy_open_);
             ImGui::MenuItem("Inspector", nullptr, &inspector_open_);
             ImGui::MenuItem("Viewport", nullptr, &viewport_open_);
+            ImGui::MenuItem("Debug", nullptr, &debug_open_);
             ImGui::Separator();
             ImGui::MenuItem("Debug Lines", nullptr, &show_debug_lines_);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) {
                 reset_layout_   = true;
-                hierarchy_open_ = inspector_open_ = viewport_open_ = true;
+                hierarchy_open_ = inspector_open_ = viewport_open_ = debug_open_ = true;
             }
             ImGui::EndMenu();
         }
@@ -230,11 +231,13 @@ void EditorLayer::draw_workspace() {
         ImGui::DockBuilderRemoveNode(dockspace);
         ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
         ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
-        ImGuiID center      = dockspace;
-        const ImGuiID left  = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-        const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
+        ImGuiID center            = dockspace;
+        const ImGuiID left        = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
+        ImGuiID right             = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
+        const ImGuiID right_down  = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.34f, nullptr, &right);
         ImGui::DockBuilderDockWindow("Hierarchy", left);
         ImGui::DockBuilderDockWindow("Inspector", right);
+        ImGui::DockBuilderDockWindow("Debug", right_down);
         ImGui::DockBuilderDockWindow("Viewport", center);
         ImGui::DockBuilderFinish(dockspace);
         reset_layout_ = false;
@@ -251,6 +254,25 @@ void EditorLayer::on_update(base::Timestep dt) {
     hierarchy_.draw(context_, hierarchy_open_);
     inspector_.draw(context_, inspector_open_, actions_.get());
     viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &context_);
+    {
+        DebugPanelInput debug_input{};
+        debug_input.frame_time_seconds = dt.get_seconds();
+        debug_input.render_stats       = renderer_ ? renderer_->last_stats() : vulchovy::render::RenderStats{};
+        if (viewport_.visible()) {
+            const auto& att             = viewport_.attachments();
+            debug_input.viewport_width  = att.width;
+            debug_input.viewport_height = att.height;
+        }
+        if (context_.has_scene()) {
+            debug_input.entity_count = context_.scene().registry().view<vulcal::scene::TagComponent>().size();
+        }
+        debug_input.playing           = context_.playing();
+        debug_input.using_primary_cam = context_.uses_primary_camera();
+        debug_input.camera_position   = viewport_.camera_data().position_;
+        debug_input.max_anisotropy    = application().get_graphics_device().limits().max_sampler_anisotropy;
+        debug_input.show_debug_lines  = &show_debug_lines_;
+        debug_panel_.draw(debug_open_, debug_input);
+    }
     new_project_dialog_->draw();
     build_settings_dialog_->draw();
     if (!context_.playing()) {
