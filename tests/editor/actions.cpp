@@ -378,7 +378,7 @@ TEST_F(EditorActionsTest, ImportTextureRefreshesSelectedEntityTextureCache) {
 
     actions_->import_texture_asset();
     const auto id = target.get_component<vulcal::scene::SpriteRendererComponent>().texture_asset_id_;
-    EXPECT_EQ(last_filter_, "png,jpg,jpeg,bmp,tga");
+    EXPECT_EQ(last_filter_, "png,jpg,jpeg,bmp,tga,dds");
     EXPECT_EQ(last_directory_, context_.assets_directory());
     EXPECT_EQ(context_.selected_entity(), target);
     const auto cpu = assets_.load_texture(id);

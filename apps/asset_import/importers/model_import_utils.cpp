@@ -1,7 +1,10 @@
 #include "asset_import/importers/model_import_utils.h"
+#include "asset_import/loaders/dds_loader.h"
+#include "base/string_utils.h"
 
 #include <cmath>
 #include <glm/glm.hpp>
+#include <span>
 #include <stb_image.h>
 #include <stdexcept>
 #include <string>
@@ -96,6 +99,12 @@ vulchovy::render::TextureData decode_rgba8_from_memory(
     vulchovy::render::TextureWrap wrap_v,
     vulchovy::render::TextureFilter min_f,
     vulchovy::render::TextureFilter mag_f) {
+    if (bytes != nullptr && size >= 4) {
+        const auto span = std::as_bytes(std::span{ bytes, static_cast<std::size_t>(size) });
+        if (is_dds_bytes(span)) {
+            return load_dds_from_memory(span, srgb, wrap_u, wrap_v, min_f, mag_f);
+        }
+    }
     stbi_set_flip_vertically_on_load(false);
     int w = 0, h = 0, channels = 0;
     unsigned char* pixels = stbi_load_from_memory(bytes, size, &w, &h, &channels, 4);
@@ -125,6 +134,9 @@ vulchovy::render::TextureData decode_rgba8_from_file(
     vulchovy::render::TextureWrap wrap_v,
     vulchovy::render::TextureFilter min_f,
     vulchovy::render::TextureFilter mag_f) {
+    if (base::lowercase_extension(path) == ".dds") {
+        return load_dds_from_file(path, srgb, wrap_u, wrap_v, min_f, mag_f);
+    }
     stbi_set_flip_vertically_on_load(false);
     int w = 0, h = 0, channels = 0;
     unsigned char* pixels = stbi_load(path.string().c_str(), &w, &h, &channels, 4);

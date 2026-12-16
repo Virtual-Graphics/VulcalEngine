@@ -529,6 +529,8 @@ Objects:  {
         Properties70:  {
             P: "DiffuseColor", "Color", "", "A", 0.8, 0.4, 0.2
             P: "DiffuseFactor", "Number", "", "A", 1.0
+            P: "TransparentColor", "Color", "", "A", 0.0, 0.0, 0.0
+            P: "TransparencyFactor", "Number", "", "A", 1.0
         }
     }
     Model: 3001, "Model::Rig", "Null" {
@@ -597,6 +599,65 @@ Connections:  {
     EXPECT_NEAR(mat.base_color_factor_.r, 0.8f, 1e-4f);
     EXPECT_NEAR(mat.base_color_factor_.g, 0.4f, 1e-4f);
     EXPECT_NEAR(mat.base_color_factor_.b, 0.2f, 1e-4f);
+    EXPECT_NEAR(mat.base_color_factor_.a, 1.0f, 1e-4f);
+    EXPECT_EQ(mat.alpha_mode_, vulchovy::render::AlphaMode::Opaque);
+}
+
+TEST(TextureAssetImporter, ImportsLegacyDxt1AndDx10Bc7DdsWithMipChains) {
+    TemporaryDirectory directory;
+    const auto assets  = directory.path() / "Assets" / "Textures";
+    const auto library = directory.path() / ".vulcal_engine";
+    std::filesystem::create_directories(assets);
+
+    auto write_dds = [](const std::filesystem::path& path, std::uint32_t w, std::uint32_t h,
+                        std::uint32_t mips, std::uint32_t fourcc, std::uint32_t dxgi_format,
+                        const std::vector<std::uint8_t>& payload) {
+        std::ofstream out(path, std::ios::binary);
+        base::binary::write_u32_le(out, 0x20534444u); // "DDS "
+        std::array<std::uint32_t, 31> hdr{};
+        hdr[0]  = 124u;                                      // dwSize
+        hdr[1]  = 0x00001007u | (mips > 1 ? 0x00020000u : 0u); // flags + MIPMAPCOUNT
+        hdr[2]  = h;                                         // dwHeight
+        hdr[3]  = w;                                         // dwWidth
+        hdr[6]  = mips;                                      // dwMipMapCount
+        hdr[18] = 32u;                                       // ddspf.dwSize
+        hdr[19] = 0x4u;                                      // DDPF_FOURCC
+        hdr[20] = fourcc;                                    // dwFourCC
+        for (const auto v : hdr) base::binary::write_u32_le(out, v);
+        if (dxgi_format != 0) {
+            base::binary::write_u32_le(out, dxgi_format);
+            base::binary::write_u32_le(out, 3u); // TEXTURE2D
+            base::binary::write_u32_le(out, 0u); // miscFlag
+            base::binary::write_u32_le(out, 1u); // arraySize
+            base::binary::write_u32_le(out, 0u); // miscFlags2
+        }
+        out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+    };
+
+    // 1. Legacy DXT1 8x8 with 3 mips: 32 + 8 + 8 = 48 bytes.
+    const auto dxt1_path = assets / "albedo_dxt1.dds";
+    write_dds(dxt1_path, 8, 8, 3, 0x31545844u /* "DXT1" */, 0u, std::vector<std::uint8_t>(48u, 0x55u));
+    const auto dxt1_imported = apps::asset_import::AssetImporter::import(dxt1_path, directory.path(), library);
+    ASSERT_TRUE(std::holds_alternative<vulcal::asset::TextureAssetID>(dxt1_imported));
+    const vulcal::asset::AssetLibrary lib{ library };
+    const auto dxt1_tex = lib.load_texture(std::get<vulcal::asset::TextureAssetID>(dxt1_imported));
+    EXPECT_EQ(dxt1_tex.width_, 8u);
+    EXPECT_EQ(dxt1_tex.height_, 8u);
+    EXPECT_EQ(dxt1_tex.mip_levels_, 3u);
+    EXPECT_EQ(dxt1_tex.format_, vulchovy::render::TextureFormat::BC1_RGBA_SRGB);
+    EXPECT_FALSE(dxt1_tex.generate_mipmaps_);
+    EXPECT_EQ(dxt1_tex.pixels_.size(), 48u);
+
+    // 2. DX10 BC5_UNORM 4x4 with 1 mip: 16 bytes.
+    const auto bc5_path = assets / "normal_bc5.dds";
+    write_dds(bc5_path, 4, 4, 1, 0x30315844u /* "DX10" */, 83u /* DXGI_FORMAT_BC5_UNORM */,
+              std::vector<std::uint8_t>(16u, 0x80u));
+    const auto bc5_imported = apps::asset_import::AssetImporter::import(bc5_path, directory.path(), library);
+    ASSERT_TRUE(std::holds_alternative<vulcal::asset::TextureAssetID>(bc5_imported));
+    const auto bc5_tex = lib.load_texture(std::get<vulcal::asset::TextureAssetID>(bc5_imported));
+    EXPECT_EQ(bc5_tex.format_, vulchovy::render::TextureFormat::BC5_RG_UNORM);
+    EXPECT_EQ(bc5_tex.mip_levels_, 1u);
+    EXPECT_EQ(bc5_tex.pixels_.size(), 16u);
 }
 
 } // namespace

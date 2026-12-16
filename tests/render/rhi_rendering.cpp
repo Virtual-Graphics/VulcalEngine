@@ -1134,4 +1134,31 @@ TEST_F(RHIRenderingTest, PerSubMeshFrustumCullingCullsOffscreenSubMeshesIndepend
     EXPECT_EQ(stats.gbuffer_culled, 1u);
     EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
 }
+
+TEST_F(RHIRenderingTest, CompressedBc1TextureUploadsAndSamplesOnGpu) {
+    // 4x4 BC1_RGBA_UNORM solid red block:
+    // c0 = 0xF800 (RGB565 pure red), c1 = 0x0000 (black), indices = 0 (all texels pick c0).
+    render::TextureData tex;
+    tex.width_            = 4;
+    tex.height_           = 4;
+    tex.mip_levels_       = 1;
+    tex.format_           = render::TextureFormat::BC1_RGBA_UNORM;
+    tex.generate_mipmaps_ = false;
+    tex.pixels_           = { 0x00, 0xF8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+    const auto tex_handle = renderer_->create_texture(tex);
+    const auto mesh       = renderer_->create_mesh(quad());
+    const auto mat        = renderer_->create_material({
+        .base_color_factor_  = { 1, 1, 1, 1 },
+        .base_color_texture_ = tex_handle,
+    });
+
+    render::RenderData scene;
+    scene.environment_.ambient_color_ = { 1, 1, 1 };
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.meshes_.push_back({ .mesh_ = mesh, .materials_ = { mat } });
+
+    render_frame(scene, target_->attachments());
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
+}
 } // namespace
