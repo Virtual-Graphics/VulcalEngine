@@ -1,4 +1,5 @@
 #include "asset_import/importers/gltf_asset_importer.h"
+#include "asset_import/importers/model_import_utils.h"
 
 #include "asset/asset_library.h"
 #include "asset/res/material_asset.h"
@@ -54,26 +55,12 @@ vulchovy::render::TextureFilter map_filter(fastgltf::Optional<fastgltf::Filter> 
 
 vulchovy::render::TextureData decode_image_bytes(const unsigned char* bytes, int size, bool srgb,
                                                  const fastgltf::Sampler* sampler) {
-    stbi_set_flip_vertically_on_load(false);
-    int w = 0, h = 0, channels = 0;
-    unsigned char* pixels = stbi_load_from_memory(bytes, size, &w, &h, &channels, 4);
-    if (!pixels || w <= 0 || h <= 0) {
-        if (pixels) stbi_image_free(pixels);
-        throw std::runtime_error("Failed to decode embedded glTF image");
-    }
-
-    vulchovy::render::TextureData tex;
-    tex.width_  = static_cast<std::uint32_t>(w);
-    tex.height_ = static_cast<std::uint32_t>(h);
-    tex.format_ = srgb ? vulchovy::render::TextureFormat::RGBA8_SRGB : vulchovy::render::TextureFormat::RGBA8_UNORM;
-    tex.wrap_u_ = sampler ? map_wrap(sampler->wrapS) : vulchovy::render::TextureWrap::Repeat;
-    tex.wrap_v_ = sampler ? map_wrap(sampler->wrapT) : vulchovy::render::TextureWrap::Repeat;
-    tex.min_filter_ = sampler ? map_filter(sampler->minFilter) : vulchovy::render::TextureFilter::Linear;
-    tex.mag_filter_ = sampler ? map_filter(sampler->magFilter) : vulchovy::render::TextureFilter::Linear;
-    const std::size_t byte_count = static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u;
-    tex.pixels_.assign(pixels, pixels + byte_count);
-    stbi_image_free(pixels);
-    return tex;
+    return decode_rgba8_from_memory(
+        bytes, size, srgb,
+        sampler ? map_wrap(sampler->wrapS) : vulchovy::render::TextureWrap::Repeat,
+        sampler ? map_wrap(sampler->wrapT) : vulchovy::render::TextureWrap::Repeat,
+        sampler ? map_filter(sampler->minFilter) : vulchovy::render::TextureFilter::Linear,
+        sampler ? map_filter(sampler->magFilter) : vulchovy::render::TextureFilter::Linear);
 }
 
 vulchovy::render::TextureData load_gltf_texture(const fastgltf::Asset& asset, std::size_t texture_index, bool srgb,
@@ -96,23 +83,12 @@ vulchovy::render::TextureData load_gltf_texture(const fastgltf::Asset& asset, st
                 throw std::runtime_error("Unsupported glTF image URI");
             }
             const auto full_path = base_dir / file_path.uri.fspath();
-            stbi_set_flip_vertically_on_load(false);
-            int w = 0, h = 0, channels = 0;
-            unsigned char* pixels = stbi_load(full_path.string().c_str(), &w, &h, &channels, 4);
-            if (!pixels || w <= 0 || h <= 0) {
-                if (pixels) stbi_image_free(pixels);
-                throw std::runtime_error("Failed to load external glTF image: " + full_path.string());
-            }
-            result.width_      = static_cast<std::uint32_t>(w);
-            result.height_     = static_cast<std::uint32_t>(h);
-            result.format_     = srgb ? vulchovy::render::TextureFormat::RGBA8_SRGB : vulchovy::render::TextureFormat::RGBA8_UNORM;
-            result.wrap_u_     = sampler ? map_wrap(sampler->wrapS) : vulchovy::render::TextureWrap::Repeat;
-            result.wrap_v_     = sampler ? map_wrap(sampler->wrapT) : vulchovy::render::TextureWrap::Repeat;
-            result.min_filter_ = sampler ? map_filter(sampler->minFilter) : vulchovy::render::TextureFilter::Linear;
-            result.mag_filter_ = sampler ? map_filter(sampler->magFilter) : vulchovy::render::TextureFilter::Linear;
-            const std::size_t byte_count = static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u;
-            result.pixels_.assign(pixels, pixels + byte_count);
-            stbi_image_free(pixels);
+            result = decode_rgba8_from_file(
+                full_path, srgb,
+                sampler ? map_wrap(sampler->wrapS) : vulchovy::render::TextureWrap::Repeat,
+                sampler ? map_wrap(sampler->wrapT) : vulchovy::render::TextureWrap::Repeat,
+                sampler ? map_filter(sampler->minFilter) : vulchovy::render::TextureFilter::Linear,
+                sampler ? map_filter(sampler->magFilter) : vulchovy::render::TextureFilter::Linear);
             loaded = true;
         },
         [&](const fastgltf::sources::Array& array) {
@@ -158,70 +134,6 @@ vulchovy::render::TextureData load_gltf_texture(const fastgltf::Asset& asset, st
         throw std::runtime_error("Unsupported or empty glTF image data source");
     }
     return result;
-}
-
-void generate_missing_normals(std::vector<vulchovy::render::Vertex>& vertices, std::size_t base_vertex,
-                              const std::vector<std::uint32_t>& indices, std::size_t index_offset, std::size_t index_count) {
-    for (std::size_t i = base_vertex; i < vertices.size(); ++i) {
-        vertices[i].normal = glm::vec3{ 0.0f };
-    }
-    for (std::size_t i = 0; i + 2 < index_count; i += 3) {
-        const auto i0 = indices[index_offset + i + 0];
-        const auto i1 = indices[index_offset + i + 1];
-        const auto i2 = indices[index_offset + i + 2];
-        const glm::vec3 n = glm::cross(vertices[i1].position - vertices[i0].position,
-                                       vertices[i2].position - vertices[i0].position);
-        vertices[i0].normal += n;
-        vertices[i1].normal += n;
-        vertices[i2].normal += n;
-    }
-    for (std::size_t i = base_vertex; i < vertices.size(); ++i) {
-        const float len2 = glm::dot(vertices[i].normal, vertices[i].normal);
-        vertices[i].normal = len2 > 1e-12f ? glm::normalize(vertices[i].normal) : glm::vec3{ 0.0f, 1.0f, 0.0f };
-    }
-}
-
-void generate_missing_tangents(std::vector<vulchovy::render::Vertex>& vertices, std::size_t base_vertex,
-                               const std::vector<std::uint32_t>& indices, std::size_t index_offset, std::size_t index_count) {
-    const std::size_t count = vertices.size() - base_vertex;
-    std::vector<glm::vec3> tan1(count, glm::vec3{ 0.0f });
-    std::vector<glm::vec3> tan2(count, glm::vec3{ 0.0f });
-
-    for (std::size_t i = 0; i + 2 < index_count; i += 3) {
-        const auto i0 = indices[index_offset + i + 0];
-        const auto i1 = indices[index_offset + i + 1];
-        const auto i2 = indices[index_offset + i + 2];
-        const glm::vec3 e1 = vertices[i1].position - vertices[i0].position;
-        const glm::vec3 e2 = vertices[i2].position - vertices[i0].position;
-        const glm::vec2 d1 = vertices[i1].uv - vertices[i0].uv;
-        const glm::vec2 d2 = vertices[i2].uv - vertices[i0].uv;
-        const float det    = d1.x * d2.y - d2.x * d1.y;
-        if (std::abs(det) < 1e-8f) continue;
-        const float inv = 1.0f / det;
-        const glm::vec3 sdir = (e1 * d2.y - e2 * d1.y) * inv;
-        const glm::vec3 tdir = (e2 * d1.x - e1 * d2.x) * inv;
-        tan1[i0 - base_vertex] += sdir;
-        tan1[i1 - base_vertex] += sdir;
-        tan1[i2 - base_vertex] += sdir;
-        tan2[i0 - base_vertex] += tdir;
-        tan2[i1 - base_vertex] += tdir;
-        tan2[i2 - base_vertex] += tdir;
-    }
-
-    for (std::size_t k = 0; k < count; ++k) {
-        auto& v            = vertices[base_vertex + k];
-        const glm::vec3& n = v.normal;
-        const glm::vec3& t = tan1[k];
-        const glm::vec3 ortho = t - n * glm::dot(n, t);
-        if (glm::dot(ortho, ortho) > 1e-8f) {
-            const glm::vec3 nt = glm::normalize(ortho);
-            const float w      = glm::dot(glm::cross(n, nt), tan2[k]) < 0.0f ? -1.0f : 1.0f;
-            v.tangent          = glm::vec4{ nt, w };
-        } else {
-            const glm::vec3 up = std::abs(n.y) < 0.99f ? glm::vec3{ 0.0f, 1.0f, 0.0f } : glm::vec3{ 1.0f, 0.0f, 0.0f };
-            v.tangent          = glm::vec4{ glm::normalize(glm::cross(up, n)), 1.0f };
-        }
-    }
 }
 
 vulchovy::render::AlphaMode map_alpha_mode(fastgltf::AlphaMode mode) {

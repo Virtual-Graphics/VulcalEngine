@@ -1,6 +1,7 @@
 #include "asset/asset_library.h"
 #include "asset/res/texture_asset.h"
 #include "asset_import/asset_importer.h"
+#include "asset_import/importers/fbx_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/meta_data.h"
@@ -470,6 +471,132 @@ TEST(GltfAssetImporter, ImportsBinaryGlbContainer) {
     const auto mesh = lib.load_mesh(roots[0].get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_);
     EXPECT_EQ(mesh.vertices_.size(), 3u);
     EXPECT_EQ(mesh.indices_.size(), 3u);
+}
+
+TEST(FbxAssetImporter, ImportsAsciiFbxWithHierarchyQuadTriangulationMaterialAndReimport) {
+    TemporaryDirectory directory;
+    const auto assets  = directory.path() / "Assets" / "Models";
+    const auto library = directory.path() / ".vulcal_engine";
+    std::filesystem::create_directories(assets);
+
+    const auto fbx_path = assets / "quad_rig.fbx";
+    {
+        std::ofstream fbx(fbx_path);
+        fbx << R"(; FBX 7.4.0 project file
+FBXHeaderExtension:  {
+    FBXHeaderVersion: 1003
+    FBXVersion: 7400
+}
+GlobalSettings:  {
+    Version: 1000
+    Properties70:  {
+        P: "UnitScaleFactor", "double", "Number", "", 100
+        P: "UpAxis", "int", "Integer", "", 1
+        P: "UpAxisSign", "int", "Integer", "", 1
+        P: "FrontAxis", "int", "Integer", "", 2
+        P: "FrontAxisSign", "int", "Integer", "", 1
+        P: "CoordAxis", "int", "Integer", "", 0
+        P: "CoordAxisSign", "int", "Integer", "", 1
+    }
+}
+Objects:  {
+    Geometry: 1001, "Geometry::QuadMesh", "Mesh" {
+        Vertices: *12 {
+            a: 0,0,0, 1,0,0, 1,1,0, 0,1,0
+        }
+        PolygonVertexIndex: *4 {
+            a: 0,1,2,-4
+        }
+        LayerElementUV: 0 {
+            Version: 101
+            MappingInformationType: "ByPolygonVertex"
+            ReferenceInformationType: "Direct"
+            UV: *8 {
+                a: 0,0, 1,0, 1,1, 0,1
+            }
+        }
+        Layer: 0 {
+            Version: 100
+            LayerElement:  {
+                Type: "LayerElementUV"
+                TypedIndex: 0
+            }
+        }
+    }
+    Material: 2001, "Material::Copper", "" {
+        Version: 102
+        ShadingModel: "phong"
+        Properties70:  {
+            P: "DiffuseColor", "Color", "", "A", 0.8, 0.4, 0.2
+            P: "DiffuseFactor", "Number", "", "A", 1.0
+        }
+    }
+    Model: 3001, "Model::Rig", "Null" {
+        Version: 232
+        Properties70:  {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 2, 3, 4
+        }
+    }
+    Model: 3002, "Model::Panel", "Mesh" {
+        Version: 232
+        Properties70:  {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 0, 1, 0
+        }
+    }
+}
+Connections:  {
+    C: "OO", 3001, 0
+    C: "OO", 3002, 3001
+    C: "OO", 1001, 3002
+    C: "OO", 2001, 3002
+}
+)";
+    }
+
+    const auto imported = apps::asset_import::AssetImporter::import(fbx_path, directory.path(), library);
+    ASSERT_TRUE(std::holds_alternative<vulcal::asset::PrefabAssetID>(imported));
+    const auto first_id   = std::get<vulcal::asset::PrefabAssetID>(imported);
+    const auto first_meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(fbx_path));
+    ASSERT_EQ(first_meta.type, vulcal::asset::AssetType::Prefab);
+    ASSERT_TRUE(first_meta.sub_assets.contains("mesh_0"));
+    ASSERT_TRUE(first_meta.sub_assets.contains("mat_0"));
+
+    // Reimport keeps main prefab ID and sub-asset IDs stable.
+    const auto second_id   = apps::asset_import::FbxAssetImporter::import(fbx_path, directory.path(), library);
+    const auto second_meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(fbx_path));
+    EXPECT_EQ(second_id, first_id);
+    EXPECT_EQ(second_meta.sub_assets.at("mesh_0").id, first_meta.sub_assets.at("mesh_0").id);
+    EXPECT_EQ(second_meta.sub_assets.at("mat_0").id, first_meta.sub_assets.at("mat_0").id);
+
+    const vulcal::asset::AssetLibrary lib{ library };
+    vulcal::scene::Scene scene;
+    const auto roots = scene.instantiate_prefab(lib.load_prefab(first_id));
+    ASSERT_EQ(roots.size(), 1u);
+    EXPECT_EQ(roots[0].get_component<vulcal::scene::TagComponent>().name_, "Rig");
+    const auto& rig_pos = roots[0].get_component<vulcal::scene::TransformComponent>().translation_;
+    EXPECT_NEAR(rig_pos.x, 2.0f, 1e-4f);
+    EXPECT_NEAR(rig_pos.y, 3.0f, 1e-4f);
+    EXPECT_NEAR(rig_pos.z, 4.0f, 1e-4f);
+    ASSERT_EQ(roots[0].children().size(), 1u);
+
+    const auto child = roots[0].children()[0];
+    EXPECT_EQ(child.get_component<vulcal::scene::TagComponent>().name_, "Panel");
+    ASSERT_TRUE(child.has_component<vulcal::scene::MeshRendererComponent>());
+    const auto& mr = child.get_component<vulcal::scene::MeshRendererComponent>();
+    EXPECT_EQ(mr.mesh_asset_id_.value(), first_meta.sub_assets.at("mesh_0").id.value());
+    EXPECT_EQ(mr.material_asset_id_.value(), first_meta.sub_assets.at("mat_0").id.value());
+
+    const auto mesh = lib.load_mesh(mr.mesh_asset_id_);
+    EXPECT_EQ(mesh.indices_.size(), 6u); // 1 quad -> 2 triangles
+    ASSERT_EQ(mesh.submeshes_.size(), 1u);
+    EXPECT_NEAR(mesh.bounds_min_.x, 0.0f, 1e-4f);
+    EXPECT_NEAR(mesh.bounds_max_.x, 1.0f, 1e-4f);
+    EXPECT_NEAR(mesh.bounds_max_.y, 1.0f, 1e-4f);
+
+    const auto mat = lib.load_material(mr.material_asset_id_);
+    EXPECT_NEAR(mat.base_color_factor_.r, 0.8f, 1e-4f);
+    EXPECT_NEAR(mat.base_color_factor_.g, 0.4f, 1e-4f);
+    EXPECT_NEAR(mat.base_color_factor_.b, 0.2f, 1e-4f);
 }
 
 } // namespace
