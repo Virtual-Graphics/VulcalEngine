@@ -16,7 +16,7 @@ namespace {
 
 constexpr std::uint32_t source_format_version = 1;
 
-vulchovy::render::Material read_source(const std::filesystem::path& path) {
+vulcal::asset::MaterialData read_source(const std::filesystem::path& path) {
     try {
         if (!std::filesystem::exists(path) || !std::filesystem::is_regular_file(path)) {
             throw std::runtime_error(path.string() + " does not exist or is not a regular file");
@@ -27,13 +27,48 @@ vulchovy::render::Material read_source(const std::filesystem::path& path) {
             throw std::runtime_error("Unsupported material source file: " + path.string());
         }
 
-        vulchovy::render::Material material;
-        if (root["albedo"]) material.albedo_       = base::yaml::read_vec<3>(root, "albedo");
-        if (root["metallic"]) material.metallic_   = root["metallic"].as<float>();
-        if (root["roughness"]) material.roughness_ = root["roughness"].as<float>();
-        if (root["ao"]) material.ao_               = root["ao"].as<float>();
-        if (root["emissive"]) material.emissive_   = base::yaml::read_vec<3>(root, "emissive");
-        
+        vulcal::asset::MaterialData material;
+        if (const auto base = root["base_color_factor"]) {
+            if (base.IsSequence() && base.size() == 3) {
+                const auto rgb = base::yaml::read_vec<3>(root, "base_color_factor");
+                material.base_color_factor_ = glm::vec4{ rgb, 1.0f };
+            } else {
+                material.base_color_factor_ = base::yaml::read_vec<4>(root, "base_color_factor");
+            }
+        }
+        if (root["metallic_factor"]) material.metallic_factor_       = root["metallic_factor"].as<float>();
+        if (root["roughness_factor"]) material.roughness_factor_     = root["roughness_factor"].as<float>();
+        if (root["normal_scale"]) material.normal_scale_             = root["normal_scale"].as<float>();
+        if (root["occlusion_strength"]) material.occlusion_strength_ = root["occlusion_strength"].as<float>();
+        if (root["emissive_factor"]) material.emissive_factor_       = base::yaml::read_vec<3>(root, "emissive_factor");
+
+        if (root["base_color_texture"]) {
+            material.base_color_texture_ = vulcal::asset::TextureAssetID{ root["base_color_texture"].as<std::uint64_t>() };
+        }
+        if (root["metallic_roughness_texture"]) {
+            material.metallic_roughness_texture_ =
+                    vulcal::asset::TextureAssetID{ root["metallic_roughness_texture"].as<std::uint64_t>() };
+        }
+        if (root["normal_texture"]) {
+            material.normal_texture_ = vulcal::asset::TextureAssetID{ root["normal_texture"].as<std::uint64_t>() };
+        }
+        if (root["occlusion_texture"]) {
+            material.occlusion_texture_ = vulcal::asset::TextureAssetID{ root["occlusion_texture"].as<std::uint64_t>() };
+        }
+        if (root["emissive_texture"]) {
+            material.emissive_texture_ = vulcal::asset::TextureAssetID{ root["emissive_texture"].as<std::uint64_t>() };
+        }
+
+        if (const auto mode = root["alpha_mode"]) {
+            const auto name = mode.as<std::string>();
+            if (name == "opaque") material.alpha_mode_ = vulchovy::render::AlphaMode::Opaque;
+            else if (name == "mask") material.alpha_mode_ = vulchovy::render::AlphaMode::Mask;
+            else if (name == "blend") material.alpha_mode_ = vulchovy::render::AlphaMode::Blend;
+            else throw std::runtime_error("Unsupported material alpha_mode: " + name);
+        }
+        if (root["alpha_cutoff"]) material.alpha_cutoff_ = root["alpha_cutoff"].as<float>();
+        if (root["double_sided"]) material.double_sided_ = root["double_sided"].as<bool>();
+
         return material;
     } catch (const YAML::Exception& error) {
         throw std::runtime_error("Invalid material source " + path.string() + ": " + error.what());

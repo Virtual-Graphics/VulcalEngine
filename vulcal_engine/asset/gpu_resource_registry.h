@@ -1,11 +1,13 @@
 #pragma once
 
 #include "asset/asset_id.h"
+#include "asset/res/material_asset.h"
 #include "render/resources/material.h"
 #include "render/resources/mesh_data.h"
 #include "render/resources/resources_handle.h"
 #include "render/resources/texture_data.h"
 
+#include <array>
 #include <memory>
 #include <unordered_map>
 
@@ -44,7 +46,8 @@ private:
         vulchovy::render::MeshHandle handle_;
     };
     struct MaterialEntry {
-        std::shared_ptr<const vulchovy::render::Material> source_;
+        std::shared_ptr<const MaterialData> source_;
+        std::array<vulchovy::render::TextureHandle, 5> textures_{};
         vulchovy::render::MaterialHandle handle_;
     };
     struct TextureEntry {

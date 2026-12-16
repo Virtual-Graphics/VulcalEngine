@@ -1,6 +1,6 @@
 format_version: 1
-albedo: [0.95, 0.95, 0.95]
-metallic: 1.0
-roughness: 0.05
-ao: 1.0
-emissive: [0.0, 0.0, 0.0]
+base_color_factor: [0.95, 0.95, 0.95]
+metallic_factor: 1.0
+roughness_factor: 0.05
+occlusion_strength: 1.0
+emissive_factor: [0.0, 0.0, 0.0]

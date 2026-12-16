@@ -27,7 +27,7 @@ vulchovy::render::TextureData test_texture(std::uint8_t first_red = 255) {
     vulchovy::render::TextureData texture;
     texture.width_  = 2;
     texture.height_ = 1;
-    texture.format_ = vulchovy::render::TextureFormat::RGBA8;
+    texture.format_ = vulchovy::render::TextureFormat::RGBA8_SRGB;
     texture.pixels_ = { first_red, 0, 0, 255, 0, 255, 0, 128 };
     return texture;
 }
@@ -44,7 +44,7 @@ TEST(TextureAsset, WritesReadableTextureWithoutAssetPipeline) {
 
     EXPECT_EQ(loaded.width_, 2u);
     EXPECT_EQ(loaded.height_, 1u);
-    EXPECT_EQ(loaded.format_, vulchovy::render::TextureFormat::RGBA8);
+    EXPECT_EQ(loaded.format_, vulchovy::render::TextureFormat::RGBA8_SRGB);
     EXPECT_EQ(loaded.pixels_, texture.pixels_);
 }
 

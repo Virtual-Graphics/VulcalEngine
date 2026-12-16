@@ -1,10 +1,13 @@
 #include "asset/asset_library.h"
 #include "asset/res/texture_asset.h"
 #include "asset_import/asset_importer.h"
+#include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/meta_data.h"
 #include "asset_import/importers/obj_asset_importer.h"
 #include "asset_import/importers/texture_asset_importer.h"
+#include "base/binary_io.h"
+#include "scene/scene.h"
 
 #include <chrono>
 #include <cstdint>
@@ -118,7 +121,7 @@ TEST(AssetImporter, DispatchesObjAndVmatSourcesByExtension) {
     const auto material_source = assets / "material.vmat";
     {
         std::ofstream output(material_source);
-        output << "format_version: 1\nalbedo: [0.2, 0.3, 0.4]\nmetallic: 0.0\nroughness: 0.5\n";
+        output << "format_version: 1\nbase_color_factor: [0.2, 0.3, 0.4]\nmetallic_factor: 0.0\nroughness_factor: 0.5\n";
     }
 
     const auto mesh_result     = apps::asset_import::AssetImporter::import(mesh_source, directory.path(), library);
@@ -191,7 +194,7 @@ TEST(TextureAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedTexture) {
     const auto texture = vulcal::asset::AssetLibrary{ library }.load_texture(first_id);
     EXPECT_EQ(texture.width_, 2u);
     EXPECT_EQ(texture.height_, 2u);
-    EXPECT_EQ(texture.format_, vulchovy::render::TextureFormat::RGBA8);
+    EXPECT_EQ(texture.format_, vulchovy::render::TextureFormat::RGBA8_SRGB);
     ASSERT_EQ(texture.pixels_.size(), 16u);
     EXPECT_EQ(texture.pixels_[0], 40u);
     EXPECT_EQ(texture.pixels_[1], 50u);
@@ -244,11 +247,11 @@ TEST(MaterialAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedMaterial) {
     auto write_source = [&](float diffuse, float shininess) {
         std::ofstream output(source);
         output << "format_version: 1\n"
-                  "albedo: ["
+                  "base_color_factor: ["
                << diffuse
                << ", 0.3, 0.4]\n"
-                  "metallic: 0.75\n"
-                  "roughness: "
+                  "metallic_factor: 0.75\n"
+                  "roughness_factor: "
                << shininess << "\n";
     };
 
@@ -264,11 +267,12 @@ TEST(MaterialAssetImporter, ReimportKeepsIdAndAssetLibraryLoadsCookedMaterial) {
     EXPECT_TRUE(std::filesystem::exists(library / (first_id.to_string() + ".vmatc")));
 
     const auto material = vulcal::asset::AssetLibrary{ library }.load_material(first_id);
-    EXPECT_FLOAT_EQ(material.albedo_.x, 0.7f);
-    EXPECT_FLOAT_EQ(material.albedo_.y, 0.3f);
-    EXPECT_FLOAT_EQ(material.albedo_.z, 0.4f);
-    EXPECT_FLOAT_EQ(material.metallic_, 0.75f);
-    EXPECT_FLOAT_EQ(material.roughness_, 0.25f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.x, 0.7f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.y, 0.3f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.z, 0.4f);
+    EXPECT_FLOAT_EQ(material.base_color_factor_.w, 1.0f);
+    EXPECT_FLOAT_EQ(material.metallic_factor_, 0.75f);
+    EXPECT_FLOAT_EQ(material.roughness_factor_, 0.25f);
 }
 
 TEST(MaterialAssetImporter, RejectsSourceWhoseMetadataDeclaresAnotherType) {
@@ -279,7 +283,7 @@ TEST(MaterialAssetImporter, RejectsSourceWhoseMetadataDeclaresAnotherType) {
     const auto source = assets / "mismatch.vmat";
     {
         std::ofstream output(source);
-        output << "format_version: 1\nalbedo: [0.9, 0.9, 0.9]\nmetallic: 0.0\nroughness: 0.5\n";
+        output << "format_version: 1\nbase_color_factor: [0.9, 0.9, 0.9]\nmetallic_factor: 0.0\nroughness_factor: 0.5\n";
     }
     apps::asset_import::write_metadata(apps::asset_import::metadata_path(source),
                                        { .id = base::UUID{ 99 }, .type = vulcal::asset::AssetType::Mesh });
@@ -320,6 +324,152 @@ TEST(AssetLibrary, RejectsCorruptCookedMesh) {
     }
 
     EXPECT_THROW(vulcal::asset::AssetLibrary{ directory.path() }.load_mesh(id), std::runtime_error);
+}
+
+TEST(GltfAssetImporter, ImportsGltfWithHierarchyMaterialAndReimportKeepsSubAssetIds) {
+    TemporaryDirectory directory;
+    const auto assets  = directory.path() / "Assets" / "Models";
+    const auto library = directory.path() / ".vulcal_engine";
+    std::filesystem::create_directories(assets);
+
+    // 3 vertices (vec3 = 36 bytes) + 3 uint16 indices (6 bytes, padded to 8 bytes) = 44 bytes.
+    const auto bin_path = assets / "tri.bin";
+    {
+        std::ofstream bin(bin_path, std::ios::binary);
+        for (float f: { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f }) {
+            base::binary::write_float_le(bin, f);
+        }
+        const std::uint16_t indices[4]{ 0, 1, 2, 0 };
+        bin.write(reinterpret_cast<const char*>(indices), sizeof(indices));
+    }
+
+    const auto gltf_path = assets / "triangle.gltf";
+    {
+        std::ofstream gltf(gltf_path);
+        gltf << R"({
+  "asset": { "version": "2.0" },
+  "scene": 0,
+  "scenes": [{ "nodes": [0] }],
+  "nodes": [
+    { "name": "Rig", "translation": [2.0, 3.0, 4.0], "children": [1] },
+    { "name": "Blade", "mesh": 0, "translation": [0.0, 1.0, 0.0] }
+  ],
+  "materials": [{
+    "name": "Steel",
+    "pbrMetallicRoughness": {
+      "baseColorFactor": [0.8, 0.2, 0.1, 0.9],
+      "metallicFactor": 0.9,
+      "roughnessFactor": 0.25
+    },
+    "alphaMode": "MASK",
+    "alphaCutoff": 0.4,
+    "doubleSided": true
+  }],
+  "meshes": [{
+    "name": "TriMesh",
+    "primitives": [{
+      "attributes": { "POSITION": 0 },
+      "indices": 1,
+      "material": 0
+    }]
+  }],
+  "buffers": [{ "uri": "tri.bin", "byteLength": 44 }],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0, "byteLength": 36 },
+    { "buffer": 0, "byteOffset": 36, "byteLength": 6 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0,0,0], "max": [1,1,0] },
+    { "bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR" }
+  ]
+})";
+    }
+
+    const auto imported = apps::asset_import::AssetImporter::import(gltf_path, directory.path(), library);
+    ASSERT_TRUE(std::holds_alternative<vulcal::asset::PrefabAssetID>(imported));
+    const auto first_id   = std::get<vulcal::asset::PrefabAssetID>(imported);
+    const auto first_meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(gltf_path));
+    ASSERT_EQ(first_meta.type, vulcal::asset::AssetType::Prefab);
+    ASSERT_TRUE(first_meta.sub_assets.contains("mesh:0"));
+    ASSERT_TRUE(first_meta.sub_assets.contains("material:0"));
+
+    // Reimport keeps main prefab ID and all sub-asset IDs stable.
+    const auto second_id   = apps::asset_import::GltfAssetImporter::import(gltf_path, directory.path(), library);
+    const auto second_meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(gltf_path));
+    EXPECT_EQ(second_id, first_id);
+    EXPECT_EQ(second_meta.sub_assets.at("mesh:0").id, first_meta.sub_assets.at("mesh:0").id);
+    EXPECT_EQ(second_meta.sub_assets.at("material:0").id, first_meta.sub_assets.at("material:0").id);
+
+    const vulcal::asset::AssetLibrary lib{ library };
+    const auto prefab = lib.load_prefab(first_id);
+    vulcal::scene::Scene scene;
+    const auto roots = scene.instantiate_prefab(prefab);
+    ASSERT_EQ(roots.size(), 1u);
+    EXPECT_EQ(roots[0].get_component<vulcal::scene::TagComponent>().name_, "Rig");
+    EXPECT_EQ(roots[0].get_component<vulcal::scene::TransformComponent>().translation_, (glm::vec3{ 2.0f, 3.0f, 4.0f }));
+    ASSERT_EQ(roots[0].children().size(), 1u);
+
+    const auto child = roots[0].children()[0];
+    EXPECT_EQ(child.get_component<vulcal::scene::TagComponent>().name_, "Blade");
+    ASSERT_TRUE(child.has_component<vulcal::scene::MeshRendererComponent>());
+    const auto& mr = child.get_component<vulcal::scene::MeshRendererComponent>();
+    EXPECT_EQ(mr.mesh_asset_id_.value(), first_meta.sub_assets.at("mesh:0").id.value());
+    EXPECT_EQ(mr.material_asset_id_.value(), first_meta.sub_assets.at("material:0").id.value());
+
+    const auto mesh = lib.load_mesh(mr.mesh_asset_id_);
+    EXPECT_EQ(mesh.vertices_.size(), 3u);
+    EXPECT_EQ(mesh.indices_.size(), 3u);
+    ASSERT_EQ(mesh.submeshes_.size(), 1u);
+    // Missing normals were auto-generated along +Z.
+    EXPECT_NEAR(mesh.vertices_[0].normal.z, 1.0f, 1e-4f);
+
+    const auto mat = lib.load_material(mr.material_asset_id_);
+    EXPECT_FLOAT_EQ(mat.metallic_factor_, 0.9f);
+    EXPECT_FLOAT_EQ(mat.roughness_factor_, 0.25f);
+    EXPECT_EQ(mat.alpha_mode_, vulchovy::render::AlphaMode::Mask);
+    EXPECT_FLOAT_EQ(mat.alpha_cutoff_, 0.4f);
+    EXPECT_TRUE(mat.double_sided_);
+}
+
+TEST(GltfAssetImporter, ImportsBinaryGlbContainer) {
+    TemporaryDirectory directory;
+    const auto assets  = directory.path() / "Assets";
+    const auto library = directory.path() / ".vulcal_engine";
+    std::filesystem::create_directories(assets);
+
+    std::string json = R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"name":"GlbTri","mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}]})";
+    while (json.size() % 4 != 0) json.push_back(' ');
+
+    const std::uint32_t json_len   = static_cast<std::uint32_t>(json.size());
+    const std::uint32_t bin_len    = 36u;
+    const std::uint32_t total_len  = 12u + 8u + json_len + 8u + bin_len;
+
+    const auto glb_path = assets / "minimal.glb";
+    {
+        std::ofstream glb(glb_path, std::ios::binary);
+        base::binary::write_u32_le(glb, 0x46546C67u); // "glTF"
+        base::binary::write_u32_le(glb, 2u);          // version 2
+        base::binary::write_u32_le(glb, total_len);
+        base::binary::write_u32_le(glb, json_len);
+        base::binary::write_u32_le(glb, 0x4E4F534Au); // "JSON"
+        glb.write(json.data(), static_cast<std::streamsize>(json.size()));
+        base::binary::write_u32_le(glb, bin_len);
+        base::binary::write_u32_le(glb, 0x004E4942u); // "BIN\0"
+        for (float f: { 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f }) {
+            base::binary::write_float_le(glb, f);
+        }
+    }
+
+    const auto prefab_id = apps::asset_import::GltfAssetImporter::import(glb_path, directory.path(), library);
+    const vulcal::asset::AssetLibrary lib{ library };
+    vulcal::scene::Scene scene;
+    const auto roots = scene.instantiate_prefab(lib.load_prefab(prefab_id));
+    ASSERT_EQ(roots.size(), 1u);
+    EXPECT_EQ(roots[0].get_component<vulcal::scene::TagComponent>().name_, "GlbTri");
+    ASSERT_TRUE(roots[0].has_component<vulcal::scene::MeshRendererComponent>());
+    const auto mesh = lib.load_mesh(roots[0].get_component<vulcal::scene::MeshRendererComponent>().mesh_asset_id_);
+    EXPECT_EQ(mesh.vertices_.size(), 3u);
+    EXPECT_EQ(mesh.indices_.size(), 3u);
 }
 
 } // namespace

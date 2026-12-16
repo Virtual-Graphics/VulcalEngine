@@ -10,6 +10,10 @@
 #include <type_traits>
 #include <utility>
 
+namespace vulcal::asset {
+struct PrefabData;
+}
+
 namespace vulcal::scene {
 
 class SceneSchema;
@@ -25,6 +29,9 @@ public:
     Entity create_entity(const std::string& name = "Entity");
     // Creates a new entity in this scene. Environment entities cannot be duplicated.
     Entity duplicate_entity(Entity source, const SceneSchema& schema = scene_schema());
+    // Instantiates a prefab subtree into this scene with fresh UUIDs and returns its root entities.
+    std::vector<Entity> instantiate_prefab(const asset::PrefabData& prefab, Entity parent = {},
+                                           const SceneSchema& schema = scene_schema());
     void destroy_entity(Entity entity);
     bool contains(Entity entity) const;
 

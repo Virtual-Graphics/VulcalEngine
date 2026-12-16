@@ -1,4 +1,7 @@
 #include "asset/asset_manager.h"
+#include "asset/res/material_asset.h"
+#include "asset/res/mesh_asset.h"
+#include "asset/res/texture_asset.h"
 #include "base/binary_io.h"
 #include "resource/directory_provider.h"
 
@@ -9,27 +12,17 @@
 
 namespace {
 
-void write_material_file(const std::filesystem::path& path, const vulchovy::render::Material& material) {
-    std::ofstream output(path, std::ios::binary);
-    output.write("VULMATC\0", 8);
-    base::binary::write_u32_le(output, 2);
-    for (float value: { material.albedo_.x, material.albedo_.y, material.albedo_.z,
-                        material.metallic_, material.roughness_, material.ao_,
-                        material.emissive_.x, material.emissive_.y, material.emissive_.z }) {
-        base::binary::write_float_le(output, value);
-    }
+void write_material_file(const std::filesystem::path& path, const vulcal::asset::MaterialData& material) {
+    vulcal::asset::MaterialAsset::write(path, material);
 }
 
 void write_texture_file(const std::filesystem::path& path, std::uint8_t red, std::uint8_t alpha) {
-    std::ofstream output(path, std::ios::binary);
-    output.write("VULTEX\0\0", 8);
-    base::binary::write_u32_le(output, 1);
-    base::binary::write_u32_le(output, 1);
-    base::binary::write_u32_le(output, 1);
-    base::binary::write_u32_le(output, static_cast<std::uint32_t>(vulchovy::render::TextureFormat::RGBA8));
-    base::binary::write_u64_le(output, 4);
-    const std::uint8_t pixels[4]{ red, 0, 0, alpha };
-    output.write(reinterpret_cast<const char*>(pixels), 4);
+    vulchovy::render::TextureData tex;
+    tex.width_  = 1;
+    tex.height_ = 1;
+    tex.format_ = vulchovy::render::TextureFormat::RGBA8_SRGB;
+    tex.pixels_ = { red, 0, 0, alpha };
+    vulcal::asset::TextureAsset::write(path, tex);
 }
 
 class AssetManagerTest : public testing::Test {
@@ -43,13 +36,10 @@ protected:
 
     void write_mesh(const std::filesystem::path& directory, vulcal::asset::MeshAssetID id, float x) {
         std::filesystem::create_directories(directory);
-        std::ofstream output(directory / (id.to_string() + ".vmesh"), std::ios::binary);
-        output.write("VULMESH\0", 8);
-        base::binary::write_u32_le(output, 1);
-        base::binary::write_u64_le(output, 1);
-        base::binary::write_u64_le(output, 1);
-        for (float value: { x, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f }) base::binary::write_float_le(output, value);
-        base::binary::write_u32_le(output, 0);
+        vulchovy::render::MeshData mesh;
+        mesh.vertices_ = { { { x, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f } } };
+        mesh.indices_  = { 0 };
+        vulcal::asset::MeshAsset::write(directory / (id.to_string() + ".vmesh"), mesh);
     }
 
     std::filesystem::path directory_;
@@ -93,11 +83,11 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     write_mesh(directory_, loaded, 1.0f);
     write_mesh(other, loaded, 2.0f);
     write_mesh(other, missing, 3.0f);
-    vulchovy::render::Material first_material;
-    first_material.roughness_ = 0.25f;
+    vulcal::asset::MaterialData first_material;
+    first_material.roughness_factor_ = 0.25f;
     write_material_file(directory_ / (loaded_material.to_string() + ".vmatc"), first_material);
-    vulchovy::render::Material second_material;
-    second_material.roughness_ = 0.75f;
+    vulcal::asset::MaterialData second_material;
+    second_material.roughness_factor_ = 0.75f;
     write_material_file(other / (loaded_material.to_string() + ".vmatc"), second_material);
     vulcal::asset::AssetManager assets(directory_);
     const auto old = assets.load_mesh(loaded);
@@ -105,7 +95,7 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     EXPECT_FALSE(assets.load_mesh(missing));
     const auto old_material = assets.load_material(loaded_material);
     ASSERT_TRUE(old_material);
-    EXPECT_FLOAT_EQ(old_material->roughness_, 0.25f);
+    EXPECT_FLOAT_EQ(old_material->roughness_factor_, 0.25f);
 
     assets.set_library(other);
     const auto replacement = assets.load_mesh(loaded);
@@ -114,9 +104,9 @@ TEST_F(AssetManagerTest, ChangingDirectoryDropsCachedDataAndFailures) {
     EXPECT_TRUE(assets.load_mesh(missing));
     const auto replacement_material = assets.load_material(loaded_material);
     ASSERT_TRUE(replacement_material);
-    EXPECT_FLOAT_EQ(replacement_material->roughness_, 0.75f);
+    EXPECT_FLOAT_EQ(replacement_material->roughness_factor_, 0.75f);
     EXPECT_FLOAT_EQ(old->vertices_[0].position.x, 1.0f);
-    EXPECT_FLOAT_EQ(old_material->roughness_, 0.25f);
+    EXPECT_FLOAT_EQ(old_material->roughness_factor_, 0.25f);
 }
 
 TEST_F(AssetManagerTest, InvalidatingOneCategoryKeepsOthersWithTheSameNumericId) {
@@ -192,8 +182,8 @@ TEST(AssetManager, RegistersProceduralDataWithoutRenderer) {
     });
     mesh.indices_      = { 0 };
     const auto mesh_id = assets.add_mesh(std::move(mesh));
-    vulchovy::render::Material material;
-    material.roughness_    = 0.35f;
+    vulcal::asset::MaterialData material;
+    material.roughness_factor_ = 0.35f;
     const auto material_id = assets.add_material(material);
     vulchovy::render::TextureData texture;
     texture.width_        = 1;
@@ -209,7 +199,7 @@ TEST(AssetManager, RegistersProceduralDataWithoutRenderer) {
     EXPECT_FLOAT_EQ(loaded->vertices_[0].position.x, 4.0f);
     const auto loaded_material = assets.load_material(material_id);
     ASSERT_TRUE(loaded_material);
-    EXPECT_FLOAT_EQ(loaded_material->roughness_, 0.35f);
+    EXPECT_FLOAT_EQ(loaded_material->roughness_factor_, 0.35f);
     const auto loaded_texture = assets.load_texture(texture_id);
     ASSERT_TRUE(loaded_texture);
     EXPECT_EQ(loaded_texture->pixels_, (std::vector<std::uint8_t>{ 10, 20, 30, 40 }));
@@ -240,16 +230,16 @@ TEST_F(AssetManagerTest, LoadsCompiledMaterialCachesUntilInvalidated) {
     const vulcal::asset::MaterialAssetID id{ 31 };
     const auto path = directory_ / (id.to_string() + ".vmatc");
 
-    vulchovy::render::Material material;
-    material.albedo_ = { 0.2f, 0.3f, 0.4f };
+    vulcal::asset::MaterialData material;
+    material.base_color_factor_ = { 0.2f, 0.3f, 0.4f, 1.0f };
     write_material_file(path, material);
 
     vulcal::asset::AssetManager assets(directory_);
     const auto first = assets.load_material(id);
     ASSERT_TRUE(first);
-    EXPECT_EQ(first->albedo_, material.albedo_);
+    EXPECT_EQ(first->base_color_factor_, material.base_color_factor_);
 
-    material.albedo_ = { 0.7f, 0.6f, 0.5f };
+    material.base_color_factor_ = { 0.7f, 0.6f, 0.5f, 1.0f };
     write_material_file(path, material);
     EXPECT_EQ(assets.load_material(id), first);
 
@@ -257,7 +247,7 @@ TEST_F(AssetManagerTest, LoadsCompiledMaterialCachesUntilInvalidated) {
     const auto second = assets.load_material(id);
     ASSERT_TRUE(second);
     EXPECT_NE(second, first);
-    EXPECT_EQ(second->albedo_, material.albedo_);
+    EXPECT_EQ(second->base_color_factor_, material.base_color_factor_);
 }
 
 TEST_F(AssetManagerTest, MissingMaterialCanBeRetriedAfterInvalidation) {
@@ -265,15 +255,15 @@ TEST_F(AssetManagerTest, MissingMaterialCanBeRetriedAfterInvalidation) {
     vulcal::asset::AssetManager assets(directory_);
 
     EXPECT_FALSE(assets.load_material(id));
-    vulchovy::render::Material material;
-    material.roughness_ = 0.65f;
+    vulcal::asset::MaterialData material;
+    material.roughness_factor_ = 0.65f;
     write_material_file(directory_ / (id.to_string() + ".vmatc"), material);
     EXPECT_FALSE(assets.load_material(id));
 
     assets.invalidate(id);
     const auto loaded = assets.load_material(id);
     ASSERT_TRUE(loaded);
-    EXPECT_FLOAT_EQ(loaded->roughness_, 0.65f);
+    EXPECT_FLOAT_EQ(loaded->roughness_factor_, 0.65f);
 }
 
 TEST_F(AssetManagerTest, LoadsCompiledTextureCachesUntilInvalidated) {

@@ -1,6 +1,7 @@
 #include "asset/gpu_resource_registry.h"
 #include "asset/asset_manager.h"
 #include "asset/res/material_asset.h"
+#include "asset/res/mesh_asset.h"
 #include "asset/res/texture_asset.h"
 #include "base/binary_io.h"
 #include "engine/gl_context.h"
@@ -59,7 +60,7 @@ protected:
 
     void draw(vulchovy::render::MeshHandle mesh, vulchovy::render::MaterialHandle material) {
         vulchovy::render::RenderData data;
-        data.meshes_.push_back({ mesh, material, glm::mat4{ 1.0f } });
+        data.meshes_.push_back({ mesh, { material }, glm::mat4{ 1.0f } });
         renderer_->begin_frame();
         try {
             renderer_->render(data, 64, 64);
@@ -71,20 +72,9 @@ protected:
     }
 
     void write_triangle(vulcal::asset::MeshAssetID id, float x) {
-        std::ofstream output(directory_ / (id.to_string() + ".vmesh"), std::ios::binary);
-        output.write("VULMESH\0", 8);
-        base::binary::write_u32_le(output, 1);
-        base::binary::write_u64_le(output, 3);
-        base::binary::write_u64_le(output, 3);
         auto mesh                    = triangle();
         mesh.vertices_[0].position.x = x;
-        for (const auto& vertex: mesh.vertices_) {
-            for (float value:
-                 { vertex.position.x, vertex.position.y, vertex.position.z, vertex.normal.x, vertex.normal.y, vertex.normal.z }) {
-                base::binary::write_float_le(output, value);
-            }
-        }
-        for (const auto index: mesh.indices_) base::binary::write_u32_le(output, index);
+        vulcal::asset::MeshAsset::write(directory_ / (id.to_string() + ".vmesh"), mesh);
     }
 
     std::filesystem::path directory_;
@@ -361,7 +351,8 @@ TEST_F(GPUResourceRegistryTest, ExtractorUsesBoundRegistryAndSkipsMissingOrInvis
     const auto first         = extractor.extract(scene, options);
     ASSERT_EQ(first.meshes_.size(), 1u);
     EXPECT_EQ(first.meshes_[0].mesh_, gpu_resources_->resolve(mesh_id_));
-    EXPECT_EQ(first.meshes_[0].material_, gpu_resources_->resolve(vulcal::asset::MaterialAssetID{}));
+    ASSERT_EQ(first.meshes_[0].materials_.size(), 1u);
+    EXPECT_EQ(first.meshes_[0].materials_[0], gpu_resources_->resolve(vulcal::asset::MaterialAssetID{}));
     EXPECT_EQ(glm::vec3(first.meshes_[0].world_transform_[3]), (glm::vec3{ 1.0f, 2.0f, 3.0f }));
     EXPECT_EQ(extractor.extract(scene, options).meshes_[0].mesh_, first.meshes_[0].mesh_);
 

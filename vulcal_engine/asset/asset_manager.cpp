@@ -46,28 +46,33 @@ std::shared_ptr<const T> load_cooked_asset(AssetCache<T, ID>& cache,
 
 AssetManager::AssetManager(std::filesystem::path assets_lib_dir)
         : library_(std::move(assets_lib_dir)),
-          default_material_(std::make_shared<const vulchovy::render::Material>()) {
+          default_material_(std::make_shared<const MaterialData>()) {
     if (library_.has_provider()) base::log::info("[asset][manager] assets cooked library directory is {}", library_.directory().string());
 }
 
 AssetManager::AssetManager(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib)
         : library_(std::move(provider), std::move(logical_dir_for_lib)),
-          default_material_(std::make_shared<const vulchovy::render::Material>()) {}
+          default_material_(std::make_shared<const MaterialData>()) {}
 
 std::shared_ptr<const vulchovy::render::MeshData> AssetManager::load_mesh(MeshAssetID id) {
     return load_cooked_asset<vulchovy::render::MeshData>(meshes_, library_.directory(), id, "mesh", library_.has_provider(),
                                                 [&] { return library_.load_mesh(id); });
 }
 
-std::shared_ptr<const vulchovy::render::Material> AssetManager::load_material(MaterialAssetID id) {
+std::shared_ptr<const MaterialData> AssetManager::load_material(MaterialAssetID id) {
     if (id.is_nil()) return default_material_;
-    return load_cooked_asset<vulchovy::render::Material>(materials_, library_.directory(), id, "material", library_.has_provider(),
-                                                [&] { return library_.load_material(id); });
+    return load_cooked_asset<MaterialData>(materials_, library_.directory(), id, "material", library_.has_provider(),
+                                           [&] { return library_.load_material(id); });
 }
 
 std::shared_ptr<const vulchovy::render::TextureData> AssetManager::load_texture(TextureAssetID id) {
     return load_cooked_asset<vulchovy::render::TextureData>(textures_, library_.directory(), id, "texture", library_.has_provider(),
                                                    [&] { return library_.load_texture(id); });
+}
+
+std::shared_ptr<const PrefabData> AssetManager::load_prefab(PrefabAssetID id) {
+    return load_cooked_asset<PrefabData>(prefabs_, library_.directory(), id, "prefab", library_.has_provider(),
+                                         [&] { return library_.load_prefab(id); });
 }
 
 MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
@@ -79,9 +84,9 @@ MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     return id;
 }
 
-MaterialAssetID AssetManager::add_material(vulchovy::render::Material material) {
+MaterialAssetID AssetManager::add_material(MaterialData material) {
     const auto id = MaterialAssetID::generate();
-    materials_.store(id, std::make_shared<const vulchovy::render::Material>(std::move(material)));
+    materials_.store(id, std::make_shared<const MaterialData>(std::move(material)));
     base::log::debug("[asset][manager] registered material {}", id.to_string());
     return id;
 }
@@ -91,6 +96,13 @@ TextureAssetID AssetManager::add_texture(vulchovy::render::TextureData texture) 
     auto data     = std::make_shared<const vulchovy::render::TextureData>(std::move(texture));
     textures_.store(id, data);
     base::log::debug("[asset][manager] registered procedural texture {} ({}x{})", id.to_string(), data->width_, data->height_);
+    return id;
+}
+
+PrefabAssetID AssetManager::add_prefab(PrefabData prefab) {
+    const auto id = PrefabAssetID::generate();
+    prefabs_.store(id, std::make_shared<const PrefabData>(std::move(prefab)));
+    base::log::debug("[asset][manager] registered procedural prefab {}", id.to_string());
     return id;
 }
 
@@ -112,15 +124,22 @@ void AssetManager::invalidate(TextureAssetID id) {
     }
 }
 
+void AssetManager::invalidate(PrefabAssetID id) {
+    if (prefabs_.erase(id)) {
+        base::log::debug("[asset][manager] invalidated prefab {}", id.to_string());
+    }
+}
+
 void AssetManager::clear() {
-    if (!meshes_.empty() || !materials_.empty() || !textures_.empty()) {
-        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} cached failures)", meshes_.size(),
-                         materials_.size(), textures_.size(),
-                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count());
+    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty()) {
+        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} cached failures)",
+                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(),
+                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count());
     }
     meshes_.clear();
     materials_.clear();
     textures_.clear();
+    prefabs_.clear();
 }
 
 void AssetManager::set_library(std::filesystem::path assets_lib_dir) {

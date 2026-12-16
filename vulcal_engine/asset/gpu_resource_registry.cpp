@@ -79,12 +79,61 @@ vulchovy::render::MeshHandle GPUResourceRegistry::resolve(MeshAssetID id) {
 }
 
 vulchovy::render::MaterialHandle GPUResourceRegistry::resolve(MaterialAssetID id) {
-    return resolve_entry(
-            materials_, id, "material", "Upload material",
-            [this, id] { return assets_.load_material(id); },
-            [this](const auto& data) { return renderer_.create_material(data); },
-            [](auto source, auto handle) { return MaterialEntry{ std::move(source), handle }; },
-            [this](auto handle) { renderer_.destroy_material(handle); });
+    auto source = assets_.load_material(id);
+    if (!source) {
+        invalidate(id);
+        return {};
+    }
+
+    const auto resolve_tex = [this](TextureAssetID tex_id) -> vulchovy::render::TextureHandle {
+        return tex_id.is_nil() ? vulchovy::render::TextureHandle{} : resolve(tex_id);
+    };
+    const std::array<vulchovy::render::TextureHandle, 5> resolved_textures{
+        resolve_tex(source->base_color_texture_),
+        resolve_tex(source->metallic_roughness_texture_),
+        resolve_tex(source->normal_texture_),
+        resolve_tex(source->occlusion_texture_),
+        resolve_tex(source->emissive_texture_),
+    };
+
+    const vulchovy::render::Material gpu_mat{
+        .base_color_factor_          = source->base_color_factor_,
+        .metallic_factor_            = source->metallic_factor_,
+        .roughness_factor_           = source->roughness_factor_,
+        .normal_scale_               = source->normal_scale_,
+        .occlusion_strength_         = source->occlusion_strength_,
+        .emissive_factor_            = source->emissive_factor_,
+        .base_color_texture_         = resolved_textures[0],
+        .metallic_roughness_texture_ = resolved_textures[1],
+        .normal_texture_             = resolved_textures[2],
+        .occlusion_texture_          = resolved_textures[3],
+        .emissive_texture_           = resolved_textures[4],
+        .alpha_mode_                 = source->alpha_mode_,
+        .alpha_cutoff_               = source->alpha_cutoff_,
+        .double_sided_               = source->double_sided_,
+    };
+
+    if (const auto it = materials_.find(id); it != materials_.end()) {
+        if (it->second.source_ == source && it->second.textures_ == resolved_textures) {
+            return it->second.handle_;
+        }
+        renderer_.update_material(it->second.handle_, gpu_mat);
+        it->second.source_   = std::move(source);
+        it->second.textures_ = resolved_textures;
+        base::log::debug("[asset][gpu] updated cached material {} (handle {})", id.to_string(), it->second.handle_.value_);
+        return it->second.handle_;
+    }
+
+    VULCAL_PROFILE_SCOPE_NAMED("Upload material");
+    const auto handle = renderer_.create_material(gpu_mat);
+    try {
+        materials_.emplace(id, MaterialEntry{ std::move(source), resolved_textures, handle });
+    } catch (...) {
+        renderer_.destroy_material(handle);
+        throw;
+    }
+    base::log::debug("[asset][gpu] cached material {} as handle {}", id.to_string(), handle.value_);
+    return handle;
 }
 
 vulchovy::render::TextureHandle GPUResourceRegistry::resolve(TextureAssetID id) {

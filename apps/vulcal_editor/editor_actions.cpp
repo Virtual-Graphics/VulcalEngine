@@ -2,9 +2,11 @@
 
 #include "asset/asset_manager.h"
 #include "asset/gpu_resource_registry.h"
+#include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/importers/obj_asset_importer.h"
 #include "asset_import/importers/texture_asset_importer.h"
+#include "asset_import/meta_data.h"
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "base/string_utils.h"
@@ -25,6 +27,7 @@ namespace {
 const apps::nfd::FileFilter project_filter{ "Vulcal Project", "vproj" };
 const apps::nfd::FileFilter scene_filter{ "Vulcal Scene", "vscene" };
 const apps::nfd::FileFilter obj_filter{ "Wavefront OBJ", "obj" };
+const apps::nfd::FileFilter gltf_filter{ "glTF Model", "gltf,glb" };
 const apps::nfd::FileFilter material_filter{ "Vulcal Material", "vmat" };
 const apps::nfd::FileFilter texture_filter{ "Image", "png,jpg,jpeg,bmp,tga" };
 const apps::nfd::FileFilter skybox_filter{ "Skybox Image", "hdr,exr,png,jpg,jpeg,bmp,tga" };
@@ -192,6 +195,45 @@ void EditorActions::import_mesh_asset() {
                          target.get_component<vulcal::scene::IDComponent>().id_.to_string());
         gpu_resources_.invalidate(id);
         assets_.invalidate(id);
+    }
+}
+
+void EditorActions::import_model_asset() {
+    context_.require_edit_mode();
+    if (!context_.has_project()) throw std::logic_error("Open or create a project before importing assets");
+    if (auto path = dialogs_.open_file(gltf_filter, context_.assets_directory())) {
+        const auto id = apps::asset_import::GltfAssetImporter::import(*path, context_.project_directory(), context_.library_directory());
+        assets_.invalidate(id);
+        const auto meta = apps::asset_import::read_metadata(apps::asset_import::metadata_path(*path));
+        for (const auto& [key, sub]: meta.sub_assets) {
+            switch (sub.type) {
+                case vulcal::asset::AssetType::Mesh: {
+                    const vulcal::asset::MeshAssetID sub_id{ sub.id };
+                    gpu_resources_.invalidate(sub_id);
+                    assets_.invalidate(sub_id);
+                    break;
+                }
+                case vulcal::asset::AssetType::Material: {
+                    const vulcal::asset::MaterialAssetID sub_id{ sub.id };
+                    gpu_resources_.invalidate(sub_id);
+                    assets_.invalidate(sub_id);
+                    break;
+                }
+                case vulcal::asset::AssetType::Texture: {
+                    const vulcal::asset::TextureAssetID sub_id{ sub.id };
+                    gpu_resources_.invalidate(sub_id);
+                    assets_.invalidate(sub_id);
+                    break;
+                }
+                case vulcal::asset::AssetType::Prefab:
+                    assets_.invalidate(vulcal::asset::PrefabAssetID{ sub.id });
+                    break;
+            }
+        }
+        const auto prefab = assets_.load_prefab(id);
+        if (!prefab) throw std::runtime_error("Could not load imported glTF prefab: " + id.to_string());
+        context_.instantiate_prefab(*prefab);
+        base::log::info("[editor] imported and instantiated glTF prefab {} from {}", id.to_string(), path->string());
     }
 }
 

@@ -2,6 +2,7 @@
 
 #include "base/profiler.h"
 
+#include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/importers/obj_asset_importer.h"
 #include "asset_import/importers/texture_asset_importer.h"
@@ -22,6 +23,9 @@ ImportedAssetID AssetImporter::import(
 
     if (extension == ".obj") {
         return ObjAssetImporter::import(source_file, project_directory, library_directory);
+    }
+    if (extension == ".gltf" || extension == ".glb") {
+        return GltfAssetImporter::import(source_file, project_directory, library_directory);
     }
     if (extension == ".vmat") {
         return MaterialAssetImporter::import(source_file, project_directory, library_directory);

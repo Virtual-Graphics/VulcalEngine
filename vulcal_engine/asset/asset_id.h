@@ -29,10 +29,12 @@ private:
 struct MeshAssetTag;
 struct MaterialAssetTag;
 struct TextureAssetTag;
+struct PrefabAssetTag;
 
 using MeshAssetID     = AssetID<MeshAssetTag>;
 using MaterialAssetID = AssetID<MaterialAssetTag>;
 using TextureAssetID  = AssetID<TextureAssetTag>;
+using PrefabAssetID   = AssetID<PrefabAssetTag>;
 
 } // namespace vulcal::asset
 
