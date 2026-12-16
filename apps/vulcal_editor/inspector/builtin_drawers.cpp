@@ -173,6 +173,19 @@ void register_builtin_drawers(PropertyEditor& editor) {
         import_button(field, &EditorActions::import_texture_asset);
         return false;
     });
+    editor.field<AudioSourceComponent>("audio_asset_id", [](const InspectorField& field) {
+        field.draw_default();
+        import_button(field, &EditorActions::import_audio_asset);
+        if (field.value_.get<vulcal::asset::AudioAssetID>().is_nil()) return false;
+        ImGui::SameLine();
+        if (ImGui::Button("Preview##PreviewAudio")) field.actions_.pending_ = &EditorActions::preview_audio_asset;
+        ImGui::SameLine();
+        if (ImGui::Button("Stop##StopAudio")) field.actions_.pending_ = &EditorActions::stop_audio_preview;
+        ImGui::SameLine();
+        if (!ImGui::Button("Clear##ClearAudio")) return false;
+        field.value_.set(vulcal::asset::AudioAssetID{});
+        return true;
+    });
     editor.field<ScriptComponent>("path", [](const InspectorField& field) {
         const auto& path = field.value_.get<std::string>();
         ImGui::Text("%s: %s", field.label_.c_str(), path.empty() ? "None" : path.c_str());

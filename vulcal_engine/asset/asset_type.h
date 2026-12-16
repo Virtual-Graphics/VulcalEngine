@@ -9,6 +9,7 @@ enum class AssetType : std::uint8_t {
     Material = 2,
     Texture  = 3,
     Prefab   = 4,
+    Audio    = 5,
 };
 
 } // namespace vulcal::asset

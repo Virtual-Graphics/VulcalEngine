@@ -6,6 +6,9 @@
 #include <memory>
 #include <string_view>
 
+namespace vulcal::audio {
+class AudioSystem;
+}
 namespace vulcal::scene {
 class Scene;
 class SceneSchema;
@@ -17,6 +20,7 @@ struct ScriptContext {
     scene::Scene& scene;
     scene::Entity entity;
     const scene::SceneSchema& schema;
+    audio::AudioSystem* audio = nullptr;
 };
 
 class ScriptInstance {

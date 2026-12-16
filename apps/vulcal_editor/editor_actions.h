@@ -18,6 +18,9 @@ struct FileFilter;
 namespace vulcal::asset {
 class AssetManager;
 class GPUResourceRegistry;
+}
+namespace vulcal::audio {
+class AudioEngine;
 } // namespace vulcal::asset
 
 namespace editor {
@@ -55,6 +58,10 @@ public:
     void import_material_asset();
     void import_texture_asset();
     void import_skybox_texture_asset();
+    void import_audio_asset();
+    void preview_audio_asset();
+    void stop_audio_preview();
+    void set_audio_engine(vulcal::audio::AudioEngine* audio) { audio_ = audio; }
     void assign_script();
 
     template<typename Operation>
@@ -77,11 +84,14 @@ public:
 private:
     vulcal::scene::Entity require_selected_mesh_renderer(const char* asset_name) const;
     vulcal::scene::Entity require_selected_sprite_renderer(const char* asset_name) const;
+    vulcal::scene::Entity require_selected_audio_source(const char* asset_name) const;
     vulcal::scene::Entity require_selected_script() const;
     EditorContext& context_;
     ProjectSession projects_;
     vulcal::asset::AssetManager& assets_;
     vulcal::asset::GPUResourceRegistry& gpu_resources_;
+    vulcal::audio::AudioEngine* audio_ = nullptr;
+    std::uint64_t preview_voice_       = 0;
     Dialogs dialogs_;
     std::optional<std::string> error_;
 };

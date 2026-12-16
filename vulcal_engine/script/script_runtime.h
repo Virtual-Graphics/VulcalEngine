@@ -9,6 +9,9 @@
 #include <unordered_map>
 #include <vector>
 
+namespace vulcal::audio {
+class AudioSystem;
+}
 namespace vulcal::resource {
 class ResourceProvider;
 }
@@ -25,6 +28,7 @@ public:
     ScriptRuntime& operator=(const ScriptRuntime&) = delete;
 
     void register_backend(std::unique_ptr<ScriptBackend> backend);
+    void set_audio_system(audio::AudioSystem* audio) noexcept { audio_ = audio; }
     void start(scene::Scene& scene, const std::filesystem::path& project_root);
     void start(scene::Scene& scene, const resource::ResourceProvider& resources);
     void update(float delta_time);
@@ -43,7 +47,8 @@ private:
     const scene::SceneSchema& schema_;
     std::unordered_map<std::string, std::unique_ptr<ScriptBackend>> backends_;
     std::vector<Entry> entries_;
-    scene::Scene* scene_ = nullptr;
+    scene::Scene* scene_       = nullptr;
+    audio::AudioSystem* audio_ = nullptr;
 };
 
 } // namespace vulcal::script

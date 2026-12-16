@@ -149,6 +149,7 @@ bool InspectorField::draw_default() const {
     if (type == typeid(glm::vec3)) return vector<3>(*this);
     if (type == typeid(glm::vec4)) return vector<4>(*this);
     if (type == typeid(asset::TextureAssetID)) return asset_label<asset::TextureAssetID>(*this);
+    if (type == typeid(asset::AudioAssetID)) return asset_label<asset::AudioAssetID>(*this);
     if (type == typeid(asset::MeshAssetID)) return asset_label<asset::MeshAssetID>(*this);
     if (type == typeid(asset::MaterialAssetID)) return asset_label<asset::MaterialAssetID>(*this);
     if (const auto* info = types_.find(type); info && info->is_enum()) return enumeration(*this, *info);

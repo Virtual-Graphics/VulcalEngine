@@ -1,6 +1,7 @@
 #pragma once
 
 #include "asset/asset_id.h"
+#include "audio/audio_engine.h"
 #include "base/uuid.h"
 
 #include <cstdint>
@@ -111,6 +112,25 @@ struct EnvironmentComponent {
 struct ScriptComponent {
     std::string script_path_;
     bool operator==(const ScriptComponent&) const = default;
+};
+
+struct AudioListenerComponent {
+    bool active_ = true;
+    bool operator==(const AudioListenerComponent&) const = default;
+};
+
+struct AudioSourceComponent {
+    asset::AudioAssetID audio_asset_id_;
+    audio::AudioBus bus_ = audio::AudioBus::SFX;
+    float volume_        = 1.0f;
+    float pitch_         = 1.0f;
+    bool loop_           = false;
+    bool play_on_start_  = true;
+    bool spatial_        = true;
+    float min_distance_  = 1.0f;
+    float max_distance_  = 50.0f;
+    float rolloff_       = 1.0f;
+    bool operator==(const AudioSourceComponent&) const = default;
 };
 
 } // namespace vulcal::scene

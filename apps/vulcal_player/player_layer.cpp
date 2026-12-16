@@ -24,12 +24,20 @@ void PlayerLayer::on_attach() {
     renderer_      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_ = std::make_unique<asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_     = std::make_unique<scene::SceneExtractor>(*gpu_resources_);
+    audio_engine_  = std::make_unique<audio::AudioEngine>();
+    audio_system_  = std::make_unique<audio::AudioSystem>(*audio_engine_, assets_);
+    scripts_.set_audio_system(audio_system_.get());
+    audio_system_->start(*scene_);
     scripts_.start(*scene_, *resources_);
     base::log::info("[player] Loaded game '{}' from {}", manifest_.name, base::path_to_utf8(pak_file_));
 }
 
 void PlayerLayer::on_detach() {
     scripts_.stop();
+    scripts_.set_audio_system(nullptr);
+    if (audio_system_) audio_system_->stop();
+    audio_system_.reset();
+    audio_engine_.reset();
     extractor_.reset();
     gpu_resources_.reset();
     renderer_.reset();
@@ -38,8 +46,11 @@ void PlayerLayer::on_detach() {
     resources_.reset();
 }
 
-void PlayerLayer::on_update(base::Timestep timestep) { 
-    scripts_.update(timestep.get_seconds()); 
+void PlayerLayer::on_update(base::Timestep timestep) {
+    scripts_.update(timestep.get_seconds());
+    if (audio_system_ && scene_) {
+        audio_system_->update(*scene_);
+    }
 }
 
 void PlayerLayer::on_render() {

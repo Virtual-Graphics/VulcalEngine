@@ -46,6 +46,7 @@ void EditorLayer::play() {
         base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
     }
     try {
+        if (audio_system_) audio_system_->start(context_.scene());
         script_runtime_.start(context_.scene(), context_.project_directory());
     } catch (...) {
         stop();
@@ -55,6 +56,8 @@ void EditorLayer::play() {
 
 void EditorLayer::stop() {
     script_runtime_.stop();
+    if (audio_system_) audio_system_->stop();
+    if (actions_) actions_->stop_audio_preview();
     context_.end_play();
 }
 
@@ -96,7 +99,11 @@ void EditorLayer::on_attach() {
     renderer_                            = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_                       = std::make_unique<vulcal::asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
+    audio_engine_                        = std::make_unique<vulcal::audio::AudioEngine>();
+    audio_system_                        = std::make_unique<vulcal::audio::AudioSystem>(*audio_engine_, assets_);
+    script_runtime_.set_audio_system(audio_system_.get());
     actions_                             = std::make_unique<EditorActions>(context_, assets_, *gpu_resources_);
+    actions_->set_audio_engine(audio_engine_.get());
     new_project_dialog_                  = std::make_unique<NewProjectDialog>(context_, *actions_);
     build_settings_dialog_               = std::make_unique<BuildSettingsDialog>(context_, *actions_);
     error_dialog_                        = std::make_unique<ErrorDialog>();
@@ -113,6 +120,9 @@ void EditorLayer::on_detach() {
     build_settings_dialog_.reset();
     new_project_dialog_.reset();
     actions_.reset();
+    script_runtime_.set_audio_system(nullptr);
+    audio_system_.reset();
+    audio_engine_.reset();
     imgui_.reset();
     extractor_.reset();
     gpu_resources_.reset();
@@ -247,7 +257,12 @@ void EditorLayer::draw_workspace() {
 
 void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
-    if (context_.playing()) script_runtime_.update(dt.get_seconds());
+    if (context_.playing()) {
+        script_runtime_.update(dt.get_seconds());
+        if (audio_system_) audio_system_->update(context_.scene());
+    } else if (audio_engine_) {
+        audio_engine_->gc_finished();
+    }
     imgui_->begin_frame();
     ImGuizmo::BeginFrame();
     draw_workspace();

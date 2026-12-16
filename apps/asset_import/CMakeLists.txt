@@ -11,6 +11,7 @@ add_library(vulcal_asset_pipeline STATIC
     importers/obj_asset_importer.cpp
     importers/material_asset_importer.cpp
     importers/texture_asset_importer.cpp
+    importers/audio_asset_importer.cpp
     importers/gltf_asset_importer.cpp
     importers/fbx_asset_importer.cpp
 )

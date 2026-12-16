@@ -75,6 +75,11 @@ std::shared_ptr<const PrefabData> AssetManager::load_prefab(PrefabAssetID id) {
                                          [&] { return library_.load_prefab(id); });
 }
 
+std::shared_ptr<const AudioData> AssetManager::load_audio(AudioAssetID id) {
+    return load_cooked_asset<AudioData>(audios_, library_.directory(), id, "audio", library_.has_provider(),
+                                        [&] { return library_.load_audio(id); });
+}
+
 MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     const auto id = MeshAssetID::generate();
     auto data = std::make_shared<const vulchovy::render::MeshData>(std::move(mesh));
@@ -106,6 +111,13 @@ PrefabAssetID AssetManager::add_prefab(PrefabData prefab) {
     return id;
 }
 
+AudioAssetID AssetManager::add_audio(AudioData audio) {
+    const auto id = AudioAssetID::generate();
+    audios_.store(id, std::make_shared<const AudioData>(std::move(audio)));
+    base::log::debug("[asset][manager] registered procedural audio {}", id.to_string());
+    return id;
+}
+
 void AssetManager::invalidate(MeshAssetID id) {
     if (meshes_.erase(id)) {
         base::log::debug("[asset][manager] invalidated mesh {}", id.to_string());
@@ -130,16 +142,23 @@ void AssetManager::invalidate(PrefabAssetID id) {
     }
 }
 
+void AssetManager::invalidate(AudioAssetID id) {
+    if (audios_.erase(id)) {
+        base::log::debug("[asset][manager] invalidated audio {}", id.to_string());
+    }
+}
+
 void AssetManager::clear() {
-    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty()) {
-        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} cached failures)",
-                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(),
-                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count());
+    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty() || !audios_.empty()) {
+        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} audios, {} cached failures)",
+                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(), audios_.size(),
+                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count() + audios_.failure_count());
     }
     meshes_.clear();
     materials_.clear();
     textures_.clear();
     prefabs_.clear();
+    audios_.clear();
 }
 
 void AssetManager::set_library(std::filesystem::path assets_lib_dir) {

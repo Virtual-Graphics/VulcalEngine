@@ -43,6 +43,11 @@ SceneSchema::SceneSchema() {
             .value("directional", LightType::Directional)
             .value("point", LightType::Point);
 
+    registry_.type<audio::AudioBus>("vulcal.audio_bus")
+            .value("master", audio::AudioBus::Master)
+            .value("music", audio::AudioBus::Music)
+            .value("sfx", audio::AudioBus::SFX);
+
     component<TransformComponent>("vulcal.transform", "transform")
             .display_name("Transform")
             .property("translation", &TransformComponent::translation_, Script{}, DisplayName{ "Position" }, Step{ 0.05 })
@@ -129,6 +134,26 @@ SceneSchema::SceneSchema() {
             .property("flip_y", &SpriteRendererComponent::flip_y_, Script{})
             .property("sorting_order", &SpriteRendererComponent::sorting_order_, Script{})
             .property("visible", &SpriteRendererComponent::visible_, Script{});
+
+    component<AudioListenerComponent>("vulcal.audio_listener", "audio_listener")
+            .display_name("Audio Listener")
+            .attribute(ScriptAttachable{})
+            .property("active", &AudioListenerComponent::active_, Script{}, DisplayName{ "Active" });
+
+    component<AudioSourceComponent>("vulcal.audio_source", "audio_source")
+            .display_name("Audio Source")
+            .attribute(ScriptAttachable{})
+            .property("audio_asset_id", &AudioSourceComponent::audio_asset_id_,
+                      Script{ .read_only_ = true }, DisplayName{ "Audio Asset" })
+            .property("bus", &AudioSourceComponent::bus_, Script{}, EnumFallback{ "sfx" }, DisplayName{ "Bus" })
+            .property("volume", &AudioSourceComponent::volume_, Script{}, Range{ 0, 4 }, Step{ 0.02 }, DisplayName{ "Volume" })
+            .property("pitch", &AudioSourceComponent::pitch_, Script{}, Range{ 0.1, 4 }, Step{ 0.02 }, DisplayName{ "Pitch" })
+            .property("loop", &AudioSourceComponent::loop_, Script{}, DisplayName{ "Loop" })
+            .property("play_on_start", &AudioSourceComponent::play_on_start_, Script{}, DisplayName{ "Play On Start" })
+            .property("spatial", &AudioSourceComponent::spatial_, Script{}, DisplayName{ "3D Spatial" })
+            .property("min_distance", &AudioSourceComponent::min_distance_, Script{}, Range{ 0.01, 1000 }, Step{ 0.1 }, DisplayName{ "Min Distance" })
+            .property("max_distance", &AudioSourceComponent::max_distance_, Script{}, Range{ 0.1, 10000 }, Step{ 0.5 }, DisplayName{ "Max Distance" })
+            .property("rolloff", &AudioSourceComponent::rolloff_, Script{}, Range{ 0, 10 }, Step{ 0.05 }, DisplayName{ "Rolloff" });
 }
 
 const SceneSchema& scene_schema() {

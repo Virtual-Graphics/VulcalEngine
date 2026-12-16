@@ -30,17 +30,20 @@ public:
     std::shared_ptr<const MaterialData> load_material(MaterialAssetID id);
     std::shared_ptr<const vulchovy::render::TextureData> load_texture(TextureAssetID id);
     std::shared_ptr<const PrefabData> load_prefab(PrefabAssetID id);
+    std::shared_ptr<const AudioData> load_audio(AudioAssetID id);
 
     // Procedural IDs are valid until invalidation, clear, or directory change.
     MeshAssetID add_mesh(vulchovy::render::MeshData mesh);
     MaterialAssetID add_material(MaterialData material);
     TextureAssetID add_texture(vulchovy::render::TextureData texture);
     PrefabAssetID add_prefab(PrefabData prefab);
+    AudioAssetID add_audio(AudioData audio);
 
     void invalidate(MeshAssetID id);
     void invalidate(MaterialAssetID id);
     void invalidate(TextureAssetID id);
     void invalidate(PrefabAssetID id);
+    void invalidate(AudioAssetID id);
     void clear();
     void set_library(std::filesystem::path assets_lib_dir);
     void set_provider(std::shared_ptr<const resource::ResourceProvider> provider, std::string logical_dir_for_lib = {});
@@ -51,6 +54,7 @@ private:
     AssetCache<MaterialData, MaterialAssetID> materials_;
     AssetCache<vulchovy::render::TextureData, TextureAssetID> textures_;
     AssetCache<PrefabData, PrefabAssetID> prefabs_;
+    AssetCache<AudioData, AudioAssetID> audios_;
     std::shared_ptr<const MaterialData> default_material_;
 };
 

@@ -1,6 +1,8 @@
 #pragma once
 
 #include "asset/asset_manager.h"
+#include "audio/audio_engine.h"
+#include "audio/audio_system.h"
 #include "vulcal_editor/editor_context.h"
 #include "vulcal_editor/panels/debug_panel.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
@@ -62,6 +64,8 @@ private:
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
+    std::unique_ptr<vulcal::audio::AudioEngine> audio_engine_;
+    std::unique_ptr<vulcal::audio::AudioSystem> audio_system_;
 
     EditorContext context_;
     // Declared after context so scripts always die before their scene.

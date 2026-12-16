@@ -1,6 +1,7 @@
 #include "asset/asset_library.h"
 #include "asset/res/texture_asset.h"
 #include "asset_import/asset_importer.h"
+#include "asset_import/importers/audio_asset_importer.h"
 #include "asset_import/importers/fbx_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
@@ -658,6 +659,39 @@ TEST(TextureAssetImporter, ImportsLegacyDxt1AndDx10Bc7DdsWithMipChains) {
     EXPECT_EQ(bc5_tex.format_, vulchovy::render::TextureFormat::BC5_RG_UNORM);
     EXPECT_EQ(bc5_tex.mip_levels_, 1u);
     EXPECT_EQ(bc5_tex.pixels_.size(), 16u);
+}
+
+TEST(AudioAssetImporter, ImportsWavAndReimportKeepsId) {
+    TemporaryDirectory directory;
+    const auto assets  = directory.path() / "Assets" / "Audio";
+    const auto library = directory.path() / ".vulcal_engine";
+    std::filesystem::create_directories(assets);
+
+    const auto wav_path = assets / "click.wav";
+    {
+        std::ofstream out(wav_path, std::ios::binary);
+        const char header[44] = {
+            'R','I','F','F', 40,0,0,0, 'W','A','V','E',
+            'f','m','t',' ', 16,0,0,0, 1,0, 1,0, 68,(char)0xAC,0,0, (char)0x88,0x58,1,0, 2,0, 16,0,
+            'd','a','t','a', 4,0,0,0
+        };
+        out.write(header, 44);
+        const std::int16_t samples[2]{ 0, 1000 };
+        out.write(reinterpret_cast<const char*>(samples), sizeof(samples));
+    }
+
+    const auto imported = apps::asset_import::AssetImporter::import(wav_path, directory.path(), library);
+    ASSERT_TRUE(std::holds_alternative<vulcal::asset::AudioAssetID>(imported));
+    const auto first_id = std::get<vulcal::asset::AudioAssetID>(imported);
+
+    const auto reimported = apps::asset_import::AudioAssetImporter::import(wav_path, directory.path(), library);
+    EXPECT_EQ(reimported, first_id);
+
+    const vulcal::asset::AssetLibrary lib{ library };
+    const auto audio = lib.load_audio(first_id);
+    EXPECT_EQ(audio.format_, vulcal::asset::AudioFormat::Wav);
+    EXPECT_FALSE(audio.stream_);
+    EXPECT_EQ(audio.encoded_bytes_.size(), 48u);
 }
 
 } // namespace
