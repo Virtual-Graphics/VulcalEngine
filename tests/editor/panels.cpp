@@ -136,7 +136,7 @@ TEST_F(EditorPanels, DuplicateNamesRemainIndependentlySelectable) {
     click(position);
     const auto selected = context_.selected_entity();
     ASSERT_TRUE(selected);
-    position.y += ImGui::GetFrameHeightWithSpacing() - ImGui::GetStyle().FramePadding.y * 2.0f;
+    position.y += ImGui::GetFrameHeightWithSpacing() + 4.0f;
     click(position);
     EXPECT_TRUE(context_.selected_entity());
     EXPECT_NE(context_.selected_entity(), selected);

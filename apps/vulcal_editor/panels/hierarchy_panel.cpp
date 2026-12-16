@@ -28,19 +28,24 @@ void draw_entity_node(EditorContext& context, vulcal::scene::Entity entity, vulc
 
     ImGui::PushID(id_text.c_str());
 
-    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_OpenOnArrow |
-                               ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_DefaultOpen;
+    ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_FramePadding |
+                               ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick |
+                               ImGuiTreeNodeFlags_DefaultOpen;
     if (entity == selected) flags |= ImGuiTreeNodeFlags_Selected;
     if (children.empty()) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
 
     // A fixed hidden ID keeps duplicate names and names containing ## independent.
+    const auto& style = ImGui::GetStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ style.FramePadding.x, style.FramePadding.y + 2.0f });
     const bool opened = ImGui::TreeNodeEx("##entity", flags);
+    ImGui::PopStyleVar();
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) context.select(entity);
 
     const auto rect_min = ImGui::GetItemRectMin();
+    const auto rect_max = ImGui::GetItemRectMax();
     const float text_x  = rect_min.x + ImGui::GetTreeNodeToLabelSpacing();
-    ImGui::GetWindowDrawList()->AddText(ImVec2{ text_x, rect_min.y + ImGui::GetStyle().FramePadding.y },
-                                        ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
+    const float text_y  = rect_min.y + (rect_max.y - rect_min.y - ImGui::GetTextLineHeight()) * 0.5f;
+    ImGui::GetWindowDrawList()->AddText(ImVec2{ text_x, text_y }, ImGui::GetColorU32(ImGuiCol_Text), tag.name_.c_str());
     pending.over_entity |= ImGui::IsItemHovered();
 
     if (!context.playing() && ImGui::BeginDragDropSource()) {
