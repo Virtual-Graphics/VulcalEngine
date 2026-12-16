@@ -232,6 +232,7 @@ public:
     }
 
     void upload_image(rhi::Image&, const rhi::ImageUpload&) override {}
+    void generate_mipmaps(rhi::Image&) override {}
 
     std::size_t images_created  = 0;
     std::size_t views_created   = 0;

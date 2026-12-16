@@ -45,7 +45,33 @@ TEST(TextureAsset, WritesReadableTextureWithoutAssetPipeline) {
     EXPECT_EQ(loaded.width_, 2u);
     EXPECT_EQ(loaded.height_, 1u);
     EXPECT_EQ(loaded.format_, vulchovy::render::TextureFormat::RGBA8_SRGB);
+    EXPECT_EQ(loaded.generate_mipmaps_, texture.generate_mipmaps_);
+    EXPECT_FLOAT_EQ(loaded.max_anisotropy_, texture.max_anisotropy_);
     EXPECT_EQ(loaded.pixels_, texture.pixels_);
+}
+
+TEST(TextureAsset, RoundTripsSamplerMipmapAndAnisotropySettings) {
+    TemporaryDirectory directory;
+    const auto path = directory.path() / "sampler.vtex";
+    auto texture              = test_texture();
+    texture.wrap_u_           = vulchovy::render::TextureWrap::Repeat;
+    texture.wrap_v_           = vulchovy::render::TextureWrap::MirroredRepeat;
+    texture.min_filter_       = vulchovy::render::TextureFilter::Nearest;
+    texture.mag_filter_       = vulchovy::render::TextureFilter::Linear;
+    texture.generate_mipmaps_ = false;
+    texture.max_anisotropy_   = 8.0f;
+
+    vulcal::asset::TextureAsset::write(path, texture);
+    const auto loaded = vulcal::asset::TextureAsset::read(path);
+    EXPECT_EQ(loaded.wrap_u_, vulchovy::render::TextureWrap::Repeat);
+    EXPECT_EQ(loaded.wrap_v_, vulchovy::render::TextureWrap::MirroredRepeat);
+    EXPECT_EQ(loaded.min_filter_, vulchovy::render::TextureFilter::Nearest);
+    EXPECT_EQ(loaded.mag_filter_, vulchovy::render::TextureFilter::Linear);
+    EXPECT_FALSE(loaded.generate_mipmaps_);
+    EXPECT_FLOAT_EQ(loaded.max_anisotropy_, 8.0f);
+
+    texture.max_anisotropy_ = 0.5f;
+    EXPECT_THROW(vulcal::asset::TextureAsset::write(path, texture), std::invalid_argument);
 }
 
 TEST(TextureAsset, ReadsTextureFromProviderBytes) {

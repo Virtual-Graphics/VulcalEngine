@@ -898,4 +898,53 @@ TEST_F(RHIRenderingTest, ForwardTransparentPassBlendsOverOpaqueBackToFront) {
     EXPECT_EQ(blended[1], 0u);
     EXPECT_NEAR(blended[2], 186, 4);
 }
+
+TEST_F(RHIRenderingTest, MipmapsAndAnisotropyGenerateFullMipChain) {
+    auto& device = context_->device();
+    EXPECT_GE(device.limits().max_sampler_anisotropy, 1.0f);
+
+    // 4x4 checkerboard -> 3 mip levels (4x4, 2x2, 1x1).
+    std::vector<std::uint8_t> pixels(4 * 4 * 4, 255);
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 4; ++x) {
+            const std::uint8_t v = ((x + y) % 2 == 0) ? 255 : 0;
+            const std::size_t i  = static_cast<std::size_t>((y * 4 + x) * 4);
+            pixels[i + 0]        = v;
+            pixels[i + 1]        = v;
+            pixels[i + 2]        = v;
+            pixels[i + 3]        = 255;
+        }
+    }
+
+    auto image = device.create_image({
+        .format     = ImageFormat::RGBA8UNorm,
+        .extent     = { 4, 4, 1 },
+        .mip_levels = 3,
+        .usage      = ImageUsage::Sampled | ImageUsage::TransferDestination,
+    });
+    device.upload_image(*image, { .bytes = std::as_bytes(std::span{ pixels }) });
+    device.generate_mipmaps(*image);
+
+    auto view = device.create_default_image_view(image, ImageViewUsage::Sampled);
+    EXPECT_EQ(view->desc().range.mip_level_count, 3u);
+
+    Pixel mip2{};
+    const GLuint native = gl::require_opengl_image_view(*view).native_texture();
+    glGetTextureImage(native, 2, GL_RGBA, GL_UNSIGNED_BYTE, static_cast<GLsizei>(mip2.size()), mip2.data());
+    EXPECT_NEAR(mip2[0], 128, 2);
+    EXPECT_NEAR(mip2[1], 128, 2);
+    EXPECT_NEAR(mip2[2], 128, 2);
+    EXPECT_EQ(mip2[3], 255u);
+
+    // Also verify high-level TextureData with generate_mipmaps_ + large max_anisotropy_ clamps safely.
+    render::TextureData tex_data;
+    tex_data.width_            = 4;
+    tex_data.height_           = 4;
+    tex_data.format_           = render::TextureFormat::RGBA8_SRGB;
+    tex_data.generate_mipmaps_ = true;
+    tex_data.max_anisotropy_   = 64.0f; // intentionally above typical 16x hardware cap
+    tex_data.pixels_           = pixels;
+    const auto tex_handle      = renderer_->create_texture(tex_data);
+    EXPECT_NE(tex_handle.value_, 0u);
+}
 } // namespace
