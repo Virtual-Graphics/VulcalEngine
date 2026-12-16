@@ -41,6 +41,7 @@ add_library(vulcal_editor_lib STATIC
     panels/viewport_panel.cpp
     panels/hierarchy_panel.cpp
     panels/inspector_panel.cpp
+    panels/debug_panel.cpp
     inspector/property_editor.cpp
     inspector/builtin_drawers.cpp
     project/project_manager.cpp
