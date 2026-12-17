@@ -1,0 +1,690 @@
+format_version: 1
+entities:
+  # =========================================================================
+  # Cameras, Environment & Directional Light (CSM)
+  # =========================================================================
+  - id: 9401000000000000001
+    name: Camera
+    transform:
+      translation: [0, 3.8, 10.5]
+      rotation: [-0.1564345, 0, 0, 0.9876883]
+      scale: [1, 1, 1]
+    camera:
+      projection: perspective
+      primary: true
+      perspective_fov_y: 0.785398185
+      perspective_near: 0.1
+      perspective_far: 150
+      orthographic_left: -1
+      orthographic_right: 1
+      orthographic_bottom: -1
+      orthographic_top: 1
+      orthographic_near: 0.1
+      orthographic_far: 100
+    audio_listener:
+      active: true
+  - id: 9401000000000000002
+    name: Camera_TopDown
+    transform:
+      translation: [0, 14.0, 0]
+      rotation: [-0.7071068, 0, 0, 0.7071068]
+      scale: [1, 1, 1]
+    camera:
+      projection: orthographic
+      primary: false
+      perspective_fov_y: 0.785398185
+      perspective_near: 0.1
+      perspective_far: 150
+      orthographic_left: -9
+      orthographic_right: 9
+      orthographic_bottom: -5.5
+      orthographic_top: 5.5
+      orthographic_near: 0.1
+      orthographic_far: 100
+  - id: 9401000000000000003
+    name: Environment
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    environment:
+      ambient_color: [0.22, 0.26, 0.32]
+      clear_color: [0.08, 0.10, 0.14, 1]
+      skybox_texture: 1265482014305938113
+      skybox_enabled: true
+      hdr_enabled: true
+      bloom_enabled: true
+      bloom_threshold: 1.0
+      bloom_intensity: 0.35
+      exposure: 1.0
+      ibl_intensity: 1.0
+      anti_aliasing: taa
+      ao_enabled: true
+      ao_radius: 0.5
+      ao_intensity: 1.0
+      cas_enabled: true
+      cas_sharpness: 0.5
+  - id: 9401000000000000004
+    name: Sun
+    transform:
+      translation: [0, 10, 0]
+      rotation: [-0.3535534, 0.3535534, 0.1464466, 0.8535534]
+      scale: [1, 1, 1]
+    light:
+      type: directional
+      color: [1.0, 0.96, 0.9]
+      intensity: 2.8
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_max_distance: 60
+      shadow_cascade_lambda: 0.65
+      shadow_caster_extrusion: 25
+      shadow_depth_bias: 0.001
+      shadow_normal_bias: 1.5
+  - id: 9401000000000000005
+    name: Floor
+    transform:
+      translation: [0, -0.25, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [24, 0.5, 24]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 18053712841094000025
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0
+      gravity_scale: 1
+      fixed_rotation: true
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [12, 0.25, 12]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.7
+      restitution: 0.2
+      is_trigger: false
+  - id: 9401000000000000006
+    name: ShowcaseController
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    script:
+      path: assets/scripts/feature_showcase.lua
+
+  # =========================================================================
+  # Station 1: PBR Materials, Built-in Primitives & Imported OBJ (z = -4.2)
+  # =========================================================================
+  - id: 9401000000000000100
+    name: Label_PBR
+    transform:
+      translation: [0, 2.35, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "PBR Materials, IBL & Bloom"
+      font_size: 0.42
+      color: [1, 1, 1, 1]
+      h_align: center
+      v_align: middle
+      billboard: cylindrical
+      sorting_order: 10
+      visible: true
+  - id: 9401000000000000101
+    name: PBR_Chrome_Sphere
+    transform:
+      translation: [-4.5, 0.75, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1.1, 1.1, 1.1]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000021
+      material_slots: []
+      visible: true
+  - id: 9401000000000000102
+    name: PBR_Gold_Sphere
+    transform:
+      translation: [-3.0, 0.75, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1.1, 1.1, 1.1]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000022
+      material_slots: []
+      visible: true
+  - id: 9401000000000000103
+    name: PBR_Copper_Cylinder
+    transform:
+      translation: [-1.5, 0.75, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [0.95, 1.3, 0.95]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331460
+      material_asset_id: 18053712841094000023
+      material_slots: []
+      visible: true
+  - id: 9401000000000000104
+    name: PBR_Plastic_Cube
+    transform:
+      translation: [0.0, 0.65, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1.1, 1.1, 1.1]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 18053712841094000024
+      material_slots: []
+      visible: true
+  - id: 9401000000000000105
+    name: PBR_Clay_Capsule
+    transform:
+      translation: [1.5, 0.85, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [0.85, 0.85, 0.85]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331461
+      material_asset_id: 18053712841094000025
+      material_slots: []
+      visible: true
+  - id: 9401000000000000106
+    name: PBR_Emissive_Cyan
+    transform:
+      translation: [3.0, 0.75, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1.0, 1.0, 1.0]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000026
+      material_slots: []
+      visible: true
+  - id: 9401000000000000107
+    name: PBR_Emissive_Lava
+    transform:
+      translation: [4.5, 0.75, -4.2]
+      rotation: [0, 0, 0, 1]
+      scale: [1.0, 1.0, 1.0]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000027
+      material_slots: []
+      visible: true
+  - id: 9401000000000000108
+    name: BunnyPedestal
+    transform:
+      translation: [0, 0.3, -1.8]
+      rotation: [0, 0, 0, 1]
+      scale: [1.4, 0.6, 1.4]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331460
+      material_asset_id: 18053712841094000025
+      material_slots: []
+      visible: true
+  - id: 9401000000000000109
+    name: StanfordBunny
+    transform:
+      translation: [0, 0.6, -1.8]
+      rotation: [0, 0, 0, 1]
+      scale: [0.85, 0.85, 0.85]
+    mesh_renderer:
+      mesh_asset_id: 11559153236028480115
+      material_asset_id: 18053712841094000022
+      material_slots: []
+      visible: true
+
+  # =========================================================================
+  # Station 2: 3D Physics (Box3D) + Trigger Zone (x = -4.5, z = 0)
+  # =========================================================================
+  - id: 9401000000000000200
+    name: Label_Physics3D
+    transform:
+      translation: [-4.5, 2.8, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "Physics 3D (Box3D)\nPress F: Impulse"
+      font_size: 0.35
+      color: [1, 0.9, 0.4, 1]
+      h_align: center
+      v_align: middle
+      billboard: spherical
+      sorting_order: 10
+      visible: true
+  - id: 9401000000000000201
+    name: Phys3D_Sphere
+    transform:
+      translation: [-5.1, 2.6, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.7, 0.7, 0.7]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000024
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: dynamic
+      linear_damping: 0.02
+      angular_damping: 0.05
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: sphere
+      half_extents: [0.35, 0.35, 0.35]
+      radius: 0.35
+      height: 1
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.5
+      restitution: 0.75
+      is_trigger: false
+  - id: 9401000000000000202
+    name: Phys3D_Cube
+    transform:
+      translation: [-4.3, 1.8, 0.1]
+      rotation: [0, 0, 0, 1]
+      scale: [0.65, 0.65, 0.65]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 18053712841094000022
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: dynamic
+      linear_damping: 0.02
+      angular_damping: 0.05
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.325, 0.325, 0.325]
+      radius: 0.5
+      height: 1
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.6
+      restitution: 0.35
+      is_trigger: false
+  - id: 9401000000000000203
+    name: Phys3D_Capsule
+    transform:
+      translation: [-3.7, 3.0, -0.2]
+      rotation: [0, 0, 0, 1]
+      scale: [0.5, 0.5, 0.5]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331461
+      material_asset_id: 18053712841094000023
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: dynamic
+      linear_damping: 0.02
+      angular_damping: 0.05
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: capsule
+      half_extents: [0.25, 0.5, 0.25]
+      radius: 0.25
+      height: 1.0
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.5
+      restitution: 0.5
+      is_trigger: false
+  - id: 9401000000000000204
+    name: Phys3D_TriggerZone
+    transform:
+      translation: [-4.5, 0.6, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0
+      gravity_scale: 0
+      fixed_rotation: true
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [1.1, 0.6, 1.1]
+      radius: 0.5
+      height: 1
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.5
+      restitution: 0
+      is_trigger: true
+    script:
+      path: assets/scripts/showcase_trigger.lua
+
+  # =========================================================================
+  # Station 3: 2D Physics (Box2D) & Sprites (x = 4.5, z = 0)
+  # =========================================================================
+  - id: 9401000000000000300
+    name: Label_Physics2D
+    transform:
+      translation: [4.5, 2.8, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "Physics 2D (Box2D) & Sprites\nPress G: Jump"
+      font_size: 0.35
+      color: [0.4, 0.95, 1, 1]
+      h_align: center
+      v_align: middle
+      billboard: spherical
+      sorting_order: 10
+      visible: true
+  - id: 9401000000000000301
+    name: Phys2D_Platform
+    transform:
+      translation: [4.5, 0.35, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [2.6, 0.25, 1]
+    sprite_renderer:
+      texture_asset_id: 0
+      color: [0.25, 0.32, 0.42, 1]
+      uv_rect: [0, 0, 1, 1]
+      pivot: [0.5, 0.5]
+      flip_x: false
+      flip_y: false
+      sorting_order: 0
+      visible: true
+    rigidbody2d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0
+      gravity_scale: 1
+      fixed_rotation: true
+      is_bullet: false
+    collider2d:
+      shape: box
+      half_extents: [1.3, 0.125]
+      radius: 0.5
+      height: 1
+      offset: [0, 0]
+      density: 1
+      friction: 0.6
+      restitution: 0.2
+      is_trigger: false
+  - id: 9401000000000000302
+    name: Phys2D_Sprite
+    transform:
+      translation: [4.5, 1.9, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.85, 0.85, 1]
+    sprite_renderer:
+      texture_asset_id: 2644633865450366458
+      color: [1, 1, 1, 1]
+      uv_rect: [0, 0, 1, 1]
+      pivot: [0.5, 0.5]
+      flip_x: false
+      flip_y: false
+      sorting_order: 2
+      visible: true
+    rigidbody2d:
+      type: dynamic
+      linear_damping: 0
+      angular_damping: 0.05
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider2d:
+      shape: box
+      half_extents: [0.425, 0.425]
+      radius: 0.425
+      height: 1
+      offset: [0, 0]
+      density: 1
+      friction: 0.5
+      restitution: 0.8
+      is_trigger: false
+
+  # =========================================================================
+  # Station 4: Hierarchy & Orbiting Point Lights (x = 0, z = 1.5)
+  # =========================================================================
+  - id: 9401000000000000400
+    name: OrbitPivot
+    transform:
+      translation: [0, 1.35, 1.5]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+  - id: 9401000000000000401
+    name: OrbitCube_Cyan
+    parent: 9401000000000000400
+    transform:
+      translation: [1.35, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.3, 0.3, 0.3]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 18053712841094000026
+      material_slots: []
+      visible: true
+    light:
+      type: point
+      color: [0.2, 0.9, 1.0]
+      intensity: 4.5
+      range: 8
+      shadow_enabled: false
+      shadow_map_size: 1024
+      shadow_max_distance: 30
+      shadow_cascade_lambda: 0.65
+      shadow_caster_extrusion: 15
+      shadow_depth_bias: 0.001
+      shadow_normal_bias: 1.5
+  - id: 9401000000000000402
+    name: OrbitCube_Warm
+    parent: 9401000000000000400
+    transform:
+      translation: [-1.35, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.3, 0.3, 0.3]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 18053712841094000027
+      material_slots: []
+      visible: true
+    light:
+      type: point
+      color: [1.0, 0.5, 0.2]
+      intensity: 4.5
+      range: 8
+      shadow_enabled: false
+      shadow_map_size: 1024
+      shadow_max_distance: 30
+      shadow_cascade_lambda: 0.65
+      shadow_caster_extrusion: 15
+      shadow_depth_bias: 0.001
+      shadow_normal_bias: 1.5
+
+  # =========================================================================
+  # Station 5: Static 3D Sign & 3D Spatial Audio Beacon
+  # =========================================================================
+  - id: 9401000000000000500
+    name: Static_Sign
+    transform:
+      translation: [0, 0.45, 3.6]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "VULCAL ENGINE SHOWCASE"
+      font_size: 0.45
+      color: [1, 0.72, 0.35, 1]
+      h_align: center
+      v_align: middle
+      billboard: none
+      sorting_order: 10
+      visible: true
+  - id: 9401000000000000501
+    name: AudioBeacon
+    transform:
+      translation: [0, 0.4, 1.5]
+      rotation: [0, 0, 0, 1]
+      scale: [0.45, 0.45, 0.45]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 18053712841094000026
+      material_slots: []
+      visible: true
+    audio_source:
+      audio_asset_id: 9500000000000000001
+      bus: sfx
+      volume: 0.85
+      pitch: 1.0
+      loop: false
+      play_on_start: false
+      spatial: true
+      min_distance: 1.0
+      max_distance: 40.0
+      rolloff: 1.0
+
+  # =========================================================================
+  # Station 6: Screen-Space 2D UI (HUD Canvas)
+  # =========================================================================
+  - id: 9401000000000000600
+    name: HUD_Canvas
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    ui_canvas:
+      scale_mode: scale_with_screen_size
+      reference_resolution: [1280, 720]
+      match_width_or_height: 0.5
+      sorting_order: 0
+  - id: 9401000000000000601
+    name: HUD_Panel
+    parent: 9401000000000000600
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [0, 0]
+      anchored_position: [18, 18]
+      size_delta: [590, 126]
+      pivot: [0, 0]
+    ui_image:
+      texture_asset_id: 0
+      color: [0.05, 0.07, 0.11, 0.80]
+      uv_rect: [0, 0, 1, 1]
+      sorting_order: 0
+      visible: true
+  - id: 9401000000000000602
+    name: HUD_Title
+    parent: 9401000000000000601
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [1, 0]
+      anchored_position: [14, 10]
+      size_delta: [-28, 30]
+      pivot: [0, 0]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "VulcalEngine All-in-One Feature Showcase"
+      font_size: 23
+      color: [1, 1, 1, 1]
+      h_align: left
+      v_align: top
+      sorting_order: 1
+      visible: true
+  - id: 9401000000000000603
+    name: HUD_Stats
+    parent: 9401000000000000601
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [1, 1]
+      anchored_position: [14, 44]
+      size_delta: [-28, -50]
+      pivot: [0, 0]
+    ui_text:
+      font_asset_id: 8213356198967293345
+      text: "Press Play to start interactive showcase"
+      font_size: 16
+      color: [0.78, 0.94, 1.0, 1]
+      h_align: left
+      v_align: top
+      sorting_order: 2
+      visible: true
+  - id: 9401000000000000604
+    name: HUD_Badge
+    parent: 9401000000000000600
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [1, 0]
+      anchor_max: [1, 0]
+      anchored_position: [-18, 18]
+      size_delta: [78, 78]
+      pivot: [1, 0]
+    ui_image:
+      texture_asset_id: 2644633865450366458
+      color: [1, 1, 1, 0.95]
+      uv_rect: [0, 0, 1, 1]
+      sorting_order: 1
+      visible: true
+  - id: 9401000000000000605
+    name: HUD_ControlsBg
+    parent: 9401000000000000600
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0.5, 1]
+      anchor_max: [0.5, 1]
+      anchored_position: [0, -14]
+      size_delta: [1080, 56]
+      pivot: [0.5, 1]
+    ui_image:
+      texture_asset_id: 0
+      color: [0.05, 0.07, 0.11, 0.78]
+      uv_rect: [0, 0, 1, 1]
+      sorting_order: 0
+      visible: true
+  - id: 9401000000000000606
+    name: HUD_Controls
+    parent: 9401000000000000605
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [1, 1]
+      anchored_position: [0, 0]
+      size_delta: [0, 0]
+      pivot: [0.5, 0.5]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "WASD: Pan Cam  |  Space: Spawn Prefab  |  F: 3D Impulse  |  G: 2D Jump  |  P: 3D Audio  |  E: Switch Cam\nT: Cycle AA  |  B: Bloom  |  X: GTAO  |  C: CAS  |  K: Skybox  |  R: Reload  |  M: Menu"
+      font_size: 16
+      color: [0.95, 0.96, 0.98, 0.95]
+      h_align: center
+      v_align: middle
+      sorting_order: 1
+      visible: true
