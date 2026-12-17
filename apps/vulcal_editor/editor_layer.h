@@ -93,6 +93,7 @@ private:
     bool viewport_open_         = true;
     bool asset_browser_open_    = true;
     bool debug_open_            = true;
+    bool show_grid_             = true;
     bool show_debug_lines_      = false;
     vulcal::scene::SceneDebugDrawOptions debug_draw_options_;
     bool reset_layout_          = false;

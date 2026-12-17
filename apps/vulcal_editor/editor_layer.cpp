@@ -310,6 +310,7 @@ void EditorLayer::draw_workspace() {
             ImGui::MenuItem("Asset Browser", nullptr, &asset_browser_open_);
             ImGui::MenuItem("Debug", nullptr, &debug_open_);
             ImGui::Separator();
+            ImGui::MenuItem("Editor Grid", nullptr, &show_grid_);
             ImGui::MenuItem("Debug Lines", nullptr, &show_debug_lines_);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) {
@@ -379,6 +380,7 @@ void EditorLayer::on_update(base::Timestep dt) {
         debug_input.using_primary_cam = context_.uses_primary_camera();
         debug_input.camera_position   = viewport_.camera_data().position_;
         debug_input.max_anisotropy     = application().get_graphics_device().limits().max_sampler_anisotropy;
+        debug_input.show_grid          = &show_grid_;
         debug_input.show_debug_lines   = &show_debug_lines_;
         debug_input.debug_draw_options = &debug_draw_options_;
         debug_panel_.draw(debug_open_, debug_input);
@@ -435,6 +437,10 @@ void EditorLayer::on_render() {
                 bb.add<vulchovy::render::MainTargetData>(main);
                 const auto render_data = extractor_->extract(context_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
+
+                if (!context_.playing() && show_grid_) {
+                    renderer_->add_grid_pass(fg, bb, render_data.camera_);
+                }
 
                 if (show_debug_lines_ && !debug_lines.empty()) {
                     vulchovy::render::DebugDrawData debug_data;
