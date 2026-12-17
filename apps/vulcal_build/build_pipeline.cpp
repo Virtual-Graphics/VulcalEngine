@@ -1,5 +1,6 @@
 #include "vulcal_build/build_pipeline.h"
 
+#include "asset/asset_registry.h"
 #include "base/path_utils.h"
 #include "base/string_utils.h"
 #include "common/project_paths.h"
@@ -134,7 +135,7 @@ void collect_tree(const std::filesystem::path& root, const std::filesystem::path
         }
         if (filter_extensions) {
             const auto extension = base::lowercase_extension(it->path());
-            if (extension != ".vscene" && extension != ".lua") {
+            if (extension != ".vscene" && extension != ".lua" && extension != ".vprefab") {
                 continue;
             }
         }
@@ -364,6 +365,13 @@ BuildResult build_project(const std::filesystem::path& project_file, const std::
         const std::string manifest_text = manifest.c_str();
         if (!mz_zip_writer_add_mem(&archive, manifest_name.data(), manifest_text.data(), manifest_text.size(), MZ_DEFAULT_COMPRESSION)) {
             throw std::runtime_error("Could not add manifest to game package");
+        }
+        vulcal::asset::AssetRegistry registry;
+        registry.scan_meta_files(assets_root, project_root);
+        const std::string registry_text = registry.to_yaml();
+        if (!mz_zip_writer_add_mem(&archive, vulcal::asset::AssetRegistry::kDefaultFileName.data(),
+                                   registry_text.data(), registry_text.size(), MZ_DEFAULT_COMPRESSION)) {
+            throw std::runtime_error("Could not add asset registry to game package");
         }
         if (!mz_zip_writer_finalize_archive(&archive)) { 
             throw std::runtime_error("Could not finalize game package");

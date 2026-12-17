@@ -24,7 +24,11 @@ public:
         lua_["load"]           = sol::lua_nil;
         lua_["collectgarbage"] = sol::lua_nil;
 
-        LuaBindingContext bindings{ lua_, context.scene, context.entity, context.schema, time_, context.audio, context.physics2d, context.physics3d };
+        LuaBindingContext bindings{
+            lua_, context.scene, context.entity, context.schema, time_,
+            context.services.audio, context.services.physics2d, context.services.physics3d,
+            context.services
+        };
         bind_all(bindings);
 
         const auto result = lua_.safe_script(source, sol::script_pass_on_error, std::string(source_name));

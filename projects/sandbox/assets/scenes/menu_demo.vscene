@@ -1,0 +1,128 @@
+format_version: 1
+entities:
+  - id: 9201000000000000001
+    name: Camera
+    transform:
+      translation: [0, 1.5, 6]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    camera:
+      projection: perspective
+      primary: true
+      perspective_fov_y: 0.785398185
+      perspective_near: 0.1
+      perspective_far: 100
+      orthographic_left: -1
+      orthographic_right: 1
+      orthographic_bottom: -1
+      orthographic_top: 1
+      orthographic_near: 0.1
+      orthographic_far: 100
+  - id: 9201000000000000002
+    name: Environment
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    environment:
+      ambient_color: [0.15, 0.2, 0.3]
+      clear_color: [0.06, 0.08, 0.13, 1]
+      skybox_texture: 0
+      skybox_enabled: false
+      hdr_enabled: true
+      bloom_enabled: false
+      bloom_threshold: 1.0
+      bloom_intensity: 0.0
+      exposure: 1.0
+      ibl_intensity: 0.5
+      anti_aliasing: fxaa
+      ao_enabled: false
+      ao_radius: 0.5
+      ao_intensity: 1.0
+      cas_enabled: false
+      cas_sharpness: 0.5
+  - id: 9201000000000000003
+    name: MenuController
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    script:
+      path: assets/scripts/menu_demo.lua
+  - id: 9201000000000000010
+    name: Canvas
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    ui_canvas:
+      scale_mode: scale_with_screen_size
+      reference_resolution: [1280, 720]
+      match_width_or_height: 0.5
+      sorting_order: 0
+  - id: 9201000000000000011
+    name: Menu_Title
+    parent: 9201000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0.5, 0.4]
+      anchor_max: [0.5, 0.4]
+      anchored_position: [0, 0]
+      size_delta: [800, 64]
+      pivot: [0.5, 0.5]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "Multi-Scene & Prefab Demo"
+      font_size: 48
+      color: [1, 1, 1, 1]
+      h_align: center
+      v_align: middle
+      sorting_order: 1
+      visible: true
+  - id: 9201000000000000012
+    name: Menu_Prompt
+    parent: 9201000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0.5, 0.55]
+      anchor_max: [0.5, 0.55]
+      anchored_position: [0, 0]
+      size_delta: [600, 40]
+      pivot: [0.5, 0.5]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "Press ENTER or SPACE to Start"
+      font_size: 26
+      color: [0.4, 0.9, 1, 1]
+      h_align: center
+      v_align: middle
+      sorting_order: 1
+      visible: true
+  - id: 9201000000000000013
+    name: Menu_Stats
+    parent: 9201000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0.5, 0.68]
+      anchor_max: [0.5, 0.68]
+      anchored_position: [0, 0]
+      size_delta: [600, 32]
+      pivot: [0.5, 0.5]
+    ui_text:
+      font_asset_id: 8213356198967293345
+      text: "Press Play to start"
+      font_size: 20
+      color: [0.8, 0.85, 0.9, 0.9]
+      h_align: center
+      v_align: middle
+      sorting_order: 1
+      visible: true

@@ -1,20 +1,18 @@
 #pragma once
 
 #include "asset/asset_manager.h"
+#include "asset/asset_registry.h"
 #include "audio/audio_engine.h"
-#include "audio/audio_system.h"
-#include "physics/physics2d/physics_system_2d.h"
-#include "physics/physics3d/physics_system_3d.h"
+#include "engine/layer.h"
+#include "engine/world_runtime.h"
 #include "vulcal_editor/editor_context.h"
 #include "vulcal_editor/panels/asset_browser_panel.h"
 #include "vulcal_editor/panels/debug_panel.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/panels/viewport_panel.h"
-#include "engine/layer.h"
 #include "scene/scene_debug_draw.h"
 #include "scene/scene_extractor.h"
-#include "script/script_runtime.h"
 
 #include <memory>
 #include <string>
@@ -64,18 +62,16 @@ private:
     std::unique_ptr<apps::ImGuiIntegration> imgui_;
 
     vulcal::asset::AssetManager assets_;
+    vulcal::asset::AssetRegistry asset_registry_;
 
     std::unique_ptr<vulchovy::render::Renderer> renderer_;
     std::unique_ptr<vulcal::asset::GPUResourceRegistry> gpu_resources_;
     std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
     std::unique_ptr<vulcal::audio::AudioEngine> audio_engine_;
-    std::unique_ptr<vulcal::audio::AudioSystem> audio_system_;
-    std::unique_ptr<vulcal::physics::PhysicsSystem2D> physics_system_2d_;
-    std::unique_ptr<vulcal::physics::PhysicsSystem3D> physics_system_3d_;
 
     EditorContext context_;
-    // Declared after context so scripts always die before their scene.
-    vulcal::script::ScriptRuntime script_runtime_{ context_.schema() };
+    // Declared after context so runtime scripts always die before their scene.
+    vulcal::engine::WorldRuntime world_runtime_{ context_.schema() };
     std::unique_ptr<EditorActions> actions_;
     std::unique_ptr<NewProjectDialog> new_project_dialog_;
     std::unique_ptr<BuildSettingsDialog> build_settings_dialog_;

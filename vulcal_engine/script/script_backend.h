@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scene/entity.h"
+#include "script/runtime_services.h"
 
 #include <filesystem>
 #include <memory>
@@ -24,9 +25,7 @@ struct ScriptContext {
     scene::Scene& scene;
     scene::Entity entity;
     const scene::SceneSchema& schema;
-    audio::AudioSystem* audio           = nullptr;
-    physics::PhysicsSystem2D* physics2d = nullptr;
-    physics::PhysicsSystem3D* physics3d = nullptr;
+    RuntimeServices services;
 };
 
 class ScriptInstance {

@@ -1,8 +1,15 @@
 #include "script/lua/lua_bindings.h"
 
+#include "asset/asset_manager.h"
+#include "asset/asset_registry.h"
+#include "asset/res/prefab_asset.h"
 #include "audio/audio_system.h"
+#include "base/logger.h"
+#include "engine/game_state.h"
 #include "physics/physics2d/physics_system_2d.h"
 #include "physics/physics3d/physics_system_3d.h"
+#include "resource/resource_provider.h"
+#include "scene/scene.h"
 #include "script/lua/lua_audio.h"
 #include "script/lua/lua_components.h"
 #include "script/lua/lua_debug.h"
@@ -147,11 +154,75 @@ void bind_all(LuaBindingContext& context) {
         return audio->is_entity_playing(self.native_entity());
     });
 
+    auto spawn_prefab_impl = [&native_scene = context.scene, &schema = context.schema, services = context.services](
+                                 const BoundScene&, sol::object path_or_id, std::optional<BoundEntity> parent,
+                                 sol::this_state state) -> sol::table {
+        sol::state_view view(state);
+        auto result = view.create_table();
+        std::shared_ptr<const asset::PrefabData> prefab;
+
+        if (path_or_id.is<std::string>()) {
+            const std::string path = path_or_id.as<std::string>();
+            if (services.asset_registry && services.assets) {
+                if (const auto id = services.asset_registry->find_id<asset::PrefabAssetTag>(path)) {
+                    prefab = services.assets->load_prefab(*id);
+                }
+            }
+            if (!prefab && services.resources && services.resources->contains(path)) {
+                try {
+                    const auto bytes = services.resources->read_binary(path);
+                    prefab = std::make_shared<asset::PrefabData>(asset::PrefabAsset::read(bytes));
+                } catch (const std::exception& error) {
+                    base::log::error("[script] spawn_prefab failed reading '{}': {}", path, error.what());
+                    return result;
+                }
+            }
+            if (!prefab) {
+                base::log::error("[script] spawn_prefab could not resolve prefab '{}'", path);
+                return result;
+            }
+        } else if (path_or_id.is<std::uint64_t>() && services.assets) {
+            const asset::PrefabAssetID id{ path_or_id.as<std::uint64_t>() };
+            prefab = services.assets->load_prefab(id);
+            if (!prefab) {
+                base::log::error("[script] spawn_prefab could not load prefab ID {}", id.to_string());
+                return result;
+            }
+        } else {
+            base::log::error("[script] spawn_prefab expects a prefab path (string) or asset ID (integer)");
+            return result;
+        }
+
+        scene::Entity parent_entity{};
+        if (parent && parent->valid()) {
+            parent_entity = parent->native_entity();
+        }
+        const auto roots = native_scene.instantiate_prefab(*prefab, parent_entity, schema);
+        int idx = 1;
+        for (const auto& root : roots) {
+            result.raw_set(idx++, BoundEntity{ root, schema });
+        }
+        return result;
+    };
+
     lua.new_usertype<BoundScene>("Scene", sol::no_constructor,
         "find", &BoundScene::find,
         "find_by_id", &BoundScene::find_by_id,
         "create_entity", &BoundScene::create_entity,
         "destroy", &BoundScene::destroy,
+        "load", [req = context.services.request_scene_load](const BoundScene&, const std::string& path) {
+            if (req) req(path);
+            else base::log::warn("[script] scene:load('{}') ignored: no scene loader bound", path);
+        },
+        "reload", [req = context.services.request_scene_reload](const BoundScene&) {
+            if (req) req();
+            else base::log::warn("[script] scene:reload() ignored: no scene loader bound");
+        },
+        "spawn_prefab", sol::overload(
+            [spawn_prefab_impl](const BoundScene& self, sol::object path_or_id, sol::this_state state) {
+                return spawn_prefab_impl(self, std::move(path_or_id), std::nullopt, state);
+            },
+            spawn_prefab_impl),
         // Iterating a sol2 vector exposes references into that vector. A Lua
         // script can keep an entity long after the temporary vector is GC'd.
         "entities", [](const BoundScene& scene, sol::this_state state) {
@@ -162,6 +233,39 @@ void bind_all(LuaBindingContext& context) {
             return result;
         },
         "environment", sol::readonly_property(&BoundScene::environment));
+
+    auto game_state_tbl = lua.create_named_table("GameState");
+    game_state_tbl.set_function("set", [gs = context.services.game_state](const std::string& key, sol::object value) {
+        if (!gs) return;
+        if (value.is<bool>()) {
+            gs->set(key, value.as<bool>());
+        } else if (value.is<double>()) {
+            gs->set(key, value.as<double>());
+        } else if (value.is<std::string>()) {
+            gs->set(key, value.as<std::string>());
+        } else if (value.get_type() == sol::type::lua_nil || value.get_type() == sol::type::none) {
+            gs->erase(key);
+        }
+    });
+    game_state_tbl.set_function("get", [gs = context.services.game_state](const std::string& key, sol::variadic_args va, sol::this_state state) -> sol::object {
+        sol::state_view view(state);
+        if (gs) {
+            if (const auto val = gs->get(key)) {
+                return std::visit([&](const auto& v) { return sol::make_object(view, v); }, *val);
+            }
+        }
+        if (va.size() > 0) return va[0];
+        return sol::lua_nil;
+    });
+    game_state_tbl.set_function("has", [gs = context.services.game_state](const std::string& key) -> bool {
+        return gs ? gs->has(key) : false;
+    });
+    game_state_tbl.set_function("erase", [gs = context.services.game_state](const std::string& key) -> bool {
+        return gs ? gs->erase(key) : false;
+    });
+    game_state_tbl.set_function("clear", [gs = context.services.game_state]() {
+        if (gs) gs->clear();
+    });
 
     lua.new_usertype<BoundTime>("Time", sol::no_constructor,
         "delta", sol::readonly_property(&BoundTime::delta),

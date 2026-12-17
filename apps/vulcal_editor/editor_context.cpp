@@ -36,6 +36,12 @@ void EditorContext::begin_play() {
     runtime_scene_ = std::move(copy);
 }
 
+void EditorContext::replace_runtime_scene(std::unique_ptr<vulcal::scene::Scene> next_scene) {
+    if (!playing() || !next_scene) return;
+    selected_      = {};
+    runtime_scene_ = std::move(next_scene);
+}
+
 void EditorContext::end_play() {
     if (!playing()) return;
     const auto id = selection_id(selected_entity());

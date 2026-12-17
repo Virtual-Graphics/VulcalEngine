@@ -39,6 +39,8 @@ public:
     bool uses_primary_camera() const;
     // Switch the active scene and rebind the current selection by UUID.
     void begin_play();
+    // Replaces only the runtime play scene (never touches the edited scene).
+    void replace_runtime_scene(std::unique_ptr<vulcal::scene::Scene> next_scene);
     // The owner must stop scripts before releasing their referenced scene.
     void end_play();
     void require_edit_mode() const;

@@ -2,6 +2,7 @@
 
 #include "scene/entity.h"
 #include "script/lua/lua_time.h"
+#include "script/runtime_services.h"
 
 #include <sol/sol.hpp>
 
@@ -28,6 +29,7 @@ struct LuaBindingContext {
     audio::AudioSystem* audio           = nullptr;
     physics::PhysicsSystem2D* physics2d = nullptr;
     physics::PhysicsSystem3D* physics3d = nullptr;
+    RuntimeServices services;
 };
 
 void bind_all(LuaBindingContext& context);
