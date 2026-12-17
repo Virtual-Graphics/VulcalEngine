@@ -1,0 +1,25 @@
+format_version: 1
+id: 296338625279868864
+type: prefab
+sub_assets:
+  material:0:
+    id: 7948627714535878842
+    type: material
+  mesh:0:
+    id: 7822479898593902036
+    type: mesh
+  texture:0:srgb:
+    id: 11733735151098814704
+    type: texture
+  texture:1:linear:
+    id: 17957074773885878860
+    type: texture
+  texture:2:srgb:
+    id: 18348923221661773216
+    type: texture
+  texture:3:linear:
+    id: 3266155470598743353
+    type: texture
+  texture:4:linear:
+    id: 8094497738595503580
+    type: texture

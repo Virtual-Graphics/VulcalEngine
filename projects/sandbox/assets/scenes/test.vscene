@@ -1,75 +1,23 @@
 format_version: 1
 entities:
-  - id: 9100000000000000007
-    name: Bunny_WarmLava
+  - id: 6826384270445376577
+    name: Camera
     transform:
-      translation: [3, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000027
-      visible: true
-  - id: 9100000000000000006
-    name: Bunny_CyanNeon
-    transform:
-      translation: [2, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000026
-      visible: true
-  - id: 9100000000000000005
-    name: Bunny_ClayMatte
-    transform:
-      translation: [1, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000025
-      visible: true
-  - id: 9100000000000000004
-    name: Bunny_PlasticRed
-    transform:
-      translation: [0, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000024
-      visible: true
-  - id: 9100000000000000003
-    name: Bunny_CopperBrushed
-    transform:
-      translation: [-1, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000023
-      visible: true
-  - id: 9100000000000000002
-    name: Bunny_GoldPolished
-    transform:
-      translation: [-2, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000022
-      visible: true
-  - id: 9100000000000000001
-    name: Bunny_ChromeMirror
-    transform:
-      translation: [-3, 0, -1.20000005]
-      rotation: [0, 0, 0, 1]
-      scale: [3, 3, 3]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000021
-      visible: true
+      translation: [-0, 4, 8]
+      rotation: [-0.253401339, 0, 0, 0.967361212]
+      scale: [1, 1, 1]
+    camera:
+      projection: perspective
+      primary: true
+      perspective_fov_y: 0.785398185
+      perspective_near: 0.100000001
+      perspective_far: 100
+      orthographic_left: -1
+      orthographic_right: 1
+      orthographic_bottom: -1
+      orthographic_top: 1
+      orthographic_near: 0.100000001
+      orthographic_far: 100
   - id: 4703588741493806554
     name: Entity
     transform:
@@ -85,43 +33,6 @@ entities:
       flip_y: false
       sorting_order: 0
       visible: true
-  - id: 7066125730918130968
-    name: Sun
-    transform:
-      translation: [0, 0, 0]
-      rotation: [-0.302833335, 0.020790032, 0.006607857, 0.95279383]
-      scale: [1, 1, 1]
-    light:
-      type: directional
-      color: [1, 1, 1]
-      intensity: 0.99000001
-      range: 10
-      shadow_enabled: true
-      shadow_map_size: 2048
-      shadow_center: [0, -0.5, 0]
-      shadow_extent: 8
-      shadow_near: 0.100000001
-      shadow_far: 40
-      shadow_depth_bias: 0.00150000001
-      shadow_normal_bias: 0.0199999996
-  - id: 6826384270445376577
-    name: Camera
-    transform:
-      translation: [-0, 4, 8]
-      rotation: [-0.253401335, 0, 0, 0.967361237]
-      scale: [1, 1, 1]
-    camera:
-      projection: perspective
-      primary: true
-      perspective_fov_y: 0.785398185
-      perspective_near: 0.100000001
-      perspective_far: 100
-      orthographic_left: -1
-      orthographic_right: 1
-      orthographic_bottom: -1
-      orthographic_top: 1
-      orthographic_near: 0.100000001
-      orthographic_far: 100
   - id: 3950411888081444643
     name: Environment
     transform:
@@ -129,8 +40,8 @@ entities:
       rotation: [0, 0, 0, 1]
       scale: [1, 1, 1]
     environment:
-      ambient_color: [0.150000006, 0.150000006, 0.150000006]
-      clear_color: [0.187716275, 0.308823526, 0.248269856, 1]
+      ambient_color: [1, 1, 1]
+      clear_color: [1, 1, 1, 1]
       skybox_texture: 15453739708385672134
       skybox_enabled: true
       hdr_enabled: true
@@ -139,64 +50,12 @@ entities:
       bloom_intensity: 0.349999994
       exposure: 1
       ibl_intensity: 1
-  - id: 8912122927174721280
-    name: Entity
-    transform:
-      translation: [0, 0, 0]
-      rotation: [0, 0, 0, 1]
-      scale: [4, 4, 4]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 0
-      visible: true
-  - id: 1838377709232359917
-    name: Entity
-    transform:
-      translation: [0.0500000007, 0.449999988, 0.300000012]
-      rotation: [0, 0.013089596, 0, 0.999914328]
-      scale: [1, 1, 1]
-    mesh_renderer:
-      mesh_asset_id: 11559153236028480115
-      material_asset_id: 18053712841094000016
-      visible: true
-  - id: 5910790621811651864
-    name: Entity
-    transform:
-      translation: [0.42216152, 0.162470818, 0.63306576]
-      rotation: [0, 0, 0, 1]
-      scale: [1, 1, 1]
-    light:
-      type: point
-      color: [0, 1, 0.203539848]
-      intensity: 1
-      range: 10
-      shadow_enabled: true
-      shadow_map_size: 2048
-      shadow_center: [0, 0, 0]
-      shadow_extent: 10
-      shadow_near: 0.100000001
-      shadow_far: 50
-      shadow_depth_bias: 0.00150000001
-      shadow_normal_bias: 0.0199999996
-  - id: 3631337532669905920
-    name: Entity
-    transform:
-      translation: [-1.09733582, 0.691697478, 0]
-      rotation: [0, 0, 0, 1]
-      scale: [1, 1, 1]
-    light:
-      type: point
-      color: [1, 0, 0]
-      intensity: 1
-      range: 10
-      shadow_enabled: true
-      shadow_map_size: 2048
-      shadow_center: [0, 0, 0]
-      shadow_extent: 10
-      shadow_near: 0.100000001
-      shadow_far: 50
-      shadow_depth_bias: 0.00150000001
-      shadow_normal_bias: 0.0199999996
+      anti_aliasing: taa
+      ao_enabled: true
+      ao_radius: 0.5
+      ao_intensity: 1
+      cas_enabled: true
+      cas_sharpness: 0.5
   - id: 1805879382685457205
     name: Entity
     transform:
@@ -210,9 +69,222 @@ entities:
       range: 10
       shadow_enabled: true
       shadow_map_size: 2048
-      shadow_center: [0, 0, 0]
-      shadow_extent: 10
-      shadow_near: 0.100000001
-      shadow_far: 50
+      shadow_max_distance: 60
+      shadow_cascade_lambda: 0.649999976
+      shadow_caster_extrusion: 25
       shadow_depth_bias: 0.00150000001
       shadow_normal_bias: 0.0199999996
+  - id: 2358197740247043451
+    name: Sphere
+    transform:
+      translation: [0.665312946, 2.0041182, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: dynamic
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: sphere
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 14863818738951938590
+    name: Cube
+    transform:
+      translation: [0, -0.928553045, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [12.1985264, 0.240642712, 18.2223854]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 8147207634833587417
+    name: Cube Copy Copy
+    transform:
+      translation: [-5.94952297, -0.0171115994, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.299006283, 1.62147009, 18.2223854]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 1410446591182621731
+    name: Cube Copy Copy Copy
+    transform:
+      translation: [0.075832963, 0.0014129132, -8.97281647]
+      rotation: [0, 0.707106829, 0, 0.707106829]
+      scale: [0.299006343, 1.62147009, 12.049304]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 7212899391152428779
+    name: Cube Copy
+    transform:
+      translation: [5.94161749, -0.0171115994, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [0.299006283, 1.62147009, 18.2223854]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 4836420426369918926
+    name: Sun
+    transform:
+      translation: [0, 42.8205414, -27.7896137]
+      rotation: [-0.510470808, 0.0487221442, 0.028986631, 0.85802424]
+      scale: [1, 1, 1]
+    light:
+      type: directional
+      color: [1, 1, 1]
+      intensity: 1
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_max_distance: 60
+      shadow_cascade_lambda: 0.649999976
+      shadow_caster_extrusion: 25
+      shadow_depth_bias: 0.00100000005
+      shadow_normal_bias: 1.5
+  - id: 14514108624510404817
+    name: node_damagedHelmet_-6514
+    transform:
+      translation: [-0.435317695, 0.487515748, 5.81164024e-08]
+      rotation: [0.707106829, 0, 0, 0.707106829]
+      scale: [1, 1, 1]
+    mesh_renderer:
+      mesh_asset_id: 7822479898593902036
+      material_asset_id: 7948627714535878842
+      material_slots: [7948627714535878842]
+      visible: true
+    rigidbody3d:
+      type: dynamic
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [1, 1, 1]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
+  - id: 2034955397147760286
+    name: Cube Copy Copy Copy Copy
+    transform:
+      translation: [0.0758349895, 0.0014129132, 8.96606731]
+      rotation: [0, 0.707106829, 0, 0.707106829]
+      scale: [0.299006343, 1.62147009, 12.049304]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331457
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+    rigidbody3d:
+      type: static
+      linear_damping: 0
+      angular_damping: 0.0500000007
+      gravity_scale: 1
+      fixed_rotation: false
+      is_bullet: false
+    collider3d:
+      shape: box
+      half_extents: [0.5, 0.5, 0.5]
+      radius: 0.5
+      height: 2
+      offset: [0, 0, 0]
+      density: 1
+      friction: 0.600000024
+      restitution: 0
+      is_trigger: false
