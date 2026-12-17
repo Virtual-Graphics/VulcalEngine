@@ -119,6 +119,7 @@ bool environment(const InspectorGroup& group) {
     changed |= group.draw("bloom_intensity");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    changed |= group.draw("fxaa_enabled");
     return changed;
 }
 

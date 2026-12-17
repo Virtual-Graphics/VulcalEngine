@@ -136,7 +136,9 @@ SceneSchema::SceneSchema() {
             .property("exposure", &EnvironmentComponent::exposure_, Script{}, OptionalField{}, Range{ 0.05, 10 }, Step{ 0.02 })
             .property("ibl_intensity", &EnvironmentComponent::ibl_intensity_,
                       Script{}, OptionalField{}, DisplayName{ "IBL Intensity" },
-                      Range{ 0, 10 }, Step{ 0.02 });
+                      Range{ 0, 10 }, Step{ 0.02 })
+            .property("fxaa_enabled", &EnvironmentComponent::fxaa_enabled_,
+                      Script{}, OptionalField{}, DisplayName{ "FXAA" });
 
     component<ScriptComponent>("vulcal.script", "script")
             .display_name("Script")

@@ -18,6 +18,7 @@ TEST(EmbeddedShaders, MatchOriginalSources) {
         std::pair{           "shadow.frag",           shaders::shadow_frag },
         std::pair{           "sprite.vert",           shaders::sprite_vert },
         std::pair{           "sprite.frag",           shaders::sprite_frag },
+        std::pair{             "fxaa.frag",             shaders::fxaa_frag },
     };
     for (const auto& [filename, source]: sources) {
         SCOPED_TRACE(filename);

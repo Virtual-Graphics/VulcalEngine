@@ -102,6 +102,7 @@ struct EnvironmentComponent {
     bool skybox_enabled_   = true;
     bool hdr_enabled_      = true;
     bool bloom_enabled_    = true;
+    bool fxaa_enabled_     = true;
     float bloom_threshold_ = 1.0f;
     float bloom_intensity_ = 0.35f;
     float exposure_        = 1.0f;
