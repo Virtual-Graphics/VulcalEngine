@@ -292,8 +292,9 @@ void EditorLayer::on_update(base::Timestep dt) {
         debug_input.playing           = context_.playing();
         debug_input.using_primary_cam = context_.uses_primary_camera();
         debug_input.camera_position   = viewport_.camera_data().position_;
-        debug_input.max_anisotropy    = application().get_graphics_device().limits().max_sampler_anisotropy;
-        debug_input.show_debug_lines  = &show_debug_lines_;
+        debug_input.max_anisotropy     = application().get_graphics_device().limits().max_sampler_anisotropy;
+        debug_input.show_debug_lines   = &show_debug_lines_;
+        debug_input.debug_draw_options = &debug_draw_options_;
         debug_panel_.draw(debug_open_, debug_input);
     }
     new_project_dialog_->draw();
@@ -325,7 +326,12 @@ void EditorLayer::on_render() {
 
     auto pick_request = viewport_.visible() ? viewport_.take_pick_request() : std::nullopt;
     if (show_debug_lines_ && context_.has_scene()) {
-        vulcal::scene::draw_scene_debug(context_.scene());
+        debug_draw_options_.gpu_resources   = gpu_resources_.get();
+        debug_draw_options_.selected_entity = context_.selected_entity()
+                                                      ? context_.selected_entity().handle()
+                                                      : entt::null;
+        debug_draw_options_.camera_aspect   = viewport_.aspect();
+        vulcal::scene::draw_scene_debug(context_.scene(), debug_draw_options_);
     }
     auto debug_lines  = vulchovy::render::DebugDraw::take_lines();
 

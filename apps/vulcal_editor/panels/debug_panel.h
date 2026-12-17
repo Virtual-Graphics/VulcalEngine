@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/render_data.h"
+#include "scene/scene_debug_draw.h"
 
 #include <array>
 #include <cstddef>
@@ -18,8 +19,9 @@ struct DebugPanelInput {
     bool          playing           = false;
     bool          using_primary_cam = false;
     glm::vec3     camera_position{ 0.0f };
-    float         max_anisotropy    = 1.0f;
-    bool*         show_debug_lines  = nullptr;
+    float         max_anisotropy     = 1.0f;
+    bool*         show_debug_lines   = nullptr;
+    vulcal::scene::SceneDebugDrawOptions* debug_draw_options = nullptr;
 };
 
 class DebugPanel {

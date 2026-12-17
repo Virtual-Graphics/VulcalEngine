@@ -10,6 +10,7 @@
 #include "vulcal_editor/panels/inspector_panel.h"
 #include "vulcal_editor/panels/viewport_panel.h"
 #include "engine/layer.h"
+#include "scene/scene_debug_draw.h"
 #include "scene/scene_extractor.h"
 #include "script/script_runtime.h"
 
@@ -88,6 +89,7 @@ private:
     bool viewport_open_         = true;
     bool debug_open_            = true;
     bool show_debug_lines_      = true;
+    vulcal::scene::SceneDebugDrawOptions debug_draw_options_;
     bool reset_layout_          = false;
 };
 

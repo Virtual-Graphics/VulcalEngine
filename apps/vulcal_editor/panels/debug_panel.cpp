@@ -90,6 +90,17 @@ void DebugPanel::draw(bool& open, const DebugPanelInput& input) {
         ImGui::Text("Max Anisotropy: %.0fx", input.max_anisotropy);
         if (input.show_debug_lines != nullptr) {
             ImGui::Checkbox("Show Debug Lines", input.show_debug_lines);
+            if (*input.show_debug_lines && input.debug_draw_options != nullptr) {
+                ImGui::Indent();
+                ImGui::Checkbox("Selected Only", &input.debug_draw_options->selected_only);
+                ImGui::Checkbox("Colliders 3D", &input.debug_draw_options->colliders_3d);
+                ImGui::Checkbox("Mesh AABBs", &input.debug_draw_options->mesh_aabbs);
+                ImGui::Checkbox("Lights", &input.debug_draw_options->lights);
+                ImGui::Checkbox("Cameras", &input.debug_draw_options->cameras);
+                ImGui::Checkbox("Audio Sources", &input.debug_draw_options->audio_sources);
+                ImGui::Checkbox("Selected Axes", &input.debug_draw_options->selected_axes);
+                ImGui::Unindent();
+            }
         }
     }
 

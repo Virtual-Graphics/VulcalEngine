@@ -34,6 +34,9 @@ public:
     vulchovy::render::MaterialHandle resolve(MaterialAssetID id);
     vulchovy::render::TextureHandle resolve(TextureAssetID id);
 
+    // Returns cached CPU MeshData if already resolved, or nullptr.
+    const vulchovy::render::MeshData* find_mesh_data(MeshAssetID id) const;
+
     // Releases GPU handles; CPU data remains in AssetManager.
     void invalidate(MeshAssetID id);
     void invalidate(MaterialAssetID id);

@@ -78,6 +78,11 @@ vulchovy::render::MeshHandle GPUResourceRegistry::resolve(MeshAssetID id) {
             [this](auto handle) { renderer_.destroy_mesh(handle); });
 }
 
+const vulchovy::render::MeshData* GPUResourceRegistry::find_mesh_data(MeshAssetID id) const {
+    const auto it = meshes_.find(id);
+    return it != meshes_.end() ? it->second.source_.get() : nullptr;
+}
+
 vulchovy::render::MaterialHandle GPUResourceRegistry::resolve(MaterialAssetID id) {
     auto source = assets_.load_material(id);
     if (!source) {
