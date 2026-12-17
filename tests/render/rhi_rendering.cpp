@@ -1161,4 +1161,50 @@ TEST_F(RHIRenderingTest, CompressedBc1TextureUploadsAndSamplesOnGpu) {
     render_frame(scene, target_->attachments());
     EXPECT_EQ(pixel(64, 64), (Pixel{ 255, 0, 0, 255 }));
 }
+
+TEST_F(RHIRenderingTest, SpriteBatcherHandlesMultiTextureOverflowAndLargeBatchFlush) {
+    // Create 20 distinct solid-color textures (> kMaxTextureSlots = 16) to force a mid-frame batch flush.
+    std::vector<render::TextureHandle> textures;
+    for (int i = 0; i < 20; ++i) {
+        render::TextureData tex;
+        tex.width_  = 1;
+        tex.height_ = 1;
+        const auto v = static_cast<std::uint8_t>((i + 1) * 12);
+        tex.pixels_ = { v, static_cast<std::uint8_t>(255 - v), 128, 255 };
+        textures.push_back(renderer_->create_texture(tex));
+    }
+
+    render::RenderData scene;
+    scene.environment_.clear_color_   = { 0, 0, 0, 1 };
+    scene.environment_.anti_aliasing_ = render::AntiAliasingMode::None;
+
+    // 4500 sprites (> kMaxSpritesPerBatch = 4096) across all 20 textures, plus 2 overlapping sprites at center
+    // with explicit sorting_order to verify painter's order is preserved across flushes.
+    for (int i = 0; i < 4500; ++i) {
+        const float x = -0.95f + 1.9f * static_cast<float>(i % 90) / 89.0f;
+        const float y = -0.95f + 1.9f * static_cast<float>(i / 90) / 49.0f;
+        scene.sprites_.push_back({
+            .texture_         = textures[static_cast<std::size_t>(i % 20)],
+            .sorting_order_   = 0,
+            .world_transform_ = glm::translate(glm::mat4{ 1 }, { x, y, 0.0f }) *
+                                glm::scale(glm::mat4{ 1 }, { 0.02f, 0.02f, 1.0f }),
+        });
+    }
+    // Lower sorting order (red) drawn first, higher sorting order (green) drawn on top.
+    scene.sprites_.push_back({
+        .color_           = { 0, 1, 0, 1 },
+        .sorting_order_   = 10,
+        .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.25f, 0.25f, 1.0f }),
+    });
+    scene.sprites_.push_back({
+        .color_           = { 1, 0, 0, 1 },
+        .sorting_order_   = 5,
+        .world_transform_ = glm::scale(glm::mat4{ 1 }, { 0.25f, 0.25f, 1.0f }),
+    });
+
+    render_frame(scene, target_->attachments());
+
+    EXPECT_EQ(renderer_->last_stats().sprites_drawn, 4502u);
+    EXPECT_EQ(pixel(64, 64), (Pixel{ 0, 255, 0, 255 }));
+}
 } // namespace
