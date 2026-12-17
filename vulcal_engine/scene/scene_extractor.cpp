@@ -118,6 +118,9 @@ vulchovy::render::Environment SceneExtractor::make_environment(const Environment
             }
             return vulchovy::render::AntiAliasingMode::FXAA;
         }(),
+        .ao_enabled_      = environment.ao_enabled_,
+        .ao_radius_       = environment.ao_radius_,
+        .ao_intensity_    = environment.ao_intensity_,
     };
 }
 

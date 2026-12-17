@@ -120,6 +120,11 @@ bool environment(const InspectorGroup& group) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     changed |= group.draw("anti_aliasing");
+    changed |= group.draw("ao_enabled");
+    ImGui::BeginDisabled(!environment.ao_enabled_);
+    changed |= group.draw("ao_radius");
+    changed |= group.draw("ao_intensity");
+    ImGui::EndDisabled();
     return changed;
 }
 

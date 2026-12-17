@@ -143,7 +143,15 @@ SceneSchema::SceneSchema() {
                       Script{}, OptionalField{}, DisplayName{ "IBL Intensity" },
                       Range{ 0, 10 }, Step{ 0.02 })
             .property("anti_aliasing", &EnvironmentComponent::anti_aliasing_,
-                      Script{}, OptionalField{}, EnumFallback{ "fxaa" }, DisplayName{ "Anti-Aliasing" });
+                      Script{}, OptionalField{}, EnumFallback{ "fxaa" }, DisplayName{ "Anti-Aliasing" })
+            .property("ao_enabled", &EnvironmentComponent::ao_enabled_,
+                      Script{}, OptionalField{}, DisplayName{ "Ambient Occlusion (GTAO)" })
+            .property("ao_radius", &EnvironmentComponent::ao_radius_,
+                      Script{}, OptionalField{}, DisplayName{ "AO Radius" },
+                      Range{ 0.05, 5.0 }, Step{ 0.05 })
+            .property("ao_intensity", &EnvironmentComponent::ao_intensity_,
+                      Script{}, OptionalField{}, DisplayName{ "AO Intensity" },
+                      Range{ 0.0, 3.0 }, Step{ 0.05 });
 
     component<ScriptComponent>("vulcal.script", "script")
             .display_name("Script")
