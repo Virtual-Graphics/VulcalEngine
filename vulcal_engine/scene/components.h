@@ -3,6 +3,7 @@
 #include "asset/asset_id.h"
 #include "audio/audio_engine.h"
 #include "base/uuid.h"
+#include "scene/text_layout.h"
 
 #include <cstdint>
 #include <entt/entity/entity.hpp>
@@ -193,6 +194,61 @@ struct Collider2DComponent {
     float restitution_     = 0.0f;
     bool is_trigger_       = false;
     bool operator==(const Collider2DComponent&) const = default;
+};
+
+enum class UIScaleMode : std::uint8_t { ConstantPixelSize = 0, ScaleWithScreenSize = 1 };
+
+struct UICanvasComponent {
+    UIScaleMode  scale_mode_ = UIScaleMode::ScaleWithScreenSize;
+    glm::vec2    reference_resolution_{ 1280.0f, 720.0f };
+    float        match_width_or_height_ = 0.5f;
+    std::int32_t sorting_order_         = 0;
+    bool         operator==(const UICanvasComponent&) const = default;
+};
+
+struct RectTransformComponent {
+    glm::vec2 anchor_min_{ 0.5f, 0.5f };
+    glm::vec2 anchor_max_{ 0.5f, 0.5f };
+    glm::vec2 anchored_position_{ 0.0f, 0.0f };
+    glm::vec2 size_delta_{ 100.0f, 100.0f };
+    glm::vec2 pivot_{ 0.5f, 0.5f };
+    bool      operator==(const RectTransformComponent&) const = default;
+};
+
+struct UIImageComponent {
+    asset::TextureAssetID texture_asset_id_;
+    glm::vec4             color_{ 1.0f };
+    glm::vec4             uv_rect_{ 0.0f, 0.0f, 1.0f, 1.0f };
+    std::int32_t          sorting_order_ = 0;
+    bool                  visible_       = true;
+    bool                  operator==(const UIImageComponent&) const = default;
+};
+
+struct UITextComponent {
+    asset::FontAssetID font_asset_id_;
+    std::string        text_{ "Text" };
+    float              font_size_     = 24.0f;
+    glm::vec4          color_{ 1.0f };
+    TextHAlign         h_align_       = TextHAlign::Left;
+    TextVAlign         v_align_       = TextVAlign::Top;
+    std::int32_t       sorting_order_ = 0;
+    bool               visible_       = true;
+    bool               operator==(const UITextComponent&) const = default;
+};
+
+enum class BillboardMode : std::uint8_t { None = 0, Spherical = 1, Cylindrical = 2 };
+
+struct WorldTextComponent {
+    asset::FontAssetID font_asset_id_;
+    std::string        text_{ "Text" };
+    float              font_size_     = 1.0f;
+    glm::vec4          color_{ 1.0f };
+    TextHAlign         h_align_       = TextHAlign::Center;
+    TextVAlign         v_align_       = TextVAlign::Middle;
+    BillboardMode      billboard_     = BillboardMode::Spherical;
+    std::int32_t       sorting_order_ = 0;
+    bool               visible_       = true;
+    bool               operator==(const WorldTextComponent&) const = default;
 };
 
 } // namespace vulcal::scene

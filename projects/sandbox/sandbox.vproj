@@ -2,4 +2,4 @@ name: sandbox
 description: ""
 author: ""
 assets_path: assets
-last_edited_scene: assets/scenes/test.vscene
+last_edited_scene: assets/scenes/ui_billboard_test.vscene

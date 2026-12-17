@@ -4,6 +4,7 @@
 
 #include "asset_import/importers/audio_asset_importer.h"
 #include "asset_import/importers/fbx_asset_importer.h"
+#include "asset_import/importers/font_asset_importer.h"
 #include "asset_import/importers/gltf_asset_importer.h"
 #include "asset_import/importers/material_asset_importer.h"
 #include "asset_import/importers/obj_asset_importer.h"
@@ -40,6 +41,9 @@ ImportedAssetID AssetImporter::import(
     }
     if (extension == ".wav" || extension == ".mp3" || extension == ".ogg" || extension == ".flac") {
         return AudioAssetImporter::import(source_file, project_directory, library_directory);
+    }
+    if (extension == ".ttf" || extension == ".otf") {
+        return FontAssetImporter::import(source_file, project_directory, library_directory);
     }
     throw std::invalid_argument("Unsupported asset source extension: " + extension);
 }

@@ -23,6 +23,8 @@ const char* type_name(vulcal::asset::AssetType type) {
             return "prefab";
         case vulcal::asset::AssetType::Audio:
             return "audio";
+        case vulcal::asset::AssetType::Font:
+            return "font";
     }
     throw std::invalid_argument("Unsupported asset type");
 }
@@ -33,6 +35,7 @@ vulcal::asset::AssetType parse_asset_type(const std::string& type, const std::fi
     if (type == "texture") return vulcal::asset::AssetType::Texture;
     if (type == "prefab") return vulcal::asset::AssetType::Prefab;
     if (type == "audio") return vulcal::asset::AssetType::Audio;
+    if (type == "font") return vulcal::asset::AssetType::Font;
     throw std::runtime_error("Unsupported asset type in metadata: " + path.string());
 }
 

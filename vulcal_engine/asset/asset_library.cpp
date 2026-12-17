@@ -1,6 +1,7 @@
 #include "asset/asset_library.h"
 
 #include "asset/res/audio_asset.h"
+#include "asset/res/font_asset.h"
 #include "asset/res/material_asset.h"
 #include "asset/res/mesh_asset.h"
 #include "asset/res/prefab_asset.h"
@@ -36,6 +37,7 @@ std::filesystem::path AssetLibrary::material_path(MaterialAssetID id) const { re
 std::filesystem::path AssetLibrary::texture_path(TextureAssetID id) const { return directory_ / (id.to_string() + ".vtex"); }
 std::filesystem::path AssetLibrary::prefab_path(PrefabAssetID id) const { return directory_ / (id.to_string() + ".vprefab"); }
 std::filesystem::path AssetLibrary::audio_path(AudioAssetID id) const { return directory_ / (id.to_string() + ".vaudio"); }
+std::filesystem::path AssetLibrary::font_path(FontAssetID id) const { return directory_ / (id.to_string() + ".vfont"); }
 
 vulchovy::render::MeshData AssetLibrary::load_mesh(MeshAssetID id) const {
     if (id.is_nil()) {
@@ -102,6 +104,20 @@ AudioData AssetLibrary::load_audio(AudioAssetID id) const {
             logical_directory_.empty() ? id.to_string() + ".vaudio" : logical_directory_ + "/" + id.to_string() + ".vaudio";
     base::log::debug("[asset][library] loading audio {} from {}", id.to_string(), logical_path);
     return AudioAsset::read(provider_->read_binary(logical_path));
+}
+
+FontData AssetLibrary::load_font(FontAssetID id) const {
+    if (id.is_nil()) {
+        throw std::invalid_argument("Cannot load a font with an empty asset ID");
+    }
+    if (!provider_) {
+        throw std::runtime_error("No resource provider is configured for runtime assets");
+    }
+
+    const auto logical_path =
+            logical_directory_.empty() ? id.to_string() + ".vfont" : logical_directory_ + "/" + id.to_string() + ".vfont";
+    base::log::debug("[asset][library] loading font {} from {}", id.to_string(), logical_path);
+    return FontAsset::read(provider_->read_binary(logical_path));
 }
 
 } // namespace vulcal::asset

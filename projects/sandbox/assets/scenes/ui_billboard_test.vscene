@@ -1,0 +1,244 @@
+format_version: 1
+entities:
+  - id: 9001000000000000001
+    name: Camera
+    transform:
+      translation: [0, 2.5, 8.5]
+      rotation: [-0.1305262, 0, 0, 0.9914449]
+      scale: [1, 1, 1]
+    camera:
+      projection: perspective
+      primary: true
+      perspective_fov_y: 0.785398185
+      perspective_near: 0.100000001
+      perspective_far: 100
+      orthographic_left: -1
+      orthographic_right: 1
+      orthographic_bottom: -1
+      orthographic_top: 1
+      orthographic_near: 0.100000001
+      orthographic_far: 100
+  - id: 9001000000000000002
+    name: Environment
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    environment:
+      ambient_color: [0.2, 0.25, 0.3]
+      clear_color: [0.1, 0.12, 0.16, 1]
+      skybox_texture: 15453739708385672134
+      skybox_enabled: true
+      hdr_enabled: true
+      bloom_enabled: true
+      bloom_threshold: 1.0
+      bloom_intensity: 0.35
+      exposure: 1.0
+      ibl_intensity: 1.0
+      anti_aliasing: taa
+      ao_enabled: true
+      ao_radius: 0.5
+      ao_intensity: 1.0
+      cas_enabled: true
+      cas_sharpness: 0.5
+  - id: 9001000000000000003
+    name: Sun
+    transform:
+      translation: [0, 5, 0]
+      rotation: [-0.3826834, 0, 0, 0.9238795]
+      scale: [1, 1, 1]
+    light:
+      type: directional
+      color: [1, 0.96, 0.9]
+      intensity: 2.5
+      range: 10
+      shadow_enabled: true
+      shadow_map_size: 2048
+      shadow_max_distance: 60
+      shadow_cascade_lambda: 0.65
+      shadow_caster_extrusion: 25
+      shadow_depth_bias: 0.001
+      shadow_normal_bias: 1.5
+  - id: 9001000000000000004
+    name: Sphere
+    transform:
+      translation: [-2.0, 1.0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    mesh_renderer:
+      mesh_asset_id: 6215884809181331458
+      material_asset_id: 0
+      material_slots: []
+      visible: true
+  - id: 9001000000000000005
+    name: Billboard_Spherical
+    parent: 9001000000000000004
+    transform:
+      translation: [0, 1.15, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "Mode: spherical"
+      font_size: 0.35
+      color: [1, 0.95, 0.4, 1]
+      h_align: center
+      v_align: middle
+      billboard: spherical
+      sorting_order: 10
+      visible: true
+  - id: 9001000000000000006
+    name: Billboard_Cylindrical
+    transform:
+      translation: [2.2, 1.2, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 8213356198967293345
+      text: "Cylindrical Billboard\n(Cousine 64px + Mipmap)"
+      font_size: 0.32
+      color: [0.4, 0.92, 1, 1]
+      h_align: center
+      v_align: middle
+      billboard: cylindrical
+      sorting_order: 10
+      visible: true
+  - id: 9001000000000000007
+    name: Static_World_Sign
+    transform:
+      translation: [0, 0.6, -1.8]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    world_text:
+      font_asset_id: 811845280302762363
+      text: "Static 3D Sign (No Billboard)"
+      font_size: 0.4
+      color: [1, 0.65, 0.35, 1]
+      h_align: center
+      v_align: middle
+      billboard: none
+      sorting_order: 5
+      visible: true
+  - id: 9001000000000000008
+    name: GameController
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    script:
+      path: assets/scripts/ui_billboard_test.lua
+  - id: 9001000000000000010
+    name: HUD_Canvas
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    ui_canvas:
+      scale_mode: scale_with_screen_size
+      reference_resolution: [1280, 720]
+      match_width_or_height: 0.5
+      sorting_order: 0
+  - id: 9001000000000000011
+    name: HUD_Panel
+    parent: 9001000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [0, 0]
+      anchored_position: [20, 20]
+      size_delta: [460, 108]
+      pivot: [0, 0]
+    ui_image:
+      texture_asset_id: 0
+      color: [0.06, 0.08, 0.12, 0.78]
+      uv_rect: [0, 0, 1, 1]
+      sorting_order: 0
+      visible: true
+  - id: 9001000000000000012
+    name: HUD_Title
+    parent: 9001000000000000011
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [1, 0]
+      anchored_position: [14, 10]
+      size_delta: [-28, 30]
+      pivot: [0, 0]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "VulcalEngine UI & 3D Billboard Demo"
+      font_size: 24
+      color: [1, 1, 1, 1]
+      h_align: left
+      v_align: top
+      sorting_order: 1
+      visible: true
+  - id: 9001000000000000013
+    name: HUD_Stats
+    parent: 9001000000000000011
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0, 0]
+      anchor_max: [1, 1]
+      anchored_position: [14, 46]
+      size_delta: [-28, -54]
+      pivot: [0, 0]
+    ui_text:
+      font_asset_id: 8213356198967293345
+      text: "Press Play to start Lua HUD updates"
+      font_size: 18
+      color: [0.75, 0.92, 1, 1]
+      h_align: left
+      v_align: top
+      sorting_order: 2
+      visible: true
+  - id: 9001000000000000014
+    name: HUD_Badge
+    parent: 9001000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [1, 0]
+      anchor_max: [1, 0]
+      anchored_position: [-20, 20]
+      size_delta: [84, 84]
+      pivot: [1, 0]
+    ui_image:
+      texture_asset_id: 2644633865450366458
+      color: [1, 1, 1, 0.95]
+      uv_rect: [0, 0, 1, 1]
+      sorting_order: 1
+      visible: true
+  - id: 9001000000000000015
+    name: HUD_BottomHint
+    parent: 9001000000000000010
+    transform:
+      translation: [0, 0, 0]
+      rotation: [0, 0, 0, 1]
+      scale: [1, 1, 1]
+    rect_transform:
+      anchor_min: [0.5, 1]
+      anchor_max: [0.5, 1]
+      anchored_position: [0, -18]
+      size_delta: [720, 32]
+      pivot: [0.5, 1]
+    ui_text:
+      font_asset_id: 811845280302762363
+      text: "WASD / Arrows: Move Sphere  |  Space: Cycle Billboard Mode"
+      font_size: 20
+      color: [0.95, 0.95, 0.95, 0.9]
+      h_align: center
+      v_align: bottom
+      sorting_order: 2
+      visible: true

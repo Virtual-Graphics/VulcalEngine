@@ -90,6 +90,11 @@ std::shared_ptr<const AudioData> AssetManager::load_audio(AudioAssetID id) {
                                         [&] { return library_.load_audio(id); });
 }
 
+std::shared_ptr<const FontData> AssetManager::load_font(FontAssetID id) {
+    return load_cooked_asset<FontData>(fonts_, library_.directory(), id, "font", library_.has_provider(),
+                                       [&] { return library_.load_font(id); });
+}
+
 MeshAssetID AssetManager::add_mesh(vulchovy::render::MeshData mesh) {
     const auto id = MeshAssetID::generate();
     auto data = std::make_shared<const vulchovy::render::MeshData>(std::move(mesh));
@@ -128,6 +133,13 @@ AudioAssetID AssetManager::add_audio(AudioData audio) {
     return id;
 }
 
+FontAssetID AssetManager::add_font(FontData font) {
+    const auto id = FontAssetID::generate();
+    fonts_.store(id, std::make_shared<const FontData>(std::move(font)));
+    base::log::debug("[asset][manager] registered procedural font {}", id.to_string());
+    return id;
+}
+
 void AssetManager::invalidate(MeshAssetID id) {
     if (meshes_.erase(id)) {
         base::log::debug("[asset][manager] invalidated mesh {}", id.to_string());
@@ -158,17 +170,24 @@ void AssetManager::invalidate(AudioAssetID id) {
     }
 }
 
+void AssetManager::invalidate(FontAssetID id) {
+    if (fonts_.erase(id)) {
+        base::log::debug("[asset][manager] invalidated font {}", id.to_string());
+    }
+}
+
 void AssetManager::clear() {
-    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty() || !audios_.empty()) {
-        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} audios, {} cached failures)",
-                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(), audios_.size(),
-                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count() + audios_.failure_count());
+    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !prefabs_.empty() || !audios_.empty() || !fonts_.empty()) {
+        base::log::debug("[asset][manager] clearing CPU cache ({} meshes, {} materials, {} textures, {} prefabs, {} audios, {} fonts, {} cached failures)",
+                         meshes_.size(), materials_.size(), textures_.size(), prefabs_.size(), audios_.size(), fonts_.size(),
+                         meshes_.failure_count() + materials_.failure_count() + textures_.failure_count() + prefabs_.failure_count() + audios_.failure_count() + fonts_.failure_count());
     }
     meshes_.clear();
     materials_.clear();
     textures_.clear();
     prefabs_.clear();
     audios_.clear();
+    fonts_.clear();
 }
 
 void AssetManager::set_library(std::filesystem::path assets_lib_dir) {

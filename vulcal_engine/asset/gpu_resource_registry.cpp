@@ -150,6 +150,20 @@ vulchovy::render::TextureHandle GPUResourceRegistry::resolve(TextureAssetID id) 
             [this](auto handle) { renderer_.destroy_texture(handle); });
 }
 
+vulchovy::render::TextureHandle GPUResourceRegistry::resolve(FontAssetID id) {
+    return resolve_entry(
+            fonts_, id, "font", "Upload font atlas",
+            [this, id] { return assets_.load_font(id); },
+            [this](const auto& data) { return renderer_.create_texture(data.atlas_texture_); },
+            [](auto source, auto handle) { return FontEntry{ std::move(source), handle }; },
+            [this](auto handle) { renderer_.destroy_texture(handle); });
+}
+
+const FontData* GPUResourceRegistry::find_font_data(FontAssetID id) const {
+    const auto it = fonts_.find(id);
+    return it != fonts_.end() ? it->second.source_.get() : nullptr;
+}
+
 void GPUResourceRegistry::invalidate(MeshAssetID id) {
     invalidate_entry(meshes_, id, "mesh", [this](auto handle) { renderer_.destroy_mesh(handle); });
 }
@@ -162,14 +176,19 @@ void GPUResourceRegistry::invalidate(TextureAssetID id) {
     invalidate_entry(textures_, id, "texture", [this](auto handle) { renderer_.destroy_texture(handle); });
 }
 
+void GPUResourceRegistry::invalidate(FontAssetID id) {
+    invalidate_entry(fonts_, id, "font", [this](auto handle) { renderer_.destroy_texture(handle); });
+}
+
 void GPUResourceRegistry::clear() {
-    if (!meshes_.empty() || !materials_.empty() || !textures_.empty()) {
-        base::log::debug("[asset][gpu] releasing GPU cache ({} meshes, {} materials, {} textures)",
-                          meshes_.size(), materials_.size(),textures_.size());
+    if (!meshes_.empty() || !materials_.empty() || !textures_.empty() || !fonts_.empty()) {
+        base::log::debug("[asset][gpu] releasing GPU cache ({} meshes, {} materials, {} textures, {} fonts)",
+                          meshes_.size(), materials_.size(), textures_.size(), fonts_.size());
     }
 
     release_all(meshes_,    [this](auto handle) { renderer_.destroy_mesh(handle);     });
     release_all(textures_,  [this](auto handle) { renderer_.destroy_texture(handle);  });
+    release_all(fonts_,     [this](auto handle) { renderer_.destroy_texture(handle);  });
     release_all(materials_, [this](auto handle) { renderer_.destroy_material(handle); });
 }
 

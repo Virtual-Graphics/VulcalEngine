@@ -31,12 +31,14 @@ struct MaterialAssetTag;
 struct TextureAssetTag;
 struct PrefabAssetTag;
 struct AudioAssetTag;
+struct FontAssetTag;
 
 using MeshAssetID     = AssetID<MeshAssetTag>;
 using MaterialAssetID = AssetID<MaterialAssetTag>;
 using TextureAssetID  = AssetID<TextureAssetTag>;
 using PrefabAssetID   = AssetID<PrefabAssetTag>;
 using AudioAssetID    = AssetID<AudioAssetTag>;
+using FontAssetID     = AssetID<FontAssetTag>;
 
 } // namespace vulcal::asset
 

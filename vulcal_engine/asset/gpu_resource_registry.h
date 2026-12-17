@@ -1,6 +1,7 @@
 #pragma once
 
 #include "asset/asset_id.h"
+#include "asset/res/font_asset.h"
 #include "asset/res/material_asset.h"
 #include "render/resources/material.h"
 #include "render/resources/mesh_data.h"
@@ -33,14 +34,17 @@ public:
     vulchovy::render::MeshHandle resolve(MeshAssetID id);
     vulchovy::render::MaterialHandle resolve(MaterialAssetID id);
     vulchovy::render::TextureHandle resolve(TextureAssetID id);
+    vulchovy::render::TextureHandle resolve(FontAssetID id);
 
-    // Returns cached CPU MeshData if already resolved, or nullptr.
+    // Returns cached CPU MeshData / FontData if already resolved, or nullptr.
     const vulchovy::render::MeshData* find_mesh_data(MeshAssetID id) const;
+    const FontData* find_font_data(FontAssetID id) const;
 
     // Releases GPU handles; CPU data remains in AssetManager.
     void invalidate(MeshAssetID id);
     void invalidate(MaterialAssetID id);
     void invalidate(TextureAssetID id);
+    void invalidate(FontAssetID id);
     void clear();
 
 private:
@@ -57,12 +61,17 @@ private:
         std::shared_ptr<const vulchovy::render::TextureData> source_;
         vulchovy::render::TextureHandle handle_;
     };
+    struct FontEntry {
+        std::shared_ptr<const FontData> source_;
+        vulchovy::render::TextureHandle handle_;
+    };
 
     AssetManager& assets_;
     vulchovy::render::Renderer& renderer_;
     std::unordered_map<MeshAssetID, MeshEntry> meshes_;
     std::unordered_map<MaterialAssetID, MaterialEntry> materials_;
     std::unordered_map<TextureAssetID, TextureEntry> textures_;
+    std::unordered_map<FontAssetID, FontEntry> fonts_;
 };
 
 } // namespace vulcal::asset

@@ -437,6 +437,8 @@ void EditorLayer::on_render() {
                 }
                 const auto main = vulchovy::render::import_render_attachments(fg, "Viewport", viewport_.attachments());
                 bb.add<vulchovy::render::MainTargetData>(main);
+                options.viewport_width_  = main.width;
+                options.viewport_height_ = main.height;
                 const auto render_data = extractor_->extract(context_.scene(), options);
                 renderer_->add_scene_passes(fg, bb, render_data);
 

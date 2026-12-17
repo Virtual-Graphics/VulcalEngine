@@ -260,6 +260,12 @@ void EditorActions::import_model_asset(const std::filesystem::path& path) {
             case vulcal::asset::AssetType::Audio:
                 assets_.invalidate(vulcal::asset::AudioAssetID{ sub.id });
                 break;
+            case vulcal::asset::AssetType::Font: {
+                const vulcal::asset::FontAssetID sub_id{ sub.id };
+                gpu_resources_.invalidate(sub_id);
+                assets_.invalidate(sub_id);
+                break;
+            }
         }
     }
     const auto prefab = assets_.load_prefab(id);

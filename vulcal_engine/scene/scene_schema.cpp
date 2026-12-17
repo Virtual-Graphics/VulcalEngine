@@ -73,6 +73,25 @@ SceneSchema::SceneSchema() {
             .value("circle", Collider2DShape::Circle)
             .value("capsule", Collider2DShape::Capsule);
 
+    registry_.type<UIScaleMode>("vulcal.ui_scale_mode")
+            .value("constant_pixel_size", UIScaleMode::ConstantPixelSize)
+            .value("scale_with_screen_size", UIScaleMode::ScaleWithScreenSize);
+
+    registry_.type<TextHAlign>("vulcal.text_h_align")
+            .value("left", TextHAlign::Left)
+            .value("center", TextHAlign::Center)
+            .value("right", TextHAlign::Right);
+
+    registry_.type<TextVAlign>("vulcal.text_v_align")
+            .value("top", TextVAlign::Top)
+            .value("middle", TextVAlign::Middle)
+            .value("bottom", TextVAlign::Bottom);
+
+    registry_.type<BillboardMode>("vulcal.billboard_mode")
+            .value("none", BillboardMode::None)
+            .value("spherical", BillboardMode::Spherical)
+            .value("cylindrical", BillboardMode::Cylindrical);
+
     component<TransformComponent>("vulcal.transform", "transform")
             .display_name("Transform")
             .property("translation", &TransformComponent::translation_, Script{}, DisplayName{ "Position" }, Step{ 0.05 })
@@ -240,6 +259,57 @@ SceneSchema::SceneSchema() {
             .property("friction", &Collider2DComponent::friction_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Friction" })
             .property("restitution", &Collider2DComponent::restitution_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Restitution" })
             .property("is_trigger", &Collider2DComponent::is_trigger_, Script{}, DisplayName{ "Is Trigger" });
+
+    component<UICanvasComponent>("vulcal.ui_canvas", "ui_canvas")
+            .display_name("UI Canvas")
+            .attribute(ScriptAttachable{})
+            .property("scale_mode", &UICanvasComponent::scale_mode_, Script{}, EnumFallback{ "scale_with_screen_size" }, DisplayName{ "Scale Mode" })
+            .property("reference_resolution", &UICanvasComponent::reference_resolution_, Script{}, DisplayName{ "Reference Resolution" })
+            .property("match_width_or_height", &UICanvasComponent::match_width_or_height_, Script{}, Range{ 0, 1 }, Step{ 0.05 }, DisplayName{ "Match Width/Height" })
+            .property("sorting_order", &UICanvasComponent::sorting_order_, Script{}, DisplayName{ "Sorting Order" });
+
+    component<RectTransformComponent>("vulcal.rect_transform", "rect_transform")
+            .display_name("Rect Transform")
+            .attribute(ScriptAttachable{})
+            .property("anchor_min", &RectTransformComponent::anchor_min_, Script{}, Step{ 0.05 }, DisplayName{ "Anchor Min" })
+            .property("anchor_max", &RectTransformComponent::anchor_max_, Script{}, Step{ 0.05 }, DisplayName{ "Anchor Max" })
+            .property("anchored_position", &RectTransformComponent::anchored_position_, Script{}, Step{ 1.0 }, DisplayName{ "Anchored Position" })
+            .property("size_delta", &RectTransformComponent::size_delta_, Script{}, Step{ 1.0 }, DisplayName{ "Size Delta" })
+            .property("pivot", &RectTransformComponent::pivot_, Script{}, Step{ 0.05 }, DisplayName{ "Pivot" });
+
+    component<UIImageComponent>("vulcal.ui_image", "ui_image")
+            .display_name("UI Image")
+            .attribute(ScriptAttachable{})
+            .property("texture_asset_id", &UIImageComponent::texture_asset_id_, Script{ .read_only_ = true }, DisplayName{ "Texture Asset" })
+            .property("color", &UIImageComponent::color_, Script{}, Color{})
+            .property("uv_rect", &UIImageComponent::uv_rect_, Script{}, DisplayName{ "UV Rect" })
+            .property("sorting_order", &UIImageComponent::sorting_order_, Script{}, DisplayName{ "Sorting Order" })
+            .property("visible", &UIImageComponent::visible_, Script{});
+
+    component<UITextComponent>("vulcal.ui_text", "ui_text")
+            .display_name("UI Text")
+            .attribute(ScriptAttachable{})
+            .property("font_asset_id", &UITextComponent::font_asset_id_, Script{ .read_only_ = true }, DisplayName{ "Font Asset" })
+            .property("text", &UITextComponent::text_, Script{})
+            .property("font_size", &UITextComponent::font_size_, Script{}, Range{ 1, 512 }, Step{ 1.0 }, DisplayName{ "Font Size" })
+            .property("color", &UITextComponent::color_, Script{}, Color{})
+            .property("h_align", &UITextComponent::h_align_, Script{}, EnumFallback{ "left" }, DisplayName{ "Horizontal Align" })
+            .property("v_align", &UITextComponent::v_align_, Script{}, EnumFallback{ "top" }, DisplayName{ "Vertical Align" })
+            .property("sorting_order", &UITextComponent::sorting_order_, Script{}, DisplayName{ "Sorting Order" })
+            .property("visible", &UITextComponent::visible_, Script{});
+
+    component<WorldTextComponent>("vulcal.world_text", "world_text")
+            .display_name("World Text")
+            .attribute(ScriptAttachable{})
+            .property("font_asset_id", &WorldTextComponent::font_asset_id_, Script{ .read_only_ = true }, DisplayName{ "Font Asset" })
+            .property("text", &WorldTextComponent::text_, Script{})
+            .property("font_size", &WorldTextComponent::font_size_, Script{}, Range{ 0.01, 100 }, Step{ 0.05 }, DisplayName{ "Font Size" })
+            .property("color", &WorldTextComponent::color_, Script{}, Color{})
+            .property("h_align", &WorldTextComponent::h_align_, Script{}, EnumFallback{ "center" }, DisplayName{ "Horizontal Align" })
+            .property("v_align", &WorldTextComponent::v_align_, Script{}, EnumFallback{ "middle" }, DisplayName{ "Vertical Align" })
+            .property("billboard", &WorldTextComponent::billboard_, Script{}, EnumFallback{ "spherical" }, DisplayName{ "Billboard" })
+            .property("sorting_order", &WorldTextComponent::sorting_order_, Script{}, DisplayName{ "Sorting Order" })
+            .property("visible", &WorldTextComponent::visible_, Script{});
 }
 
 const SceneSchema& scene_schema() {

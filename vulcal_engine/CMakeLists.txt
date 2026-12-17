@@ -1,3 +1,7 @@
+if(NOT TARGET stb::stb_image)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb" "${CMAKE_BINARY_DIR}/third_party/stb")
+endif()
+
 file(GLOB_RECURSE VULCAL_ENGINE_SOURCES CONFIGURE_DEPENDS
     RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
@@ -23,6 +27,7 @@ target_link_libraries(vulcal_engine PUBLIC
     Lua::Lua
     sol2::sol2
     vulcal::miniz
+    stb::stb_image
 )
 
 if (VULCAL_ENABLE_PROFILING)

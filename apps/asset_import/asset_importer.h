@@ -9,7 +9,7 @@ namespace apps::asset_import {
 
 using ImportedAssetID =
         std::variant<vulcal::asset::MeshAssetID, vulcal::asset::MaterialAssetID, vulcal::asset::TextureAssetID,
-                     vulcal::asset::PrefabAssetID, vulcal::asset::AudioAssetID>;
+                     vulcal::asset::PrefabAssetID, vulcal::asset::AudioAssetID, vulcal::asset::FontAssetID>;
 
 class AssetImporter {
 public:

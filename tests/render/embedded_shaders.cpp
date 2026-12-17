@@ -18,6 +18,8 @@ TEST(EmbeddedShaders, MatchOriginalSources) {
         std::pair{           "shadow.frag",           shaders::shadow_frag },
         std::pair{           "sprite.vert",           shaders::sprite_vert },
         std::pair{           "sprite.frag",           shaders::sprite_frag },
+        std::pair{               "ui.vert",               shaders::ui_vert },
+        std::pair{               "ui.frag",               shaders::ui_frag },
         std::pair{             "fxaa.frag",             shaders::fxaa_frag },
         std::pair{              "taa.frag",              shaders::taa_frag },
         std::pair{             "gtao.frag",             shaders::gtao_frag },

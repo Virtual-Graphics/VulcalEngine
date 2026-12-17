@@ -63,6 +63,11 @@ void bind_all(LuaBindingContext& context) {
     shortcut("collider3d", "collider3d");
     shortcut("rigidbody2d", "rigidbody2d");
     shortcut("collider2d", "collider2d");
+    shortcut("ui_canvas", "ui_canvas");
+    shortcut("rect_transform", "rect_transform");
+    shortcut("ui_image", "ui_image");
+    shortcut("ui_text", "ui_text");
+    shortcut("world_text", "world_text");
     entity.set_function("add_sprite", sol::overload(
         [](BoundEntity& self) { return self.add_sprite({}); }, &BoundEntity::add_sprite));
     entity.set_function("add_mesh", &BoundEntity::add_mesh);
@@ -75,8 +80,18 @@ void bind_all(LuaBindingContext& context) {
     entity.set_function("add_collider2d", [](BoundEntity& self) { return self.add_component("collider2d"); });
     entity.set_function("add_camera", [](BoundEntity& self) { return self.add_component("camera"); });
     entity.set_function("add_light", [](BoundEntity& self) { return self.add_component("light"); });
+    entity.set_function("add_ui_canvas", [](BoundEntity& self) { return self.add_component("ui_canvas"); });
+    entity.set_function("add_rect_transform", [](BoundEntity& self) { return self.add_component("rect_transform"); });
+    entity.set_function("add_ui_image", [](BoundEntity& self) { return self.add_component("ui_image"); });
+    entity.set_function("add_ui_text", [](BoundEntity& self) { return self.add_component("ui_text"); });
+    entity.set_function("add_world_text", [](BoundEntity& self) { return self.add_component("world_text"); });
     entity.set_function("remove_camera", [](BoundEntity& self) { return self.remove_component("camera"); });
     entity.set_function("remove_light", [](BoundEntity& self) { return self.remove_component("light"); });
+    entity.set_function("remove_ui_canvas", [](BoundEntity& self) { return self.remove_component("ui_canvas"); });
+    entity.set_function("remove_rect_transform", [](BoundEntity& self) { return self.remove_component("rect_transform"); });
+    entity.set_function("remove_ui_image", [](BoundEntity& self) { return self.remove_component("ui_image"); });
+    entity.set_function("remove_ui_text", [](BoundEntity& self) { return self.remove_component("ui_text"); });
+    entity.set_function("remove_world_text", [](BoundEntity& self) { return self.remove_component("world_text"); });
     entity.set_function("remove_sprite", [](BoundEntity& self) { return self.remove_component("sprite_renderer"); });
     entity.set_function("remove_mesh", [](BoundEntity& self) { return self.remove_component("mesh_renderer"); });
     entity.set_function("remove_audio_source", [](BoundEntity& self) { return self.remove_component("audio_source"); });

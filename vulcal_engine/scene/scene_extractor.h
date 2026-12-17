@@ -30,6 +30,9 @@ public:
         std::optional<vulchovy::render::CameraData> camera_override_;
         // Aspect ratio of the render target. Required when extracting a scene camera.
         float aspect_ = 0.0f;
+        // Optional pixel dimensions of the render target for screen-space UI layout.
+        std::uint32_t viewport_width_  = 0;
+        std::uint32_t viewport_height_ = 0;
     };
 
     vulchovy::render::RenderData extract(const Scene& scene, float aspect) const;

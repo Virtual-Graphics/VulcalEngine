@@ -82,9 +82,13 @@ void PlayerLayer::on_render() {
     }
 
     const auto aspect = static_cast<float>(window.width()) / static_cast<float>(window.height());
+    vulcal::scene::SceneExtractor::Options options;
+    options.aspect_          = aspect;
+    options.viewport_width_  = window.width();
+    options.viewport_height_ = window.height();
     renderer_->begin_frame();
     try {
-        renderer_->render(extractor_->extract(*scene_, aspect), window.width(), window.height());
+        renderer_->render(extractor_->extract(*scene_, options), window.width(), window.height());
     } catch (...) {
         renderer_->abort_frame();
         throw;

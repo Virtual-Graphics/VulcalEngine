@@ -7,7 +7,9 @@
 #include "base/math.h"
 #include "scene/components.h"
 #include "scene/scene.h"
+#include "scene/text_layout.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 #include <unordered_map>
@@ -88,6 +90,115 @@ CameraSelection find_camera(const Scene& scene, const WorldTransformMap& world_t
     }
 
     return result;
+}
+
+struct UIRect {
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+};
+
+UIRect compute_rect_transform(const UIRect& parent, const RectTransformComponent& rt) {
+    const float ax0 = parent.x + parent.w * rt.anchor_min_.x;
+    const float ax1 = parent.x + parent.w * rt.anchor_max_.x;
+    const float ay0 = parent.y + parent.h * rt.anchor_min_.y;
+    const float ay1 = parent.y + parent.h * rt.anchor_max_.y;
+
+    const float w = (ax1 - ax0) + rt.size_delta_.x;
+    const float h = (ay1 - ay0) + rt.size_delta_.y;
+    const float x = ax0 + (ax1 - ax0) * rt.pivot_.x + rt.anchored_position_.x - w * rt.pivot_.x;
+    const float y = ay0 + (ay1 - ay0) * rt.pivot_.y + rt.anchored_position_.y - h * rt.pivot_.y;
+    return UIRect{ x, y, w, h };
+}
+
+void extract_ui_subtree(const entt::registry& registry, entt::entity entity, const UIRect& parent_rect,
+                        float scale_factor, std::int32_t canvas_order,
+                        asset::GPUResourceRegistry& gpu_resources,
+                        std::vector<vulchovy::render::UIQuadItem>& out_quads) {
+    if (!registry.valid(entity)) return;
+
+    UIRect current_rect = parent_rect;
+    if (const auto* rt = registry.try_get<RectTransformComponent>(entity)) {
+        current_rect = compute_rect_transform(parent_rect, *rt);
+    }
+
+    const UIRect pixel_rect{
+        current_rect.x * scale_factor,
+        current_rect.y * scale_factor,
+        current_rect.w * scale_factor,
+        current_rect.h * scale_factor,
+    };
+
+    if (const auto* img = registry.try_get<UIImageComponent>(entity); img && img->visible_) {
+        vulchovy::render::TextureHandle tex{};
+        bool valid_tex = true;
+        if (!img->texture_asset_id_.is_nil()) {
+            tex = gpu_resources.resolve(img->texture_asset_id_);
+            valid_tex = (tex.value_ != 0);
+        }
+        if (valid_tex) {
+            out_quads.push_back(vulchovy::render::UIQuadItem{
+                .texture_       = tex,
+                .rect_          = { pixel_rect.x, pixel_rect.y, pixel_rect.w, pixel_rect.h },
+                .uv_rect_       = img->uv_rect_,
+                .color_         = img->color_,
+                .sorting_order_ = canvas_order * 1000 + img->sorting_order_,
+                .shader_mode_   = vulchovy::render::UIShaderMode::Image,
+            });
+        }
+    }
+
+    if (const auto* txt = registry.try_get<UITextComponent>(entity);
+        txt && txt->visible_ && !txt->font_asset_id_.is_nil() && !txt->text_.empty()) {
+        const auto tex = gpu_resources.resolve(txt->font_asset_id_);
+        const auto* font = gpu_resources.find_font_data(txt->font_asset_id_);
+        if (tex.value_ != 0 && font != nullptr) {
+            float origin_x = pixel_rect.x;
+            switch (txt->h_align_) {
+                case TextHAlign::Left:   origin_x = pixel_rect.x; break;
+                case TextHAlign::Center: origin_x = pixel_rect.x + pixel_rect.w * 0.5f; break;
+                case TextHAlign::Right:  origin_x = pixel_rect.x + pixel_rect.w; break;
+            }
+            float origin_y = pixel_rect.y;
+            switch (txt->v_align_) {
+                case TextVAlign::Top:    origin_y = pixel_rect.y; break;
+                case TextVAlign::Middle: origin_y = pixel_rect.y + pixel_rect.h * 0.5f; break;
+                case TextVAlign::Bottom: origin_y = pixel_rect.y + pixel_rect.h; break;
+            }
+
+            const auto quads = TextLayout::layout(*font, txt->text_, TextLayoutOptions{
+                .font_size_ = txt->font_size_ * scale_factor,
+                .h_align_   = txt->h_align_,
+                .v_align_   = txt->v_align_,
+                .y_up_      = false,
+            });
+
+            const auto mode = font->mode_ == asset::FontAtlasMode::MSDF
+                ? vulchovy::render::UIShaderMode::MSDF
+                : vulchovy::render::UIShaderMode::Image;
+            const std::int32_t order = canvas_order * 1000 + txt->sorting_order_;
+
+            for (const auto& q : quads) {
+                out_quads.push_back(vulchovy::render::UIQuadItem{
+                    .texture_       = tex,
+                    .rect_          = { origin_x + q.rect_.x, origin_y + q.rect_.y,
+                                        q.rect_.z - q.rect_.x, q.rect_.w - q.rect_.y },
+                    .uv_rect_       = q.uv_rect_,
+                    .color_         = txt->color_,
+                    .sorting_order_ = order,
+                    .shader_mode_   = mode,
+                    .px_range_      = font->px_range_,
+                });
+            }
+        }
+    }
+
+    if (const auto* hierarchy = registry.try_get<HierarchyComponent>(entity)) {
+        for (const auto child : hierarchy->children_) {
+            extract_ui_subtree(registry, child, current_rect, scale_factor, canvas_order, gpu_resources, out_quads);
+        }
+    }
 }
 
 } // namespace
@@ -237,6 +348,120 @@ vulchovy::render::RenderData SceneExtractor::extract(const Scene& scene, const O
             .world_transform_ = lookup_world_transform(world_transforms, entity, transform).matrix_,
             .entity_id_       = entt::to_integral(entity) + 1u,
         });
+    }
+
+    // 3D World Text & Billboards (rendered via SpritePass in world space).
+    const auto world_text_view = scene.registry().view<const TransformComponent, const WorldTextComponent>();
+    for (const auto entity : world_text_view) {
+        const auto& transform = world_text_view.get<const TransformComponent>(entity);
+        const auto& wt        = world_text_view.get<const WorldTextComponent>(entity);
+        if (!wt.visible_ || wt.font_asset_id_.is_nil() || wt.text_.empty() || !gpu_resources_) {
+            continue;
+        }
+
+        const auto tex   = gpu_resources_->resolve(wt.font_asset_id_);
+        const auto* font = gpu_resources_->find_font_data(wt.font_asset_id_);
+        if (tex.value_ == 0 || font == nullptr) continue;
+
+        const auto world     = lookup_world_transform(world_transforms, entity, transform);
+        const glm::vec3 pos  = glm::vec3(world.matrix_[3]);
+        const float sx       = glm::length(glm::vec3(world.matrix_[0]));
+        const float sy       = glm::length(glm::vec3(world.matrix_[1]));
+        const float sz       = glm::length(glm::vec3(world.matrix_[2]));
+
+        glm::vec3 right{ 1.0f, 0.0f, 0.0f };
+        glm::vec3 up{ 0.0f, 1.0f, 0.0f };
+        glm::vec3 forward{ 0.0f, 0.0f, 1.0f };
+
+        if (wt.billboard_ == BillboardMode::None) {
+            right   = world.rotation_ * right;
+            up      = world.rotation_ * up;
+            forward = world.rotation_ * forward;
+        } else if (wt.billboard_ == BillboardMode::Spherical) {
+            glm::vec3 dir = data.camera_.position_ - pos;
+            if (glm::dot(dir, dir) > 1e-6f) {
+                forward = glm::normalize(dir);
+            }
+            const glm::vec3 raw_cam_up{ data.camera_.view_[0][1], data.camera_.view_[1][1], data.camera_.view_[2][1] };
+            const glm::vec3 cam_up = glm::length(raw_cam_up) > 1e-6f
+                ? glm::normalize(raw_cam_up)
+                : glm::vec3(0.0f, 1.0f, 0.0f);
+            right = glm::cross(cam_up, forward);
+            if (glm::dot(right, right) > 1e-6f) {
+                right = glm::normalize(right);
+            } else {
+                right = glm::vec3(1.0f, 0.0f, 0.0f);
+            }
+            up = glm::cross(forward, right);
+        } else { // Cylindrical (Y-axis locked)
+            glm::vec3 dir = data.camera_.position_ - pos;
+            dir.y = 0.0f;
+            if (glm::dot(dir, dir) > 1e-6f) {
+                forward = glm::normalize(dir);
+            }
+            up    = glm::vec3(0.0f, 1.0f, 0.0f);
+            right = glm::normalize(glm::cross(up, forward));
+        }
+
+        const auto quads = TextLayout::layout(*font, wt.text_, TextLayoutOptions{
+            .font_size_ = wt.font_size_,
+            .h_align_   = wt.h_align_,
+            .v_align_   = wt.v_align_,
+            .y_up_      = true,
+        });
+
+        const std::uint32_t eid = entt::to_integral(entity) + 1u;
+        for (const auto& q : quads) {
+            const float qw = (q.rect_.z - q.rect_.x) * sx;
+            const float qh = (q.rect_.w - q.rect_.y) * sy;
+            const float cx = (q.rect_.x + q.rect_.z) * 0.5f * sx;
+            const float cy = (q.rect_.y + q.rect_.w) * 0.5f * sy;
+
+            glm::mat4 m{ 1.0f };
+            m[0] = glm::vec4(right * qw, 0.0f);
+            m[1] = glm::vec4(up * qh, 0.0f);
+            m[2] = glm::vec4(forward * sz, 0.0f);
+            m[3] = glm::vec4(pos + right * cx + up * cy, 1.0f);
+
+            data.sprites_.push_back(vulchovy::render::SpriteItem{
+                .texture_         = tex,
+                .color_           = wt.color_,
+                .uv_rect_         = q.uv_rect_,
+                .pivot_           = { 0.5f, 0.5f },
+                .sorting_order_   = wt.sorting_order_,
+                .world_transform_ = m,
+                .entity_id_       = eid,
+            });
+        }
+    }
+
+    // Screen-space 2D UI (drawn by UIPass after post-processing).
+    if (gpu_resources_) {
+        float vp_w = static_cast<float>(options.viewport_width_);
+        float vp_h = static_cast<float>(options.viewport_height_);
+        if (vp_w <= 0.0f || vp_h <= 0.0f) {
+            const float aspect = (std::isfinite(options.aspect_) && options.aspect_ > 0.0f)
+                ? options.aspect_
+                : (16.0f / 9.0f);
+            vp_h = 720.0f;
+            vp_w = vp_h * aspect;
+        }
+
+        const auto canvas_view = scene.registry().view<const UICanvasComponent>();
+        for (const auto canvas_entity : canvas_view) {
+            const auto& canvas = canvas_view.get<const UICanvasComponent>(canvas_entity);
+            float scale_factor = 1.0f;
+            if (canvas.scale_mode_ == UIScaleMode::ScaleWithScreenSize &&
+                canvas.reference_resolution_.x > 0.0f && canvas.reference_resolution_.y > 0.0f) {
+                const float log_w = std::log2(vp_w / canvas.reference_resolution_.x);
+                const float log_h = std::log2(vp_h / canvas.reference_resolution_.y);
+                const float t     = std::clamp(canvas.match_width_or_height_, 0.0f, 1.0f);
+                scale_factor      = std::exp2(log_w + (log_h - log_w) * t);
+            }
+            const UIRect canvas_rect{ 0.0f, 0.0f, vp_w / scale_factor, vp_h / scale_factor };
+            extract_ui_subtree(scene.registry(), canvas_entity, canvas_rect, scale_factor,
+                               canvas.sorting_order_, *gpu_resources_, data.ui_quads_);
+        }
     }
 
     return data;
