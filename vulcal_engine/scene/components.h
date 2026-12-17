@@ -108,6 +108,8 @@ struct EnvironmentComponent {
     bool ao_enabled_       = true;
     float ao_radius_       = 0.5f;
     float ao_intensity_    = 1.0f;
+    bool cas_enabled_      = false;
+    float cas_sharpness_   = 0.5f;
     float bloom_threshold_ = 1.0f;
     float bloom_intensity_ = 0.35f;
     float exposure_        = 1.0f;

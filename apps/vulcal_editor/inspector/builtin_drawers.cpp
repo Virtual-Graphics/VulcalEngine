@@ -125,6 +125,10 @@ bool environment(const InspectorGroup& group) {
     changed |= group.draw("ao_radius");
     changed |= group.draw("ao_intensity");
     ImGui::EndDisabled();
+    changed |= group.draw("cas_enabled");
+    ImGui::BeginDisabled(!environment.cas_enabled_);
+    changed |= group.draw("cas_sharpness");
+    ImGui::EndDisabled();
     return changed;
 }
 

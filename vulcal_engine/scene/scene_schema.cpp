@@ -151,7 +151,12 @@ SceneSchema::SceneSchema() {
                       Range{ 0.05, 5.0 }, Step{ 0.05 })
             .property("ao_intensity", &EnvironmentComponent::ao_intensity_,
                       Script{}, OptionalField{}, DisplayName{ "AO Intensity" },
-                      Range{ 0.0, 3.0 }, Step{ 0.05 });
+                      Range{ 0.0, 3.0 }, Step{ 0.05 })
+            .property("cas_enabled", &EnvironmentComponent::cas_enabled_,
+                      Script{}, OptionalField{}, DisplayName{ "Sharpening (CAS)" })
+            .property("cas_sharpness", &EnvironmentComponent::cas_sharpness_,
+                      Script{}, OptionalField{}, DisplayName{ "Sharpness" },
+                      Range{ 0.0, 1.0 }, Step{ 0.02 });
 
     component<ScriptComponent>("vulcal.script", "script")
             .display_name("Script")

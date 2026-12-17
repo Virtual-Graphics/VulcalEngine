@@ -121,6 +121,8 @@ vulchovy::render::Environment SceneExtractor::make_environment(const Environment
         .ao_enabled_      = environment.ao_enabled_,
         .ao_radius_       = environment.ao_radius_,
         .ao_intensity_    = environment.ao_intensity_,
+        .cas_enabled_     = environment.cas_enabled_,
+        .cas_sharpness_   = environment.cas_sharpness_,
     };
 }
 
