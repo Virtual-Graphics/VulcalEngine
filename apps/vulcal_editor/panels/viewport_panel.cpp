@@ -139,7 +139,7 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
             if (target_) {
                 target_->resize(width, height);
             } else {
-                target_.emplace(device, vulchovy::render::RenderTarget::Spec{ .width = width, .height = height, .sample_color = true });
+                target_.emplace(device, vulchovy::render::RenderTarget::Spec{ .width = width, .height = height, .sample_color = true, .sample_depth = true });
             }
             const bool bottom_left = renderer.texture_origin_bottom_left();
             ImGui::Image(renderer.texture_ref(*target_->sampled_color_view()), size, { 0.0f, bottom_left ? 1.0f : 0.0f }, { 1.0f, bottom_left ? 0.0f : 1.0f });

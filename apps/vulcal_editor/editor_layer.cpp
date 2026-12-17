@@ -116,6 +116,7 @@ void EditorLayer::play() {
     if (context_.playing()) return;
     viewport_.release_camera();
     context_.begin_play();
+    if (renderer_) renderer_->reset_temporal_history();
     if (!context_.uses_primary_camera()) {
         base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
     }
@@ -137,6 +138,7 @@ void EditorLayer::stop() {
     if (audio_system_) audio_system_->stop();
     if (actions_) actions_->stop_audio_preview();
     context_.end_play();
+    if (renderer_) renderer_->reset_temporal_history();
 }
 
 void EditorLayer::on_attach() {

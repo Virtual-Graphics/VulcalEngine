@@ -43,6 +43,11 @@ SceneSchema::SceneSchema() {
             .value("directional", LightType::Directional)
             .value("point", LightType::Point);
 
+    registry_.type<AntiAliasingMode>("vulcal.anti_aliasing_mode")
+            .value("none", AntiAliasingMode::None)
+            .value("fxaa", AntiAliasingMode::FXAA)
+            .value("taa", AntiAliasingMode::TAA);
+
     registry_.type<audio::AudioBus>("vulcal.audio_bus")
             .value("master", audio::AudioBus::Master)
             .value("music", audio::AudioBus::Music)
@@ -137,8 +142,8 @@ SceneSchema::SceneSchema() {
             .property("ibl_intensity", &EnvironmentComponent::ibl_intensity_,
                       Script{}, OptionalField{}, DisplayName{ "IBL Intensity" },
                       Range{ 0, 10 }, Step{ 0.02 })
-            .property("fxaa_enabled", &EnvironmentComponent::fxaa_enabled_,
-                      Script{}, OptionalField{}, DisplayName{ "FXAA" });
+            .property("anti_aliasing", &EnvironmentComponent::anti_aliasing_,
+                      Script{}, OptionalField{}, EnumFallback{ "fxaa" }, DisplayName{ "Anti-Aliasing" });
 
     component<ScriptComponent>("vulcal.script", "script")
             .display_name("Script")
