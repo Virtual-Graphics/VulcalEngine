@@ -23,6 +23,79 @@
 #include <utility>
 
 namespace editor {
+namespace {
+
+void apply_modern_editor_style() {
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowRounding       = 6.0f;
+    style.ChildRounding        = 6.0f;
+    style.FrameRounding        = 5.0f;
+    style.PopupRounding        = 6.0f;
+    style.ScrollbarRounding    = 8.0f;
+    style.GrabRounding         = 4.0f;
+    style.TabRounding          = 5.0f;
+    style.WindowBorderSize     = 1.0f;
+    style.ChildBorderSize      = 1.0f;
+    style.PopupBorderSize      = 1.0f;
+    style.FrameBorderSize      = 0.0f;
+    style.TabBorderSize        = 0.0f;
+    style.DockingSeparatorSize = 2.0f;
+    style.ScrollbarSize        = 12.0f;
+    style.GrabMinSize          = 10.0f;
+
+    ImVec4* c = style.Colors;
+    c[ImGuiCol_Text]                  = { 0.91f, 0.93f, 0.96f, 1.00f };
+    c[ImGuiCol_TextDisabled]          = { 0.50f, 0.54f, 0.62f, 1.00f };
+    c[ImGuiCol_WindowBg]              = { 0.10f, 0.11f, 0.13f, 1.00f };
+    c[ImGuiCol_ChildBg]               = { 0.09f, 0.10f, 0.12f, 1.00f };
+    c[ImGuiCol_PopupBg]               = { 0.12f, 0.13f, 0.16f, 0.98f };
+    c[ImGuiCol_Border]                = { 0.18f, 0.20f, 0.25f, 1.00f };
+    c[ImGuiCol_BorderShadow]          = { 0.00f, 0.00f, 0.00f, 0.00f };
+    c[ImGuiCol_FrameBg]               = { 0.14f, 0.16f, 0.20f, 1.00f };
+    c[ImGuiCol_FrameBgHovered]        = { 0.18f, 0.20f, 0.25f, 1.00f };
+    c[ImGuiCol_FrameBgActive]         = { 0.22f, 0.25f, 0.31f, 1.00f };
+    c[ImGuiCol_TitleBg]               = { 0.07f, 0.08f, 0.10f, 1.00f };
+    c[ImGuiCol_TitleBgActive]         = { 0.10f, 0.11f, 0.13f, 1.00f };
+    c[ImGuiCol_TitleBgCollapsed]      = { 0.07f, 0.08f, 0.10f, 0.75f };
+    c[ImGuiCol_MenuBarBg]             = { 0.08f, 0.09f, 0.11f, 1.00f };
+    c[ImGuiCol_ScrollbarBg]           = { 0.08f, 0.09f, 0.11f, 0.60f };
+    c[ImGuiCol_ScrollbarGrab]         = { 0.24f, 0.27f, 0.33f, 1.00f };
+    c[ImGuiCol_ScrollbarGrabHovered]  = { 0.31f, 0.35f, 0.42f, 1.00f };
+    c[ImGuiCol_ScrollbarGrabActive]   = { 0.38f, 0.43f, 0.52f, 1.00f };
+    c[ImGuiCol_CheckMark]             = { 0.23f, 0.51f, 0.96f, 1.00f };
+    c[ImGuiCol_SliderGrab]            = { 0.23f, 0.51f, 0.96f, 1.00f };
+    c[ImGuiCol_SliderGrabActive]      = { 0.38f, 0.65f, 0.98f, 1.00f };
+    c[ImGuiCol_Button]                = { 0.16f, 0.18f, 0.23f, 1.00f };
+    c[ImGuiCol_ButtonHovered]         = { 0.21f, 0.24f, 0.30f, 1.00f };
+    c[ImGuiCol_ButtonActive]          = { 0.23f, 0.51f, 0.96f, 1.00f };
+    c[ImGuiCol_Header]                = { 0.16f, 0.18f, 0.23f, 1.00f };
+    c[ImGuiCol_HeaderHovered]         = { 0.20f, 0.23f, 0.29f, 1.00f };
+    c[ImGuiCol_HeaderActive]          = { 0.23f, 0.51f, 0.96f, 0.85f };
+    c[ImGuiCol_Separator]             = { 0.18f, 0.20f, 0.25f, 1.00f };
+    c[ImGuiCol_SeparatorHovered]      = { 0.23f, 0.51f, 0.96f, 0.78f };
+    c[ImGuiCol_SeparatorActive]       = { 0.23f, 0.51f, 0.96f, 1.00f };
+    c[ImGuiCol_ResizeGrip]            = { 0.23f, 0.51f, 0.96f, 0.20f };
+    c[ImGuiCol_ResizeGripHovered]     = { 0.23f, 0.51f, 0.96f, 0.67f };
+    c[ImGuiCol_ResizeGripActive]      = { 0.23f, 0.51f, 0.96f, 0.95f };
+    c[ImGuiCol_Tab]                   = { 0.09f, 0.10f, 0.12f, 1.00f };
+    c[ImGuiCol_TabHovered]            = { 0.18f, 0.21f, 0.27f, 1.00f };
+    c[ImGuiCol_TabSelected]           = { 0.14f, 0.16f, 0.20f, 1.00f };
+    c[ImGuiCol_TabSelectedOverline]   = { 0.23f, 0.51f, 0.96f, 1.00f };
+    c[ImGuiCol_TabDimmed]             = { 0.08f, 0.09f, 0.11f, 1.00f };
+    c[ImGuiCol_TabDimmedSelected]     = { 0.12f, 0.13f, 0.16f, 1.00f };
+    c[ImGuiCol_DockingPreview]        = { 0.23f, 0.51f, 0.96f, 0.45f };
+    c[ImGuiCol_DockingEmptyBg]        = { 0.07f, 0.08f, 0.10f, 1.00f };
+    c[ImGuiCol_TableHeaderBg]         = { 0.13f, 0.15f, 0.18f, 1.00f };
+    c[ImGuiCol_TableBorderStrong]     = { 0.18f, 0.20f, 0.25f, 1.00f };
+    c[ImGuiCol_TableBorderLight]      = { 0.14f, 0.16f, 0.20f, 1.00f };
+    c[ImGuiCol_TableRowBg]            = { 0.00f, 0.00f, 0.00f, 0.00f };
+    c[ImGuiCol_TableRowBgAlt]         = { 1.00f, 1.00f, 1.00f, 0.025f };
+    c[ImGuiCol_TextSelectedBg]        = { 0.23f, 0.51f, 0.96f, 0.35f };
+    c[ImGuiCol_DragDropTarget]        = { 0.23f, 0.51f, 0.96f, 0.90f };
+    c[ImGuiCol_NavHighlight]          = { 0.23f, 0.51f, 0.96f, 1.00f };
+}
+
+} // namespace
 
 extern const unsigned char kRobotoFontData[];
 extern const std::size_t kRobotoFontDataSize;
@@ -88,12 +161,15 @@ void EditorLayer::on_attach() {
             icon_cfg.FontDataOwnedByAtlas = false;
             icon_cfg.OversampleH          = 2;
             icon_cfg.OversampleV          = 2;
+            icon_cfg.GlyphOffset          = ImVec2{ 0.0f, 2.5f };
+            icon_cfg.GlyphMinAdvanceX     = 16.0f;
             static constexpr ImWchar icon_ranges[] = { ICON_MIN_LC, ICON_MAX_16_LC, 0 };
             io.Fonts->AddFontFromMemoryTTF(
                 const_cast<unsigned char*>(kLucideFontData),
                 static_cast<int>(kLucideFontDataSize),
-                16.0f, &icon_cfg, icon_ranges);
+                15.0f, &icon_cfg, icon_ranges);
         });
+    apply_modern_editor_style();
     auto& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     io.IniFilename                       = "vulcal_editor.ini";

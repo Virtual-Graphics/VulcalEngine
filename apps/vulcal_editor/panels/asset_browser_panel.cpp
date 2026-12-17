@@ -129,7 +129,10 @@ void AssetBrowserPanel::draw_directory_tree(const std::filesystem::path& dir) {
     const std::string label = std::string(ICON_LC_FOLDER " ") + base::path_to_utf8(dir.filename());
     const std::string id    = base::path_to_utf8(dir);
     ImGui::PushID(id.c_str());
-    const bool opened = ImGui::TreeNodeEx(label.c_str(), flags);
+    const auto& style = ImGui::GetStyle();
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2{ style.FramePadding.x, style.FramePadding.y + 2.0f });
+    const bool opened = ImGui::TreeNodeEx(label.c_str(), flags | ImGuiTreeNodeFlags_FramePadding);
+    ImGui::PopStyleVar();
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
         current_dir_ = dir;
         dirty_       = true;
@@ -317,14 +320,23 @@ void AssetBrowserPanel::draw_grid(EditorContext& context, EditorActions* actions
                 dl->AddRectFilled(pos, rect_max, IM_COL32(255, 255, 255, 22), 6.0f);
             }
 
-            const auto vis = visual_for_entry(entry.is_directory, entry.ext);
-            ImFont* font   = ImGui::GetFont();
+            const auto vis     = visual_for_entry(entry.is_directory, entry.ext);
+            ImFont* font       = ImGui::GetFont();
+            const float box_h  = 44.0f;
             const float icon_y = pos.y + 10.0f;
-            const ImVec2 icon_size = font->CalcTextSizeA(kIconSize, FLT_MAX, 0.0f, vis.icon);
-            const ImVec2 icon_pos{
-                pos.x + (size.x - icon_size.x) * 0.5f,
-                icon_y + (44.0f - icon_size.y) * 0.5f,
-            };
+            ImWchar cp         = 0;
+            if ((static_cast<unsigned char>(vis.icon[0]) & 0xF0u) == 0xE0u) {
+                cp = ((static_cast<ImWchar>(vis.icon[0]) & 0x0Fu) << 12) |
+                     ((static_cast<ImWchar>(vis.icon[1]) & 0x3Fu) << 6) |
+                     (static_cast<ImWchar>(vis.icon[2]) & 0x3Fu);
+            }
+            ImVec2 icon_pos{ pos.x + size.x * 0.5f, icon_y + box_h * 0.5f };
+            if (ImFontBaked* baked = font->GetFontBaked(kIconSize)) {
+                if (const ImFontGlyph* glyph = baked->FindGlyphNoFallback(cp)) {
+                    icon_pos.x = std::round(pos.x + (size.x - (glyph->X0 + glyph->X1)) * 0.5f);
+                    icon_pos.y = std::round(icon_y + (box_h - (glyph->Y0 + glyph->Y1)) * 0.5f);
+                }
+            }
             dl->AddText(font, kIconSize, icon_pos, vis.color, vis.icon);
 
             const float text_top = pos.y + 56.0f;
