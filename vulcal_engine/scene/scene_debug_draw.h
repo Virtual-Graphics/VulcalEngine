@@ -15,6 +15,7 @@ struct SceneDebugDrawOptions {
     entt::entity selected_entity                    = entt::null;
     float camera_aspect                             = 16.0f / 9.0f;
     bool colliders_3d                               = true;
+    bool colliders_2d                               = true;
     bool mesh_aabbs                                 = false;
     bool lights                                     = true;
     bool cameras                                    = true;
@@ -25,5 +26,6 @@ struct SceneDebugDrawOptions {
 
 void draw_scene_debug(const Scene& scene, const SceneDebugDrawOptions& options = {});
 void draw_colliders_3d(const Scene& scene, entt::entity filter_entity = entt::null);
+void draw_colliders_2d(const Scene& scene, entt::entity filter_entity = entt::null);
 
 } // namespace vulcal::scene

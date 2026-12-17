@@ -1,6 +1,7 @@
 #include "script/lua/lua_bindings.h"
 
 #include "audio/audio_system.h"
+#include "physics/physics2d/physics_system_2d.h"
 #include "physics/physics3d/physics_system_3d.h"
 #include "script/lua/lua_audio.h"
 #include "script/lua/lua_components.h"
@@ -8,6 +9,7 @@
 #include "script/lua/lua_entity.h"
 #include "script/lua/lua_input.h"
 #include "script/lua/lua_log.h"
+#include "script/lua/lua_physics_2d.h"
 #include "script/lua/lua_physics_3d.h"
 #include "script/lua/lua_scene.h"
 
@@ -59,6 +61,8 @@ void bind_all(LuaBindingContext& context) {
     shortcut("audio_listener", "audio_listener");
     shortcut("rigidbody3d", "rigidbody3d");
     shortcut("collider3d", "collider3d");
+    shortcut("rigidbody2d", "rigidbody2d");
+    shortcut("collider2d", "collider2d");
     entity.set_function("add_sprite", sol::overload(
         [](BoundEntity& self) { return self.add_sprite({}); }, &BoundEntity::add_sprite));
     entity.set_function("add_mesh", &BoundEntity::add_mesh);
@@ -67,6 +71,8 @@ void bind_all(LuaBindingContext& context) {
     entity.set_function("add_audio_listener", [](BoundEntity& self) { return self.add_component("audio_listener"); });
     entity.set_function("add_rigidbody3d", [](BoundEntity& self) { return self.add_component("rigidbody3d"); });
     entity.set_function("add_collider3d", [](BoundEntity& self) { return self.add_component("collider3d"); });
+    entity.set_function("add_rigidbody2d", [](BoundEntity& self) { return self.add_component("rigidbody2d"); });
+    entity.set_function("add_collider2d", [](BoundEntity& self) { return self.add_component("collider2d"); });
     entity.set_function("add_camera", [](BoundEntity& self) { return self.add_component("camera"); });
     entity.set_function("add_light", [](BoundEntity& self) { return self.add_component("light"); });
     entity.set_function("remove_camera", [](BoundEntity& self) { return self.remove_component("camera"); });
@@ -77,6 +83,8 @@ void bind_all(LuaBindingContext& context) {
     entity.set_function("remove_audio_listener", [](BoundEntity& self) { return self.remove_component("audio_listener"); });
     entity.set_function("remove_rigidbody3d", [](BoundEntity& self) { return self.remove_component("rigidbody3d"); });
     entity.set_function("remove_collider3d", [](BoundEntity& self) { return self.remove_component("collider3d"); });
+    entity.set_function("remove_rigidbody2d", [](BoundEntity& self) { return self.remove_component("rigidbody2d"); });
+    entity.set_function("remove_collider2d", [](BoundEntity& self) { return self.remove_component("collider2d"); });
     entity.set_function("apply_force", [physics3d = context.physics3d](const BoundEntity& self, float x, float y, float z) {
         if (!physics3d || !self.valid()) return;
         physics3d->apply_force(self.native_entity(), { x, y, z });
@@ -93,6 +101,23 @@ void bind_all(LuaBindingContext& context) {
     entity.set_function("set_velocity", [physics3d = context.physics3d](const BoundEntity& self, float x, float y, float z) {
         if (!physics3d || !self.valid()) return;
         physics3d->set_velocity(self.native_entity(), { x, y, z });
+    });
+    entity.set_function("apply_force_2d", [physics2d = context.physics2d](const BoundEntity& self, float x, float y) {
+        if (!physics2d || !self.valid()) return;
+        physics2d->apply_force(self.native_entity(), { x, y });
+    });
+    entity.set_function("apply_impulse_2d", [physics2d = context.physics2d](const BoundEntity& self, float x, float y) {
+        if (!physics2d || !self.valid()) return;
+        physics2d->apply_impulse(self.native_entity(), { x, y });
+    });
+    entity.set_function("get_velocity_2d", [physics2d = context.physics2d](const BoundEntity& self) -> std::tuple<float, float> {
+        if (!physics2d || !self.valid()) return { 0.0f, 0.0f };
+        const auto v = physics2d->get_velocity(self.native_entity());
+        return { v.x, v.y };
+    });
+    entity.set_function("set_velocity_2d", [physics2d = context.physics2d](const BoundEntity& self, float x, float y) {
+        if (!physics2d || !self.valid()) return;
+        physics2d->set_velocity(self.native_entity(), { x, y });
     });
     entity.set_function("play_audio", [&scene = context.scene, audio = context.audio](const BoundEntity& self) -> bool {
         if (!audio || !self.valid()) return false;
@@ -136,6 +161,7 @@ void bind_all(LuaBindingContext& context) {
     bind_log(lua);
     bind_debug(lua);
     bind_audio(lua, context.scene, context.audio);
+    bind_physics_2d(lua, context.schema, context.physics2d);
     bind_physics_3d(lua, context.schema, context.physics3d);
 }
 

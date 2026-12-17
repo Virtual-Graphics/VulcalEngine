@@ -144,6 +144,29 @@ bool collider_3d(const InspectorGroup& group) {
     return changed;
 }
 
+bool collider_2d(const InspectorGroup& group) {
+    const auto& collider = group.object_.get<Collider2DComponent>();
+    bool changed         = group.draw("shape");
+    switch (collider.shape_) {
+        case Collider2DShape::Box:
+            changed |= group.draw("half_extents");
+            break;
+        case Collider2DShape::Circle:
+            changed |= group.draw("radius");
+            break;
+        case Collider2DShape::Capsule:
+            changed |= group.draw("radius");
+            changed |= group.draw("height");
+            break;
+    }
+    changed |= group.draw("offset");
+    changed |= group.draw("density");
+    changed |= group.draw("friction");
+    changed |= group.draw("restitution");
+    changed |= group.draw("is_trigger");
+    return changed;
+}
+
 void import_button(const InspectorField& field, void (EditorActions::*action)()) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!field.actions_.can_import_);
@@ -194,6 +217,7 @@ void register_builtin_drawers(PropertyEditor& editor) {
     });
     editor.component<EnvironmentComponent>(environment);
     editor.component<Collider3DComponent>(collider_3d);
+    editor.component<Collider2DComponent>(collider_2d);
     editor.field<EnvironmentComponent>("skybox_texture", [](const InspectorField& field) {
         field.draw_default();
         accept_asset_drop(field, { ".hdr", ".exr", ".png", ".jpg", ".jpeg", ".bmp", ".tga" },

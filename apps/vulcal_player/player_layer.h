@@ -4,6 +4,7 @@
 #include "audio/audio_engine.h"
 #include "audio/audio_system.h"
 #include "engine/layer.h"
+#include "physics/physics2d/physics_system_2d.h"
 #include "physics/physics3d/physics_system_3d.h"
 #include "player_runtime.h"
 #include "scene/scene_schema.h"
@@ -49,6 +50,7 @@ private:
     std::unique_ptr<scene::SceneExtractor> extractor_;
     std::unique_ptr<audio::AudioEngine> audio_engine_;
     std::unique_ptr<audio::AudioSystem> audio_system_;
+    std::unique_ptr<physics::PhysicsSystem2D> physics_system_2d_;
     std::unique_ptr<physics::PhysicsSystem3D> physics_system_3d_;
 };
 

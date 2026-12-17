@@ -5,6 +5,7 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "base/string_utils.h"
+#include "physics/physics2d/physics_system_2d.h"
 #include "physics/physics3d/physics_system_3d.h"
 #include "resource/directory_provider.h"
 #include "resource/resource_provider.h"
@@ -29,8 +30,24 @@ ScriptRuntime::ScriptRuntime(const scene::SceneSchema& schema) : schema_(schema)
 }
 
 ScriptRuntime::~ScriptRuntime() {
+    set_physics_system_2d(nullptr);
     set_physics_system_3d(nullptr);
     stop();
+}
+
+void ScriptRuntime::set_physics_system_2d(physics::PhysicsSystem2D* physics2d) {
+    if (physics2d_) {
+        physics2d_->set_callbacks({});
+    }
+    physics2d_ = physics2d;
+    if (physics2d_) {
+        physics2d_->set_callbacks({
+            .on_collision_enter = [this](scene::Entity a, scene::Entity b) { dispatch_collision_enter(a, b); },
+            .on_collision_exit  = [this](scene::Entity a, scene::Entity b) { dispatch_collision_exit(a, b); },
+            .on_trigger_enter   = [this](scene::Entity a, scene::Entity b) { dispatch_trigger_enter(a, b); },
+            .on_trigger_exit    = [this](scene::Entity a, scene::Entity b) { dispatch_trigger_exit(a, b); },
+        });
+    }
 }
 
 void ScriptRuntime::set_physics_system_3d(physics::PhysicsSystem3D* physics3d) {
@@ -88,7 +105,7 @@ void ScriptRuntime::start(scene::Scene& scene, const resource::ResourceProvider&
 
             VULCAL_PROFILE_SCOPE_NAMED("Script create");
             VULCAL_PROFILE_TEXT(requested_path.data(), requested_path.size());
-            auto instance = backend->second->create_source(ScriptContext{ scene, entity, schema_, audio_, physics3d_ }, source, requested_path);
+            auto instance = backend->second->create_source(ScriptContext{ scene, entity, schema_, audio_, physics2d_, physics3d_ }, source, requested_path);
             if (!instance) {
                 throw std::runtime_error("Backend returned an empty script instance");
             }

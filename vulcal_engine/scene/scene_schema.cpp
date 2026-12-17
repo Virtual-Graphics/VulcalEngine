@@ -58,6 +58,16 @@ SceneSchema::SceneSchema() {
             .value("sphere", Collider3DShape::Sphere)
             .value("capsule", Collider3DShape::Capsule);
 
+    registry_.type<RigidBody2DType>("vulcal.rigidbody2d_type")
+            .value("static", RigidBody2DType::Static)
+            .value("kinematic", RigidBody2DType::Kinematic)
+            .value("dynamic", RigidBody2DType::Dynamic);
+
+    registry_.type<Collider2DShape>("vulcal.collider2d_shape")
+            .value("box", Collider2DShape::Box)
+            .value("circle", Collider2DShape::Circle)
+            .value("capsule", Collider2DShape::Capsule);
+
     component<TransformComponent>("vulcal.transform", "transform")
             .display_name("Transform")
             .property("translation", &TransformComponent::translation_, Script{}, DisplayName{ "Position" }, Step{ 0.05 })
@@ -187,6 +197,29 @@ SceneSchema::SceneSchema() {
             .property("friction", &Collider3DComponent::friction_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Friction" })
             .property("restitution", &Collider3DComponent::restitution_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Restitution" })
             .property("is_trigger", &Collider3DComponent::is_trigger_, Script{}, DisplayName{ "Is Trigger" });
+
+    component<RigidBody2DComponent>("vulcal.rigidbody2d", "rigidbody2d")
+            .display_name("RigidBody 2D")
+            .attribute(ScriptAttachable{})
+            .property("type", &RigidBody2DComponent::type_, Script{}, EnumFallback{ "dynamic" }, DisplayName{ "Body Type" })
+            .property("linear_damping", &RigidBody2DComponent::linear_damping_, Script{}, Range{ 0, 100 }, Step{ 0.02 }, DisplayName{ "Linear Damping" })
+            .property("angular_damping", &RigidBody2DComponent::angular_damping_, Script{}, Range{ 0, 100 }, Step{ 0.02 }, DisplayName{ "Angular Damping" })
+            .property("gravity_scale", &RigidBody2DComponent::gravity_scale_, Script{}, Range{ -10, 10 }, Step{ 0.05 }, DisplayName{ "Gravity Scale" })
+            .property("fixed_rotation", &RigidBody2DComponent::fixed_rotation_, Script{}, DisplayName{ "Fixed Rotation" })
+            .property("is_bullet", &RigidBody2DComponent::is_bullet_, Script{}, DisplayName{ "Continuous (Bullet)" });
+
+    component<Collider2DComponent>("vulcal.collider2d", "collider2d")
+            .display_name("Collider 2D")
+            .attribute(ScriptAttachable{})
+            .property("shape", &Collider2DComponent::shape_, Script{}, EnumFallback{ "box" }, DisplayName{ "Shape" })
+            .property("half_extents", &Collider2DComponent::half_extents_, Script{}, OptionalField{}, Step{ 0.05 }, DisplayName{ "Half Extents" })
+            .property("radius", &Collider2DComponent::radius_, Script{}, OptionalField{}, Range{ 0.01, 1000 }, Step{ 0.02 }, DisplayName{ "Radius" })
+            .property("height", &Collider2DComponent::height_, Script{}, OptionalField{}, Range{ 0.02, 1000 }, Step{ 0.05 }, DisplayName{ "Height" })
+            .property("offset", &Collider2DComponent::offset_, Script{}, OptionalField{}, Step{ 0.05 }, DisplayName{ "Center Offset" })
+            .property("density", &Collider2DComponent::density_, Script{}, Range{ 0, 10000 }, Step{ 0.1 }, DisplayName{ "Density" })
+            .property("friction", &Collider2DComponent::friction_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Friction" })
+            .property("restitution", &Collider2DComponent::restitution_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Restitution" })
+            .property("is_trigger", &Collider2DComponent::is_trigger_, Script{}, DisplayName{ "Is Trigger" });
 }
 
 const SceneSchema& scene_schema() {

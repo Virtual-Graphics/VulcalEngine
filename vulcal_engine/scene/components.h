@@ -160,4 +160,31 @@ struct Collider3DComponent {
     bool operator==(const Collider3DComponent&) const = default;
 };
 
+enum class RigidBody2DType { Static, Kinematic, Dynamic };
+
+struct RigidBody2DComponent {
+    RigidBody2DType type_  = RigidBody2DType::Dynamic;
+    float linear_damping_  = 0.0f;
+    float angular_damping_ = 0.05f;
+    float gravity_scale_   = 1.0f;
+    bool fixed_rotation_   = false;
+    bool is_bullet_        = false;
+    bool operator==(const RigidBody2DComponent&) const = default;
+};
+
+enum class Collider2DShape { Box, Circle, Capsule };
+
+struct Collider2DComponent {
+    Collider2DShape shape_ = Collider2DShape::Box;
+    glm::vec2 half_extents_{ 0.5f, 0.5f };
+    float radius_          = 0.5f;
+    float height_          = 2.0f;
+    glm::vec2 offset_{ 0.0f };
+    float density_         = 1.0f;
+    float friction_        = 0.6f;
+    float restitution_     = 0.0f;
+    bool is_trigger_       = false;
+    bool operator==(const Collider2DComponent&) const = default;
+};
+
 } // namespace vulcal::scene
