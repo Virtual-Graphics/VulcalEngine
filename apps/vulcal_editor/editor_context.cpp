@@ -161,6 +161,18 @@ vulcal::scene::Entity EditorContext::create_entity(vulcal::scene::Entity parent)
     return entity;
 }
 
+vulcal::scene::Entity EditorContext::create_primitive(vulcal::asset::BuiltinMeshType type, vulcal::scene::Entity parent) {
+    require_edit_mode();
+    if (parent) require_edit_entity(parent);
+    auto entity = scene().create_entity(std::string{ vulcal::asset::builtin_mesh_name(type) });
+    auto& renderer          = entity.add_component<vulcal::scene::MeshRendererComponent>();
+    renderer.mesh_asset_id_ = vulcal::asset::builtin_mesh_id(type);
+    if (parent) scene().set_parent(entity, parent, false);
+    mark_scene_changed();
+    select(entity);
+    return entity;
+}
+
 std::vector<vulcal::scene::Entity> EditorContext::instantiate_prefab(const vulcal::asset::PrefabData& prefab,
                                                                      vulcal::scene::Entity parent) {
     require_edit_mode();

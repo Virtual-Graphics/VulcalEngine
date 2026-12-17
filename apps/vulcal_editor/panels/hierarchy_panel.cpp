@@ -1,5 +1,6 @@
 #include "vulcal_editor/panels/hierarchy_panel.h"
 
+#include "asset/builtin_meshes.h"
 #include "vulcal_editor/editor_context.h"
 
 #include <imgui.h>
@@ -14,10 +15,28 @@ constexpr const char* entity_drag_payload = "VULCAL_HIERARCHY_ENTITY";
 struct PendingActions {
     vulcal::scene::Entity delete_entity;
     bool create_entity = false;
+    std::optional<vulcal::asset::BuiltinMeshType> create_primitive;
     vulcal::scene::Entity create_parent;
     std::optional<std::pair<vulcal::scene::Entity, vulcal::scene::Entity>> reparent;
     bool over_entity = false;
 };
+
+void draw_create_menu_items(PendingActions& pending, vulcal::scene::Entity parent, bool enabled) {
+    if (ImGui::MenuItem("Create Empty", nullptr, false, enabled)) {
+        pending.create_entity = true;
+        pending.create_parent = parent;
+    }
+    if (ImGui::BeginMenu("3D Object", enabled)) {
+        for (const auto type: vulcal::asset::kBuiltinMeshTypes) {
+            const auto name = vulcal::asset::builtin_mesh_name(type);
+            if (ImGui::MenuItem(name.data())) {
+                pending.create_primitive = type;
+                pending.create_parent    = parent;
+            }
+        }
+        ImGui::EndMenu();
+    }
+}
 
 void draw_entity_node(EditorContext& context, vulcal::scene::Entity entity, vulcal::scene::Entity selected,
                       PendingActions& pending) {
@@ -71,9 +90,9 @@ void draw_entity_node(EditorContext& context, vulcal::scene::Entity entity, vulc
         if (ImGui::MenuItem("Delete Entity", nullptr, false, !context.playing())) {
             pending.delete_entity = entity;
         }
-        if (ImGui::MenuItem("Create Child Entity", nullptr, false, !context.playing())) {
-            pending.create_entity = true;
-            pending.create_parent = entity;
+        if (ImGui::BeginMenu("Create Child", !context.playing())) {
+            draw_create_menu_items(pending, entity, !context.playing());
+            ImGui::EndMenu();
         }
         if (entity.parent() && ImGui::MenuItem("Unparent", nullptr, false, !context.playing())) {
             pending.reparent = std::pair{ entity, vulcal::scene::Entity{} };
@@ -123,10 +142,7 @@ void HierarchyPanel::draw(EditorContext& context, bool& open) const {
 
         if (ImGui::BeginPopupContextWindow("CreateEntityMenu",
                                            ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-            if (ImGui::MenuItem("Create Entity", nullptr, false, !context.playing())) {
-                pending.create_entity = true;
-                pending.create_parent = {};
-            }
+            draw_create_menu_items(pending, {}, !context.playing());
             ImGui::EndPopup();
         }
         if (!pending.over_entity && ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
@@ -136,6 +152,7 @@ void HierarchyPanel::draw(EditorContext& context, bool& open) const {
         if (pending.reparent) context.set_parent(pending.reparent->first, pending.reparent->second);
         if (pending.delete_entity) context.destroy_entity(pending.delete_entity);
         if (pending.create_entity) context.create_entity(pending.create_parent);
+        if (pending.create_primitive) context.create_primitive(*pending.create_primitive, pending.create_parent);
     }
     ImGui::End();
 }

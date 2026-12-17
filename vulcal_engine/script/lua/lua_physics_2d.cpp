@@ -1,6 +1,7 @@
 #include "script/lua/lua_physics_2d.h"
 
 #include "physics/physics2d/physics_system_2d.h"
+#include "scene/scene.h"
 #include "script/lua/lua_entity.h"
 
 #include <tuple>

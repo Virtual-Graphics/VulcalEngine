@@ -110,6 +110,19 @@ vulchovy::render::Environment SceneExtractor::make_environment(const Environment
         .bloom_intensity_ = environment.bloom_intensity_,
         .exposure_        = environment.exposure_,
         .ibl_intensity_   = environment.ibl_intensity_,
+        .anti_aliasing_   = [&] {
+            switch (environment.anti_aliasing_) {
+                case AntiAliasingMode::None: return vulchovy::render::AntiAliasingMode::None;
+                case AntiAliasingMode::FXAA: return vulchovy::render::AntiAliasingMode::FXAA;
+                case AntiAliasingMode::TAA:  return vulchovy::render::AntiAliasingMode::TAA;
+            }
+            return vulchovy::render::AntiAliasingMode::FXAA;
+        }(),
+        .ao_enabled_      = environment.ao_enabled_,
+        .ao_radius_       = environment.ao_radius_,
+        .ao_intensity_    = environment.ao_intensity_,
+        .cas_enabled_     = environment.cas_enabled_,
+        .cas_sharpness_   = environment.cas_sharpness_,
     };
 }
 

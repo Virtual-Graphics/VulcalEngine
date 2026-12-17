@@ -20,6 +20,7 @@ struct DebugPanelInput {
     bool          using_primary_cam = false;
     glm::vec3     camera_position{ 0.0f };
     float         max_anisotropy     = 1.0f;
+    bool*         show_grid          = nullptr;
     bool*         show_debug_lines   = nullptr;
     vulcal::scene::SceneDebugDrawOptions* debug_draw_options = nullptr;
 };

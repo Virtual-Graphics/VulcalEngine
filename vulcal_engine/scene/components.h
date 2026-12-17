@@ -95,6 +95,8 @@ struct LightComponent {
     bool operator==(const LightComponent&) const = default;
 };
 
+enum class AntiAliasingMode { None, FXAA, TAA };
+
 struct EnvironmentComponent {
     glm::vec3 ambient_color_{ 0.1f };
     glm::vec4 clear_color_{ 0.1f, 0.1f, 0.1f, 1.0f };
@@ -102,6 +104,12 @@ struct EnvironmentComponent {
     bool skybox_enabled_   = true;
     bool hdr_enabled_      = true;
     bool bloom_enabled_    = true;
+    AntiAliasingMode anti_aliasing_ = AntiAliasingMode::FXAA;
+    bool ao_enabled_       = true;
+    float ao_radius_       = 0.5f;
+    float ao_intensity_    = 1.0f;
+    bool cas_enabled_      = false;
+    float cas_sharpness_   = 0.5f;
     float bloom_threshold_ = 1.0f;
     float bloom_intensity_ = 0.35f;
     float exposure_        = 1.0f;

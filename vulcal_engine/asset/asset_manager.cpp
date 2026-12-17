@@ -1,5 +1,6 @@
 #include "asset/asset_manager.h"
 
+#include "asset/builtin_meshes.h"
 #include "base/profiler.h"
 
 #include "base/logger.h"
@@ -55,6 +56,15 @@ AssetManager::AssetManager(std::shared_ptr<const resource::ResourceProvider> pro
           default_material_(std::make_shared<const MaterialData>()) {}
 
 std::shared_ptr<const vulchovy::render::MeshData> AssetManager::load_mesh(MeshAssetID id) {
+    if (auto cached = meshes_.find(id)) {
+        return cached;
+    }
+    if (const auto builtin = find_builtin_mesh_type(id)) {
+        auto data = std::make_shared<const vulchovy::render::MeshData>(generate_builtin_mesh(*builtin));
+        meshes_.store(id, data);
+        base::log::debug("[asset][manager] generated built-in {} mesh {}", builtin_mesh_name(*builtin), id.to_string());
+        return data;
+    }
     return load_cooked_asset<vulchovy::render::MeshData>(meshes_, library_.directory(), id, "mesh", library_.has_provider(),
                                                 [&] { return library_.load_mesh(id); });
 }

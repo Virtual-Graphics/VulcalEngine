@@ -1,5 +1,6 @@
 #include "vulcal_editor/inspector/property_editor.h"
 
+#include "asset/builtin_meshes.h"
 #include "base/path_utils.h"
 #include "base/string_utils.h"
 #include "scene/components.h"
@@ -118,6 +119,16 @@ bool environment(const InspectorGroup& group) {
     changed |= group.draw("bloom_intensity");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
+    changed |= group.draw("anti_aliasing");
+    changed |= group.draw("ao_enabled");
+    ImGui::BeginDisabled(!environment.ao_enabled_);
+    changed |= group.draw("ao_radius");
+    changed |= group.draw("ao_intensity");
+    ImGui::EndDisabled();
+    changed |= group.draw("cas_enabled");
+    ImGui::BeginDisabled(!environment.cas_enabled_);
+    changed |= group.draw("cas_sharpness");
+    ImGui::EndDisabled();
     return changed;
 }
 
@@ -233,7 +244,13 @@ void register_builtin_drawers(PropertyEditor& editor) {
         field.draw_default();
         accept_asset_drop(field, { ".obj" }, &EditorActions::import_mesh_asset);
         import_button(field, &EditorActions::import_mesh_asset);
-        if (field.value_.get<vulcal::asset::MeshAssetID>().is_nil()) ImGui::TextDisabled("Assign a mesh asset to render this entity.");
+        const auto mesh_id = field.value_.get<vulcal::asset::MeshAssetID>();
+        if (const auto builtin = vulcal::asset::find_builtin_mesh_type(mesh_id)) {
+            const auto name = vulcal::asset::builtin_mesh_name(*builtin);
+            ImGui::TextDisabled("Built-in: %.*s", static_cast<int>(name.size()), name.data());
+        } else if (mesh_id.is_nil()) {
+            ImGui::TextDisabled("Assign a mesh asset to render this entity.");
+        }
         return false;
     });
     editor.field<MeshRendererComponent>("material_asset_id", [](const InspectorField& field) {

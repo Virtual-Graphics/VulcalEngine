@@ -88,6 +88,9 @@ void DebugPanel::draw(bool& open, const DebugPanelInput& input) {
         ImGui::Text("Cam Pos: (%.2f, %.2f, %.2f)",
                     input.camera_position.x, input.camera_position.y, input.camera_position.z);
         ImGui::Text("Max Anisotropy: %.0fx", input.max_anisotropy);
+        if (input.show_grid != nullptr) {
+            ImGui::Checkbox("Show Editor Grid", input.show_grid);
+        }
         if (input.show_debug_lines != nullptr) {
             ImGui::Checkbox("Show Debug Lines", input.show_debug_lines);
             if (*input.show_debug_lines && input.debug_draw_options != nullptr) {
