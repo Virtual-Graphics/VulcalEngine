@@ -1,6 +1,7 @@
 #include "script/lua/lua_script_backend.h"
 
 #include "script/lua/lua_bindings.h"
+#include "script/lua/lua_entity.h"
 
 #include <sol/sol.hpp>
 
@@ -15,14 +16,15 @@ namespace {
 
 class LuaInstance final : public ScriptInstance {
 public:
-    LuaInstance(const ScriptContext& context, std::string_view source, std::string_view source_name) {
+    LuaInstance(const ScriptContext& context, std::string_view source, std::string_view source_name)
+        : schema_(context.schema) {
         lua_.open_libraries(sol::lib::base, sol::lib::coroutine, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::utf8);
         lua_["dofile"]         = sol::lua_nil;
         lua_["loadfile"]       = sol::lua_nil;
         lua_["load"]           = sol::lua_nil;
         lua_["collectgarbage"] = sol::lua_nil;
 
-        LuaBindingContext bindings{ lua_, context.scene, context.entity, context.schema, time_, context.audio };
+        LuaBindingContext bindings{ lua_, context.scene, context.entity, context.schema, time_, context.audio, context.physics3d };
         bind_all(bindings);
 
         const auto result = lua_.safe_script(source, sol::script_pass_on_error, std::string(source_name));
@@ -40,6 +42,11 @@ public:
 
     void on_destroy() override { call("on_destroy"); }
 
+    void on_collision_enter(scene::Entity other) override { call("on_collision_enter", BoundEntity{ other, schema_ }); }
+    void on_collision_exit(scene::Entity other) override  { call("on_collision_exit", BoundEntity{ other, schema_ }); }
+    void on_trigger_enter(scene::Entity other) override   { call("on_trigger_enter", BoundEntity{ other, schema_ }); }
+    void on_trigger_exit(scene::Entity other) override    { call("on_trigger_exit", BoundEntity{ other, schema_ }); }
+
 private:
     template<typename... Args>
     void call(const char* callback_name, Args&&... args) {
@@ -50,6 +57,7 @@ private:
         if (!result.valid()) throw std::runtime_error(result.template get<sol::error>().what());
     }
 
+    const scene::SceneSchema& schema_;
     TimeState time_;
     sol::state lua_;
 };

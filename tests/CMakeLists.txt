@@ -10,6 +10,7 @@ add_subdirectory(asset)
 add_subdirectory(ecs)
 add_subdirectory(editor)
 add_subdirectory(input)
+add_subdirectory(physics)
 add_subdirectory(render)
 include(GoogleTest)
 

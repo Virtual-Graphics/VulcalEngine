@@ -3,6 +3,7 @@
 #include "asset/asset_manager.h"
 #include "audio/audio_engine.h"
 #include "audio/audio_system.h"
+#include "physics/physics3d/physics_system_3d.h"
 #include "vulcal_editor/editor_context.h"
 #include "vulcal_editor/panels/debug_panel.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
@@ -66,6 +67,7 @@ private:
     std::unique_ptr<vulcal::scene::SceneExtractor> extractor_;
     std::unique_ptr<vulcal::audio::AudioEngine> audio_engine_;
     std::unique_ptr<vulcal::audio::AudioSystem> audio_system_;
+    std::unique_ptr<vulcal::physics::PhysicsSystem3D> physics_system_3d_;
 
     EditorContext context_;
     // Declared after context so scripts always die before their scene.

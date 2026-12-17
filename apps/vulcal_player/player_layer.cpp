@@ -24,9 +24,12 @@ void PlayerLayer::on_attach() {
     renderer_      = std::make_unique<vulchovy::render::Renderer>(application().get_graphics_device());
     gpu_resources_ = std::make_unique<asset::GPUResourceRegistry>(assets_, *renderer_);
     extractor_     = std::make_unique<scene::SceneExtractor>(*gpu_resources_);
-    audio_engine_  = std::make_unique<audio::AudioEngine>();
-    audio_system_  = std::make_unique<audio::AudioSystem>(*audio_engine_, assets_);
+    audio_engine_      = std::make_unique<audio::AudioEngine>();
+    audio_system_      = std::make_unique<audio::AudioSystem>(*audio_engine_, assets_);
+    physics_system_3d_ = std::make_unique<physics::PhysicsSystem3D>();
     scripts_.set_audio_system(audio_system_.get());
+    scripts_.set_physics_system_3d(physics_system_3d_.get());
+    physics_system_3d_->start(*scene_);
     audio_system_->start(*scene_);
     scripts_.start(*scene_, *resources_);
     base::log::info("[player] Loaded game '{}' from {}", manifest_.name, base::path_to_utf8(pak_file_));
@@ -34,7 +37,10 @@ void PlayerLayer::on_attach() {
 
 void PlayerLayer::on_detach() {
     scripts_.stop();
+    scripts_.set_physics_system_3d(nullptr);
     scripts_.set_audio_system(nullptr);
+    if (physics_system_3d_) physics_system_3d_->stop();
+    physics_system_3d_.reset();
     if (audio_system_) audio_system_->stop();
     audio_system_.reset();
     audio_engine_.reset();
@@ -48,6 +54,9 @@ void PlayerLayer::on_detach() {
 
 void PlayerLayer::on_update(base::Timestep timestep) {
     scripts_.update(timestep.get_seconds());
+    if (physics_system_3d_ && scene_) {
+        physics_system_3d_->update(*scene_, timestep.get_seconds());
+    }
     if (audio_system_ && scene_) {
         audio_system_->update(*scene_);
     }

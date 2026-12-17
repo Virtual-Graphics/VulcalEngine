@@ -133,4 +133,31 @@ struct AudioSourceComponent {
     bool operator==(const AudioSourceComponent&) const = default;
 };
 
+enum class RigidBody3DType { Static, Kinematic, Dynamic };
+
+struct RigidBody3DComponent {
+    RigidBody3DType type_  = RigidBody3DType::Dynamic;
+    float linear_damping_  = 0.0f;
+    float angular_damping_ = 0.05f;
+    float gravity_scale_   = 1.0f;
+    bool fixed_rotation_   = false;
+    bool is_bullet_        = false;
+    bool operator==(const RigidBody3DComponent&) const = default;
+};
+
+enum class Collider3DShape { Box, Sphere, Capsule };
+
+struct Collider3DComponent {
+    Collider3DShape shape_ = Collider3DShape::Box;
+    glm::vec3 half_extents_{ 0.5f, 0.5f, 0.5f };
+    float radius_          = 0.5f;
+    float height_          = 2.0f;
+    glm::vec3 offset_{ 0.0f };
+    float density_         = 1.0f;
+    float friction_        = 0.6f;
+    float restitution_     = 0.0f;
+    bool is_trigger_       = false;
+    bool operator==(const Collider3DComponent&) const = default;
+};
+
 } // namespace vulcal::scene

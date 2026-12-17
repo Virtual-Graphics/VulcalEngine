@@ -5,6 +5,7 @@
 #include "base/logger.h"
 #include "base/path_utils.h"
 #include "base/string_utils.h"
+#include "physics/physics3d/physics_system_3d.h"
 #include "resource/directory_provider.h"
 #include "resource/resource_provider.h"
 #include "scene/components.h"
@@ -27,7 +28,25 @@ ScriptRuntime::ScriptRuntime(const scene::SceneSchema& schema) : schema_(schema)
     register_backend(std::make_unique<lua::LuaScriptBackend>());
 }
 
-ScriptRuntime::~ScriptRuntime() { stop(); }
+ScriptRuntime::~ScriptRuntime() {
+    set_physics_system_3d(nullptr);
+    stop();
+}
+
+void ScriptRuntime::set_physics_system_3d(physics::PhysicsSystem3D* physics3d) {
+    if (physics3d_) {
+        physics3d_->set_callbacks({});
+    }
+    physics3d_ = physics3d;
+    if (physics3d_) {
+        physics3d_->set_callbacks({
+            .on_collision_enter = [this](scene::Entity a, scene::Entity b) { dispatch_collision_enter(a, b); },
+            .on_collision_exit  = [this](scene::Entity a, scene::Entity b) { dispatch_collision_exit(a, b); },
+            .on_trigger_enter   = [this](scene::Entity a, scene::Entity b) { dispatch_trigger_enter(a, b); },
+            .on_trigger_exit    = [this](scene::Entity a, scene::Entity b) { dispatch_trigger_exit(a, b); },
+        });
+    }
+}
 
 void ScriptRuntime::register_backend(std::unique_ptr<ScriptBackend> backend) {
     if (!backend) throw std::invalid_argument("Script backend cannot be null");
@@ -69,7 +88,7 @@ void ScriptRuntime::start(scene::Scene& scene, const resource::ResourceProvider&
 
             VULCAL_PROFILE_SCOPE_NAMED("Script create");
             VULCAL_PROFILE_TEXT(requested_path.data(), requested_path.size());
-            auto instance = backend->second->create_source(ScriptContext{ scene, entity, schema_, audio_ }, source, requested_path);
+            auto instance = backend->second->create_source(ScriptContext{ scene, entity, schema_, audio_, physics3d_ }, source, requested_path);
             if (!instance) {
                 throw std::runtime_error("Backend returned an empty script instance");
             }
@@ -138,6 +157,90 @@ void ScriptRuntime::stop() {
     }
     entries_.clear();
     scene_ = nullptr;
+}
+
+void ScriptRuntime::dispatch_collision_enter(scene::Entity a, scene::Entity b) {
+    if (!scene_) return;
+    for (auto& entry: entries_) {
+        if (!entry.active || !entry.entity.valid()) continue;
+        scene::Entity other;
+        if (entry.entity == a) other = b;
+        else if (entry.entity == b) other = a;
+        else continue;
+        if (!other.valid()) continue;
+        try {
+            entry.instance->on_collision_enter(other);
+        } catch (const std::exception& error) {
+            entry.active = false;
+            base::log::error("[script] Script on_collision_enter failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
+        } catch (...) {
+            entry.active = false;
+            base::log::error("[script] Script on_collision_enter failed for entity {} at '{}'", entry.entity_id, entry.script_path);
+        }
+    }
+}
+
+void ScriptRuntime::dispatch_collision_exit(scene::Entity a, scene::Entity b) {
+    if (!scene_) return;
+    for (auto& entry: entries_) {
+        if (!entry.active || !entry.entity.valid()) continue;
+        scene::Entity other;
+        if (entry.entity == a) other = b;
+        else if (entry.entity == b) other = a;
+        else continue;
+        if (!other.valid()) continue;
+        try {
+            entry.instance->on_collision_exit(other);
+        } catch (const std::exception& error) {
+            entry.active = false;
+            base::log::error("[script] Script on_collision_exit failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
+        } catch (...) {
+            entry.active = false;
+            base::log::error("[script] Script on_collision_exit failed for entity {} at '{}'", entry.entity_id, entry.script_path);
+        }
+    }
+}
+
+void ScriptRuntime::dispatch_trigger_enter(scene::Entity a, scene::Entity b) {
+    if (!scene_) return;
+    for (auto& entry: entries_) {
+        if (!entry.active || !entry.entity.valid()) continue;
+        scene::Entity other;
+        if (entry.entity == a) other = b;
+        else if (entry.entity == b) other = a;
+        else continue;
+        if (!other.valid()) continue;
+        try {
+            entry.instance->on_trigger_enter(other);
+        } catch (const std::exception& error) {
+            entry.active = false;
+            base::log::error("[script] Script on_trigger_enter failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
+        } catch (...) {
+            entry.active = false;
+            base::log::error("[script] Script on_trigger_enter failed for entity {} at '{}'", entry.entity_id, entry.script_path);
+        }
+    }
+}
+
+void ScriptRuntime::dispatch_trigger_exit(scene::Entity a, scene::Entity b) {
+    if (!scene_) return;
+    for (auto& entry: entries_) {
+        if (!entry.active || !entry.entity.valid()) continue;
+        scene::Entity other;
+        if (entry.entity == a) other = b;
+        else if (entry.entity == b) other = a;
+        else continue;
+        if (!other.valid()) continue;
+        try {
+            entry.instance->on_trigger_exit(other);
+        } catch (const std::exception& error) {
+            entry.active = false;
+            base::log::error("[script] Script on_trigger_exit failed for entity {} at '{}': {}", entry.entity_id, entry.script_path, error.what());
+        } catch (...) {
+            entry.active = false;
+            base::log::error("[script] Script on_trigger_exit failed for entity {} at '{}'", entry.entity_id, entry.script_path);
+        }
+    }
 }
 
 } // namespace vulcal::script
