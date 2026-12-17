@@ -51,18 +51,26 @@ public:
     void set_build_settings(const std::filesystem::path& scene_file, const std::filesystem::path& build_dir);
     void new_scene();
     void open_scene();
+    void open_scene(const std::filesystem::path& scene_file);
     void save_scene();
     void save_scene_as();
     void import_mesh_asset();
+    void import_mesh_asset(const std::filesystem::path& path);
     void import_model_asset();
+    void import_model_asset(const std::filesystem::path& path);
     void import_material_asset();
+    void import_material_asset(const std::filesystem::path& path);
     void import_texture_asset();
+    void import_texture_asset(const std::filesystem::path& path);
     void import_skybox_texture_asset();
+    void import_skybox_texture_asset(const std::filesystem::path& path);
     void import_audio_asset();
+    void import_audio_asset(const std::filesystem::path& path);
     void preview_audio_asset();
     void stop_audio_preview();
     void set_audio_engine(vulcal::audio::AudioEngine* audio) { audio_ = audio; }
     void assign_script();
+    void assign_script(const std::filesystem::path& path);
 
     template<typename Operation>
     void run_guarded(Operation&& operation) noexcept {

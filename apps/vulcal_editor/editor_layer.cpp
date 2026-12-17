@@ -226,13 +226,14 @@ void EditorLayer::draw_workspace() {
             ImGui::MenuItem("Hierarchy", nullptr, &hierarchy_open_);
             ImGui::MenuItem("Inspector", nullptr, &inspector_open_);
             ImGui::MenuItem("Viewport", nullptr, &viewport_open_);
+            ImGui::MenuItem("Asset Browser", nullptr, &asset_browser_open_);
             ImGui::MenuItem("Debug", nullptr, &debug_open_);
             ImGui::Separator();
             ImGui::MenuItem("Debug Lines", nullptr, &show_debug_lines_);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) {
                 reset_layout_   = true;
-                hierarchy_open_ = inspector_open_ = viewport_open_ = debug_open_ = true;
+                hierarchy_open_ = inspector_open_ = viewport_open_ = asset_browser_open_ = debug_open_ = true;
             }
             ImGui::EndMenu();
         }
@@ -252,9 +253,11 @@ void EditorLayer::draw_workspace() {
         const ImGuiID left        = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
         ImGuiID right             = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.28f, nullptr, &center);
         const ImGuiID right_down  = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.34f, nullptr, &right);
+        const ImGuiID center_down = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
         ImGui::DockBuilderDockWindow("Hierarchy", left);
         ImGui::DockBuilderDockWindow("Inspector", right);
         ImGui::DockBuilderDockWindow("Debug", right_down);
+        ImGui::DockBuilderDockWindow("Asset Browser", center_down);
         ImGui::DockBuilderDockWindow("Viewport", center);
         ImGui::DockBuilderFinish(dockspace);
         reset_layout_ = false;
@@ -276,7 +279,8 @@ void EditorLayer::on_update(base::Timestep dt) {
     draw_workspace();
     hierarchy_.draw(context_, hierarchy_open_);
     inspector_.draw(context_, inspector_open_, actions_.get());
-    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &context_);
+    viewport_.draw(viewport_open_, application().get_graphics_device(), imgui_->renderer(), &context_, actions_.get());
+    asset_browser_.draw(context_, asset_browser_open_, actions_.get());
     {
         DebugPanelInput debug_input{};
         debug_input.frame_time_seconds = dt.get_seconds();

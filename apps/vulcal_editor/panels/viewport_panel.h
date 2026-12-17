@@ -14,6 +14,7 @@ class ImGuiRenderer;
 
 namespace editor {
 
+class EditorActions;
 class EditorContext;
 
 enum class GizmoOperation { None, Translate, Rotate, Scale };
@@ -22,7 +23,7 @@ enum class GizmoMode { Local, World };
 class ViewportPanel {
 public:
     void draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
-              EditorContext* context = nullptr);
+              EditorContext* context = nullptr, EditorActions* actions = nullptr);
     void update_camera(float seconds, SDL_Window* window);
     void release_camera();
     // Call before destroying the window, ImGui or graphics context.

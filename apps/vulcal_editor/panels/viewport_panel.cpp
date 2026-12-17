@@ -2,10 +2,14 @@
 #include "base/input.h"
 #include "base/logger.h"
 #include "base/math.h"
+#include "base/path_utils.h"
+#include "base/string_utils.h"
 #include "common/imgui/imgui_renderer.h"
 #include "rhi/device.h"
 #include "scene/components.h"
+#include "vulcal_editor/editor_actions.h"
 #include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/panels/asset_browser_panel.h"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -111,7 +115,7 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
 } // namespace
 
 void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiRenderer& renderer,
-                         EditorContext* context) {
+                         EditorContext* context, EditorActions* actions) {
     const auto& limits = device.limits();
     visible_          = false;
     focused_          = false;
@@ -138,6 +142,18 @@ void ViewportPanel::draw(bool& open, vulchovy::rhi::Device& device, apps::ImGuiR
             }
             const bool bottom_left = renderer.texture_origin_bottom_left();
             ImGui::Image(renderer.texture_ref(*target_->sampled_color_view()), size, { 0.0f, bottom_left ? 1.0f : 0.0f }, { 1.0f, bottom_left ? 0.0f : 1.0f });
+            if (context != nullptr && !context->playing() && actions != nullptr && ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(AssetBrowserPanel::kAssetDragPayload)) {
+                    const auto dropped = base::path_from_utf8(std::string_view(static_cast<const char*>(payload->Data)));
+                    const auto ext     = base::lowercase_extension(dropped);
+                    if (ext == ".gltf" || ext == ".glb" || ext == ".fbx") {
+                        actions->run_guarded([&] { actions->import_model_asset(dropped); });
+                    } else if (ext == ".vscene") {
+                        actions->run_guarded([&] { actions->open_scene(dropped); });
+                    }
+                }
+                ImGui::EndDragDropTarget();
+            }
             const auto image_min     = ImGui::GetItemRectMin();
             const bool clicked_left  = ImGui::IsItemClicked(ImGuiMouseButton_Left);
             const bool clicked_right = ImGui::IsItemClicked(ImGuiMouseButton_Right);

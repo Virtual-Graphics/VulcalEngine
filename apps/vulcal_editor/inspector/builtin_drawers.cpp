@@ -1,11 +1,17 @@
 #include "vulcal_editor/inspector/property_editor.h"
 
+#include "base/path_utils.h"
+#include "base/string_utils.h"
 #include "scene/components.h"
 #include "vulcal_editor/editor_actions.h"
+#include "vulcal_editor/panels/asset_browser_panel.h"
 
 #include <cmath>
+#include <filesystem>
 #include <glm/gtc/quaternion.hpp>
 #include <imgui.h>
+#include <initializer_list>
+#include <string_view>
 #include <unordered_map>
 
 namespace editor {
@@ -145,6 +151,22 @@ void import_button(const InspectorField& field, void (EditorActions::*action)())
     ImGui::EndDisabled();
 }
 
+void accept_asset_drop(const InspectorField& field, std::initializer_list<std::string_view> extensions,
+                       void (EditorActions::*action)(const std::filesystem::path&)) {
+    if (!field.actions_.can_import_ || !ImGui::BeginDragDropTarget()) return;
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(AssetBrowserPanel::kAssetDragPayload)) {
+        const auto dropped = base::path_from_utf8(std::string_view(static_cast<const char*>(payload->Data)));
+        const auto ext     = base::lowercase_extension(dropped);
+        for (const auto allowed: extensions) {
+            if (ext == allowed) {
+                field.actions_.pending_action_ = [dropped, action](EditorActions& act) { (act.*action)(dropped); };
+                break;
+            }
+        }
+    }
+    ImGui::EndDragDropTarget();
+}
+
 } // namespace
 
 void register_builtin_drawers(PropertyEditor& editor) {
@@ -174,6 +196,8 @@ void register_builtin_drawers(PropertyEditor& editor) {
     editor.component<Collider3DComponent>(collider_3d);
     editor.field<EnvironmentComponent>("skybox_texture", [](const InspectorField& field) {
         field.draw_default();
+        accept_asset_drop(field, { ".hdr", ".exr", ".png", ".jpg", ".jpeg", ".bmp", ".tga" },
+                          &EditorActions::import_skybox_texture_asset);
         import_button(field, &EditorActions::import_skybox_texture_asset);
         if (field.value_.get<vulcal::asset::TextureAssetID>().is_nil()) return false;
         ImGui::SameLine();
@@ -183,22 +207,27 @@ void register_builtin_drawers(PropertyEditor& editor) {
     });
     editor.field<MeshRendererComponent>("mesh_asset_id", [](const InspectorField& field) {
         field.draw_default();
+        accept_asset_drop(field, { ".obj" }, &EditorActions::import_mesh_asset);
         import_button(field, &EditorActions::import_mesh_asset);
         if (field.value_.get<vulcal::asset::MeshAssetID>().is_nil()) ImGui::TextDisabled("Assign a mesh asset to render this entity.");
         return false;
     });
     editor.field<MeshRendererComponent>("material_asset_id", [](const InspectorField& field) {
         field.draw_default();
+        accept_asset_drop(field, { ".vmat" }, &EditorActions::import_material_asset);
         import_button(field, &EditorActions::import_material_asset);
         return false;
     });
     editor.field<SpriteRendererComponent>("texture_asset_id", [](const InspectorField& field) {
         field.draw_default();
+        accept_asset_drop(field, { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds" },
+                          &EditorActions::import_texture_asset);
         import_button(field, &EditorActions::import_texture_asset);
         return false;
     });
     editor.field<AudioSourceComponent>("audio_asset_id", [](const InspectorField& field) {
         field.draw_default();
+        accept_asset_drop(field, { ".wav", ".mp3", ".ogg", ".flac" }, &EditorActions::import_audio_asset);
         import_button(field, &EditorActions::import_audio_asset);
         if (field.value_.get<vulcal::asset::AudioAssetID>().is_nil()) return false;
         ImGui::SameLine();
@@ -213,6 +242,7 @@ void register_builtin_drawers(PropertyEditor& editor) {
     editor.field<ScriptComponent>("path", [](const InspectorField& field) {
         const auto& path = field.value_.get<std::string>();
         ImGui::Text("%s: %s", field.label_.c_str(), path.empty() ? "None" : path.c_str());
+        accept_asset_drop(field, { ".lua" }, &EditorActions::assign_script);
         import_button(field, &EditorActions::assign_script);
         return false;
     });

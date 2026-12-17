@@ -86,7 +86,10 @@ void InspectorPanel::draw(EditorContext& context, bool& open, EditorActions* act
         }
     }
     ImGui::End();
-    if (requests.can_import_ && requests.pending_) actions->run_guarded([&] { (actions->*requests.pending_)(); });
+    if (requests.can_import_) {
+        if (requests.pending_) actions->run_guarded([&] { (actions->*requests.pending_)(); });
+        if (requests.pending_action_) actions->run_guarded([&] { requests.pending_action_(*actions); });
+    }
 }
 
 } // namespace editor

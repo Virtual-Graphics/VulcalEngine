@@ -5,6 +5,7 @@
 #include "audio/audio_system.h"
 #include "physics/physics3d/physics_system_3d.h"
 #include "vulcal_editor/editor_context.h"
+#include "vulcal_editor/panels/asset_browser_panel.h"
 #include "vulcal_editor/panels/debug_panel.h"
 #include "vulcal_editor/panels/hierarchy_panel.h"
 #include "vulcal_editor/panels/inspector_panel.h"
@@ -81,12 +82,14 @@ private:
     HierarchyPanel hierarchy_;
     InspectorPanel inspector_;
     ViewportPanel viewport_;
+    AssetBrowserPanel asset_browser_;
     DebugPanel debug_panel_;
 
     std::string base_window_title_;
     bool hierarchy_open_        = true;
     bool inspector_open_        = true;
     bool viewport_open_         = true;
+    bool asset_browser_open_    = true;
     bool debug_open_            = true;
     bool show_debug_lines_      = false;
     vulcal::scene::SceneDebugDrawOptions debug_draw_options_;

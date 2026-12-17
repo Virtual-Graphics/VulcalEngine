@@ -19,6 +19,7 @@ class PropertyEditor;
 struct InspectorActions {
     bool can_import_ = false;
     void (EditorActions::*pending_)() = nullptr;
+    std::function<void(EditorActions&)> pending_action_;
 };
 
 struct InspectorField {
