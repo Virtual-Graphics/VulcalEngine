@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/constants.hpp>
 #include <glm/gtc/matrix_transform.hpp>
 
 namespace vulcal::scene {
@@ -131,6 +132,9 @@ void draw_scene_debug(const Scene& scene, const SceneDebugDrawOptions& options) 
     if (options.colliders_3d) {
         draw_colliders_3d(scene, filter);
     }
+    if (options.colliders_2d) {
+        draw_colliders_2d(scene, filter);
+    }
     if (options.mesh_aabbs && options.gpu_resources) {
         draw_mesh_aabbs(scene, *options.gpu_resources, filter);
     }
@@ -181,6 +185,69 @@ void draw_colliders_3d(const Scene& scene, entt::entity filter_entity) {
                 const float r       = std::max(collider.radius_ * std::max(abs_scale.x, abs_scale.z), kMinExtent);
                 const float total_h = std::max(collider.height_ * abs_scale.y, r * 2.0f);
                 vulchovy::render::DebugDraw::draw_capsule(center, rot, r, total_h, color);
+                break;
+            }
+        }
+    }
+}
+
+void draw_colliders_2d(const Scene& scene, entt::entity filter_entity) {
+    constexpr int kSegments = 24;
+    const auto& registry    = scene.registry();
+    for (auto entity: registry.view<Collider2DComponent>()) {
+        if (!should_draw(entity, filter_entity)) continue;
+        const auto& collider      = registry.get<Collider2DComponent>(entity);
+        const glm::mat4 world_mat = scene.world_transform(entity);
+        const auto trs            = base::math::decompose_trs(world_mat).value_or(base::math::TRS{});
+
+        const glm::quat n         = base::math::safe_normalize(trs.rotation_);
+        const float z_angle       = std::atan2(2.0f * (n.w * n.z + n.x * n.y), 1.0f - 2.0f * (n.y * n.y + n.z * n.z));
+        const glm::quat rot       = glm::angleAxis(z_angle, glm::vec3{ 0.0f, 0.0f, 1.0f });
+        const glm::vec2 abs_scale = glm::max(glm::abs(glm::vec2{ trs.scale_.x, trs.scale_.y }), glm::vec2(kMinExtent));
+        const glm::vec3 center    = trs.translation_ + rot * glm::vec3{ collider.offset_.x * trs.scale_.x, collider.offset_.y * trs.scale_.y, 0.0f };
+        const glm::vec4 color     = collider.is_trigger_
+                                            ? glm::vec4{ 0.2f, 0.85f, 1.0f, 1.0f }
+                                            : glm::vec4{ 0.2f, 0.95f, 0.3f, 1.0f };
+
+        auto to_world = [&](const glm::vec2& local) { return center + rot * glm::vec3{ local.x, local.y, 0.0f }; };
+
+        switch (collider.shape_) {
+            case Collider2DShape::Box: {
+                const glm::vec2 h     = glm::max(collider.half_extents_ * abs_scale, glm::vec2(kMinExtent));
+                const glm::vec3 c[4]  = {
+                    to_world({ -h.x, -h.y }), to_world({  h.x, -h.y }),
+                    to_world({  h.x,  h.y }), to_world({ -h.x,  h.y }),
+                };
+                for (int i = 0; i < 4; ++i) {
+                    vulchovy::render::DebugDraw::draw_line(c[i], c[(i + 1) % 4], color);
+                }
+                break;
+            }
+            case Collider2DShape::Circle: {
+                const float r = std::max(collider.radius_ * std::max(abs_scale.x, abs_scale.y), kMinExtent);
+                vulchovy::render::DebugDraw::draw_circle(center, { 0.0f, 0.0f, 1.0f }, r, color, true, kSegments);
+                break;
+            }
+            case Collider2DShape::Capsule: {
+                const float r        = std::max(collider.radius_ * abs_scale.x, kMinExtent);
+                const float total_h  = std::max(collider.height_ * abs_scale.y, r * 2.0f);
+                const float half_seg = std::max(0.0f, total_h * 0.5f - r);
+
+                vulchovy::render::DebugDraw::draw_line(to_world({ -r, -half_seg }), to_world({ -r, half_seg }), color);
+                vulchovy::render::DebugDraw::draw_line(to_world({  r, -half_seg }), to_world({  r, half_seg }), color);
+
+                constexpr int kHalfSegs = kSegments / 2;
+                constexpr float kPi     = glm::pi<float>();
+                for (int i = 0; i < kHalfSegs; ++i) {
+                    const float a0 = kPi * static_cast<float>(i) / static_cast<float>(kHalfSegs);
+                    const float a1 = kPi * static_cast<float>(i + 1) / static_cast<float>(kHalfSegs);
+                    vulchovy::render::DebugDraw::draw_line(
+                        to_world({ std::cos(a0) * r,  half_seg + std::sin(a0) * r }),
+                        to_world({ std::cos(a1) * r,  half_seg + std::sin(a1) * r }), color);
+                    vulchovy::render::DebugDraw::draw_line(
+                        to_world({ std::cos(a0) * r, -half_seg - std::sin(a0) * r }),
+                        to_world({ std::cos(a1) * r, -half_seg - std::sin(a1) * r }), color);
+                }
                 break;
             }
         }

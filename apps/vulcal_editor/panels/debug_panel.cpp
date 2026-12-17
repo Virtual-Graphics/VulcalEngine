@@ -94,6 +94,7 @@ void DebugPanel::draw(bool& open, const DebugPanelInput& input) {
                 ImGui::Indent();
                 ImGui::Checkbox("Selected Only", &input.debug_draw_options->selected_only);
                 ImGui::Checkbox("Colliders 3D", &input.debug_draw_options->colliders_3d);
+                ImGui::Checkbox("Colliders 2D", &input.debug_draw_options->colliders_2d);
                 ImGui::Checkbox("Mesh AABBs", &input.debug_draw_options->mesh_aabbs);
                 ImGui::Checkbox("Lights", &input.debug_draw_options->lights);
                 ImGui::Checkbox("Cameras", &input.debug_draw_options->cameras);

@@ -18,6 +18,7 @@ target_link_libraries(vulcal_engine PUBLIC
     yaml-cpp::yaml-cpp
     miniaudio::miniaudio
     box3d
+    box2d
     PRIVATE
     Lua::Lua
     sol2::sol2

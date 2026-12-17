@@ -9,6 +9,7 @@ namespace vulcal::audio {
 class AudioSystem;
 }
 namespace vulcal::physics {
+class PhysicsSystem2D;
 class PhysicsSystem3D;
 }
 namespace vulcal::scene {
@@ -25,6 +26,7 @@ struct LuaBindingContext {
     const scene::SceneSchema& schema;
     TimeState& time;
     audio::AudioSystem* audio           = nullptr;
+    physics::PhysicsSystem2D* physics2d = nullptr;
     physics::PhysicsSystem3D* physics3d = nullptr;
 };
 

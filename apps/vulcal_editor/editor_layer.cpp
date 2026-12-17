@@ -120,6 +120,7 @@ void EditorLayer::play() {
         base::log::warn("[editor] scene has no primary camera; using the editor camera while playing");
     }
     try {
+        if (physics_system_2d_) physics_system_2d_->start(context_.scene());
         if (physics_system_3d_) physics_system_3d_->start(context_.scene());
         if (audio_system_) audio_system_->start(context_.scene());
         script_runtime_.start(context_.scene(), context_.project_directory());
@@ -131,6 +132,7 @@ void EditorLayer::play() {
 
 void EditorLayer::stop() {
     script_runtime_.stop();
+    if (physics_system_2d_) physics_system_2d_->stop();
     if (physics_system_3d_) physics_system_3d_->stop();
     if (audio_system_) audio_system_->stop();
     if (actions_) actions_->stop_audio_preview();
@@ -179,8 +181,10 @@ void EditorLayer::on_attach() {
     extractor_                           = std::make_unique<vulcal::scene::SceneExtractor>(*gpu_resources_);
     audio_engine_                        = std::make_unique<vulcal::audio::AudioEngine>();
     audio_system_                        = std::make_unique<vulcal::audio::AudioSystem>(*audio_engine_, assets_);
+    physics_system_2d_                   = std::make_unique<vulcal::physics::PhysicsSystem2D>();
     physics_system_3d_                   = std::make_unique<vulcal::physics::PhysicsSystem3D>();
     script_runtime_.set_audio_system(audio_system_.get());
+    script_runtime_.set_physics_system_2d(physics_system_2d_.get());
     script_runtime_.set_physics_system_3d(physics_system_3d_.get());
     actions_                             = std::make_unique<EditorActions>(context_, assets_, *gpu_resources_);
     actions_->set_audio_engine(audio_engine_.get());
@@ -201,8 +205,10 @@ void EditorLayer::on_detach() {
     new_project_dialog_.reset();
     actions_.reset();
     script_runtime_.set_physics_system_3d(nullptr);
+    script_runtime_.set_physics_system_2d(nullptr);
     script_runtime_.set_audio_system(nullptr);
     physics_system_3d_.reset();
+    physics_system_2d_.reset();
     audio_system_.reset();
     audio_engine_.reset();
     imgui_.reset();
@@ -344,6 +350,7 @@ void EditorLayer::on_update(base::Timestep dt) {
     VULCAL_PROFILE_SCOPE();
     if (context_.playing()) {
         script_runtime_.update(dt.get_seconds());
+        if (physics_system_2d_) physics_system_2d_->update(context_.scene(), dt.get_seconds());
         if (physics_system_3d_) physics_system_3d_->update(context_.scene(), dt.get_seconds());
         if (audio_system_) audio_system_->update(context_.scene());
     } else if (audio_engine_) {
