@@ -1,5 +1,6 @@
 #pragma once
 
+#include "asset/builtin_meshes.h"
 #include "asset/res/prefab_asset.h"
 #include "vulcal_editor/project/project_manager.h"
 #include "scene/scene_schema.h"
@@ -67,6 +68,7 @@ public:
     vulcal::scene::Entity selected_entity() const;
     void select(vulcal::scene::Entity entity);
     vulcal::scene::Entity create_entity(vulcal::scene::Entity parent = {});
+    vulcal::scene::Entity create_primitive(vulcal::asset::BuiltinMeshType type, vulcal::scene::Entity parent = {});
     std::vector<vulcal::scene::Entity> instantiate_prefab(const vulcal::asset::PrefabData& prefab,
                                                           vulcal::scene::Entity parent = {});
     void set_parent(vulcal::scene::Entity child, vulcal::scene::Entity new_parent, bool keep_world_transform = true);

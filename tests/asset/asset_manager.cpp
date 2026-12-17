@@ -1,4 +1,5 @@
 #include "asset/asset_manager.h"
+#include "asset/builtin_meshes.h"
 #include "asset/res/material_asset.h"
 #include "asset/res/mesh_asset.h"
 #include "asset/res/texture_asset.h"
@@ -316,6 +317,39 @@ TEST(AssetManager, InvalidatingOneAssetKeepsOthersAndClearReleasesRegisteredData
     EXPECT_FALSE(assets.load_mesh(second));
     EXPECT_FALSE(assets.load_material(material));
     EXPECT_TRUE(retained);
+}
+
+TEST(AssetManager, LoadsAndCachesBuiltinPrimitiveMeshesWithoutProvider) {
+    vulcal::asset::AssetManager assets;
+    for (const auto type: vulcal::asset::kBuiltinMeshTypes) {
+        const auto id = vulcal::asset::builtin_mesh_id(type);
+        EXPECT_FALSE(id.is_nil());
+        EXPECT_EQ(vulcal::asset::find_builtin_mesh_type(id), type);
+
+        const auto mesh = assets.load_mesh(id);
+        ASSERT_TRUE(mesh);
+        EXPECT_EQ(assets.load_mesh(id), mesh);
+        EXPECT_FALSE(mesh->vertices_.empty());
+        EXPECT_FALSE(mesh->indices_.empty());
+        EXPECT_EQ(mesh->indices_.size() % 3u, 0u);
+        ASSERT_EQ(mesh->submeshes_.size(), 1u);
+        EXPECT_EQ(mesh->submeshes_[0].index_offset_, 0u);
+        EXPECT_EQ(mesh->submeshes_[0].index_count_, mesh->indices_.size());
+
+        for (const auto idx: mesh->indices_) {
+            EXPECT_LT(idx, mesh->vertices_.size());
+        }
+        for (const auto& v: mesh->vertices_) {
+            EXPECT_NEAR(glm::length(v.normal), 1.0f, 1e-4f);
+            EXPECT_NEAR(glm::length(glm::vec3{ v.tangent }), 1.0f, 1e-4f);
+        }
+        EXPECT_LE(mesh->bounds_min_.x, mesh->bounds_max_.x);
+        EXPECT_LE(mesh->bounds_min_.y, mesh->bounds_max_.y);
+        EXPECT_LE(mesh->bounds_min_.z, mesh->bounds_max_.z);
+    }
+
+    assets.clear();
+    EXPECT_TRUE(assets.load_mesh(vulcal::asset::builtin_mesh_id(vulcal::asset::BuiltinMeshType::Cube)));
 }
 
 } // namespace
