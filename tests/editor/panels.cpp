@@ -236,7 +236,7 @@ TEST_F(EditorPanels, RegisteredComponentUsesDefaultWidgetsAndMenuWithoutACustomD
     frame();
     frame();
     open_add_component();
-    choose_popup_action(8);
+    choose_popup_action(10);
     ASSERT_TRUE(entity.has_component<Movement>());
     const auto& component = entity.get_component<Movement>();
     const auto revision = context_.scene_revision();

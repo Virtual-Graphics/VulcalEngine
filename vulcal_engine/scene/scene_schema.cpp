@@ -48,6 +48,16 @@ SceneSchema::SceneSchema() {
             .value("music", audio::AudioBus::Music)
             .value("sfx", audio::AudioBus::SFX);
 
+    registry_.type<RigidBody3DType>("vulcal.rigidbody3d_type")
+            .value("static", RigidBody3DType::Static)
+            .value("kinematic", RigidBody3DType::Kinematic)
+            .value("dynamic", RigidBody3DType::Dynamic);
+
+    registry_.type<Collider3DShape>("vulcal.collider3d_shape")
+            .value("box", Collider3DShape::Box)
+            .value("sphere", Collider3DShape::Sphere)
+            .value("capsule", Collider3DShape::Capsule);
+
     component<TransformComponent>("vulcal.transform", "transform")
             .display_name("Transform")
             .property("translation", &TransformComponent::translation_, Script{}, DisplayName{ "Position" }, Step{ 0.05 })
@@ -154,6 +164,29 @@ SceneSchema::SceneSchema() {
             .property("min_distance", &AudioSourceComponent::min_distance_, Script{}, Range{ 0.01, 1000 }, Step{ 0.1 }, DisplayName{ "Min Distance" })
             .property("max_distance", &AudioSourceComponent::max_distance_, Script{}, Range{ 0.1, 10000 }, Step{ 0.5 }, DisplayName{ "Max Distance" })
             .property("rolloff", &AudioSourceComponent::rolloff_, Script{}, Range{ 0, 10 }, Step{ 0.05 }, DisplayName{ "Rolloff" });
+
+    component<RigidBody3DComponent>("vulcal.rigidbody3d", "rigidbody3d")
+            .display_name("RigidBody 3D")
+            .attribute(ScriptAttachable{})
+            .property("type", &RigidBody3DComponent::type_, Script{}, EnumFallback{ "dynamic" }, DisplayName{ "Body Type" })
+            .property("linear_damping", &RigidBody3DComponent::linear_damping_, Script{}, Range{ 0, 100 }, Step{ 0.02 }, DisplayName{ "Linear Damping" })
+            .property("angular_damping", &RigidBody3DComponent::angular_damping_, Script{}, Range{ 0, 100 }, Step{ 0.02 }, DisplayName{ "Angular Damping" })
+            .property("gravity_scale", &RigidBody3DComponent::gravity_scale_, Script{}, Range{ -10, 10 }, Step{ 0.05 }, DisplayName{ "Gravity Scale" })
+            .property("fixed_rotation", &RigidBody3DComponent::fixed_rotation_, Script{}, DisplayName{ "Fixed Rotation" })
+            .property("is_bullet", &RigidBody3DComponent::is_bullet_, Script{}, DisplayName{ "Continuous (Bullet)" });
+
+    component<Collider3DComponent>("vulcal.collider3d", "collider3d")
+            .display_name("Collider 3D")
+            .attribute(ScriptAttachable{})
+            .property("shape", &Collider3DComponent::shape_, Script{}, EnumFallback{ "box" }, DisplayName{ "Shape" })
+            .property("half_extents", &Collider3DComponent::half_extents_, Script{}, OptionalField{}, Step{ 0.05 }, DisplayName{ "Half Extents" })
+            .property("radius", &Collider3DComponent::radius_, Script{}, OptionalField{}, Range{ 0.01, 1000 }, Step{ 0.02 }, DisplayName{ "Radius" })
+            .property("height", &Collider3DComponent::height_, Script{}, OptionalField{}, Range{ 0.02, 1000 }, Step{ 0.05 }, DisplayName{ "Height" })
+            .property("offset", &Collider3DComponent::offset_, Script{}, OptionalField{}, Step{ 0.05 }, DisplayName{ "Center Offset" })
+            .property("density", &Collider3DComponent::density_, Script{}, Range{ 0, 10000 }, Step{ 0.1 }, DisplayName{ "Density" })
+            .property("friction", &Collider3DComponent::friction_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Friction" })
+            .property("restitution", &Collider3DComponent::restitution_, Script{}, Range{ 0, 1 }, Step{ 0.02 }, DisplayName{ "Restitution" })
+            .property("is_trigger", &Collider3DComponent::is_trigger_, Script{}, DisplayName{ "Is Trigger" });
 }
 
 const SceneSchema& scene_schema() {
