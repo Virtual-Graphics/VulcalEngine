@@ -314,10 +314,10 @@ void AssetBrowserPanel::draw_grid(EditorContext& context, EditorActions* actions
             ImDrawList* dl = ImGui::GetWindowDrawList();
             const ImVec2 rect_max{ pos.x + size.x, pos.y + size.y };
             if (selected) {
-                dl->AddRectFilled(pos, rect_max, IM_COL32(59, 130, 246, 75), 6.0f);
-                dl->AddRect(pos, rect_max, IM_COL32(96, 165, 250, 210), 6.0f, 0, 1.5f);
+                dl->AddRectFilled(pos, rect_max, IM_COL32(59, 130, 246, 70), 2.0f);
+                dl->AddRect(pos, rect_max, IM_COL32(96, 165, 250, 210), 2.0f, 0, 1.0f);
             } else if (hovered) {
-                dl->AddRectFilled(pos, rect_max, IM_COL32(255, 255, 255, 22), 6.0f);
+                dl->AddRectFilled(pos, rect_max, IM_COL32(255, 255, 255, 20), 2.0f);
             }
 
             const auto vis     = visual_for_entry(entry.is_directory, entry.ext);
@@ -330,14 +330,16 @@ void AssetBrowserPanel::draw_grid(EditorContext& context, EditorActions* actions
                      ((static_cast<ImWchar>(vis.icon[1]) & 0x3Fu) << 6) |
                      (static_cast<ImWchar>(vis.icon[2]) & 0x3Fu);
             }
-            ImVec2 icon_pos{ pos.x + size.x * 0.5f, icon_y + box_h * 0.5f };
             if (ImFontBaked* baked = font->GetFontBaked(kIconSize)) {
-                if (const ImFontGlyph* glyph = baked->FindGlyphNoFallback(cp)) {
-                    icon_pos.x = std::round(pos.x + (size.x - (glyph->X0 + glyph->X1)) * 0.5f);
-                    icon_pos.y = std::round(icon_y + (box_h - (glyph->Y0 + glyph->Y1)) * 0.5f);
+                if (const ImFontGlyph* glyph = baked->FindGlyph(cp)) {
+                    const float scale = kIconSize / baked->Size;
+                    const ImVec2 icon_pos{
+                        std::round(pos.x + (size.x - (glyph->X0 + glyph->X1) * scale) * 0.5f),
+                        std::round(icon_y + (box_h - (glyph->Y0 + glyph->Y1) * scale) * 0.5f),
+                    };
+                    dl->AddText(font, kIconSize, icon_pos, vis.color, vis.icon);
                 }
             }
-            dl->AddText(font, kIconSize, icon_pos, vis.color, vis.icon);
 
             const float text_top = pos.y + 56.0f;
             const float text_w   = size.x - 8.0f;

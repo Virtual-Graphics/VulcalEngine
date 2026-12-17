@@ -27,21 +27,21 @@ namespace {
 
 void apply_modern_editor_style() {
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding       = 6.0f;
-    style.ChildRounding        = 6.0f;
-    style.FrameRounding        = 5.0f;
-    style.PopupRounding        = 6.0f;
-    style.ScrollbarRounding    = 8.0f;
-    style.GrabRounding         = 4.0f;
-    style.TabRounding          = 5.0f;
+    style.WindowRounding       = 2.0f;
+    style.ChildRounding        = 2.0f;
+    style.FrameRounding        = 2.0f;
+    style.PopupRounding        = 2.0f;
+    style.ScrollbarRounding    = 2.0f;
+    style.GrabRounding         = 2.0f;
+    style.TabRounding          = 2.0f;
     style.WindowBorderSize     = 1.0f;
     style.ChildBorderSize      = 1.0f;
     style.PopupBorderSize      = 1.0f;
     style.FrameBorderSize      = 0.0f;
     style.TabBorderSize        = 0.0f;
     style.DockingSeparatorSize = 2.0f;
-    style.ScrollbarSize        = 12.0f;
-    style.GrabMinSize          = 10.0f;
+    style.ScrollbarSize        = 11.0f;
+    style.GrabMinSize          = 8.0f;
 
     ImVec4* c = style.Colors;
     c[ImGuiCol_Text]                  = { 0.91f, 0.93f, 0.96f, 1.00f };
@@ -162,7 +162,6 @@ void EditorLayer::on_attach() {
             icon_cfg.OversampleH          = 2;
             icon_cfg.OversampleV          = 2;
             icon_cfg.GlyphOffset          = ImVec2{ 0.0f, 2.5f };
-            icon_cfg.GlyphMinAdvanceX     = 16.0f;
             static constexpr ImWchar icon_ranges[] = { ICON_MIN_LC, ICON_MAX_16_LC, 0 };
             io.Fonts->AddFontFromMemoryTTF(
                 const_cast<unsigned char*>(kLucideFontData),

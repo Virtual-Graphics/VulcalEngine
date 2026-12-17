@@ -71,8 +71,9 @@ bool draw_floating_gizmo_toolbar(const ImVec2& image_min, GizmoOperation& op, Gi
         ImVec2 icon_pos{ b_min.x + kBtn * 0.5f, b_min.y + kBtn * 0.5f };
         if (ImFontBaked* baked = font->GetFontBaked(kIconSize)) {
             if (const ImFontGlyph* glyph = baked->FindGlyphNoFallback(cp)) {
-                icon_pos.x = std::round(b_min.x + (kBtn - (glyph->X0 + glyph->X1)) * 0.5f);
-                icon_pos.y = std::round(b_min.y + (kBtn - (glyph->Y0 + glyph->Y1)) * 0.5f);
+                const float scale = kIconSize / baked->Size;
+                icon_pos.x = std::round(b_min.x + (kBtn - (glyph->X0 + glyph->X1) * scale) * 0.5f);
+                icon_pos.y = std::round(b_min.y + (kBtn - (glyph->Y0 + glyph->Y1) * scale) * 0.5f);
             }
         }
         draw_list->AddText(font, kIconSize, icon_pos, icon_col, icon_utf8);
